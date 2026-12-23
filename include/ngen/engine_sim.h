@@ -1,0 +1,128 @@
+#ifndef NGEN_ENGINE_SIM_H
+#define NGEN_ENGINE_SIM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef _WIN32
+  #ifdef NGEN_CORE_EXPORTS
+    #define NGEN_API __declspec(dllexport)
+  #elif defined(NGEN_CORE_SHARED)
+    #define NGEN_API __declspec(dllimport)
+  #else
+    #define NGEN_API
+  #endif
+#else
+  #if defined(NGEN_CORE_EXPORTS) && __GNUC__ >= 4
+    #define NGEN_API __attribute__((visibility("default")))
+  #else
+    #define NGEN_API
+  #endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct esim_handle esim_handle_t;
+
+typedef enum esim_torque_mode {
+    ESIM_TORQUE_CFD_CALIBRATED = 0,
+    ESIM_TORQUE_GUNKRIDE_PRESET = 1
+} esim_torque_mode_t;
+
+typedef struct esim_controls {
+    float throttle;        /* 0.0 .. 1.0 */
+    float brake;           /* 0.0 .. 1.0 (used in dyno/road load mode) */
+    float clutch_pedal;    /* 0.0 = released/engaged, 1.0 = pressed/disengaged */
+    float clutch_kick;     /* 0.0 .. 1.0 */
+    float seat_blend;      /* 0.0 = outside/exhaust, 1.0 = driver cabin */
+    float car_speed_mps;   /* Vehicle speed for intercooler/radiator airflow */
+    float road_load_nm;    /* External dyno/wheel load (0 when using built-in gearbox) */
+    int32_t gear;          /* -1 = R, 0 = N, 1..N = forward gears */
+    uint8_t automatic;     /* 1 = automatic torque converter, 0 = manual clutch */
+    uint8_t ignition_on;   /* 1 = on, 0 = kill engine */
+    uint8_t starter;       /* 1 = crank starter */
+    uint8_t antilag;       /* 1 = allow antilag */
+    uint8_t handbrake;     /* 1 = handbrake engaged */
+    float condition;       /* 0.0 .. 1.0 engine health */
+    float radiator_damage; /* 0.0 .. 1.0 */
+    float extra_misfire;   /* 0.0 .. 1.0 */
+} esim_controls_t;
+
+typedef struct esim_cyl_telemetry {
+    float crank_deg;       /* 0..720 relative to firing TDC */
+    float piston_norm;     /* 0.0 = BDC, 1.0 = TDC */
+    float intake_lift;     /* 0.0 .. 1.0 normalized valve lift */
+    float exhaust_lift;    /* 0.0 .. 1.0 normalized valve lift */
+    float pressure_pa;     /* Cylinder gas pressure */
+    float temp_k;          /* Cylinder gas temperature */
+    float volume_m3;       /* Instantaneous cylinder volume */
+    float burnt_frac;      /* 0.0 .. 1.0 Wiebe burn fraction */
+} esim_cyl_telemetry_t;
+
+typedef struct esim_pipe_summary {
+    uint32_t cell_count;
+    float length_m;
+    float area_m2;
+    float mean_pressure_pa;
+    float mean_velocity_mps;
+    char end_a_kind;       /* v, i, e, or o */
+    char end_b_kind;
+    int32_t end_a_index;
+    int32_t end_b_index;
+} esim_pipe_summary_t;
+
+typedef struct esim_telemetry {
+    float rpm;
+    float shaft_torque_nm;
+    float wheel_torque_nm;
+    float cfd_torque_nm;
+    float boost_bar;           /* Manifold boost above 1 atm (post-throttle) */
+    float turbo_pressure_bar;  /* Pre-throttle compressor pressure */
+    float manifold_kpa;
+    float afr;
+    float air_gps;             /* Grams of air per second */
+    float coolant_c;
+    float oil_c;
+    float exhaust_c;
+    float intercooler_c;
+    float crank_angle_deg;     /* Master crank angle [0, 720) */
+    uint8_t stalled;
+    uint8_t cranking;
+    uint8_t spark_on;
+    uint8_t on_limiter;
+    uint8_t antilag_active;
+    uint8_t broken;            /* 1 if CFD solver hit non-finite state */
+    float pop_flash;           /* 0..1 exhaust backfire visual intensity */
+    float bov_flash;           /* 0..1 BOV/flutter event intensity */
+    uint8_t bov_chattering;
+    uint32_t cylinder_count;
+    uint32_t pipe_count;
+    float audio_loudness;
+} esim_telemetry_t;
+
+NGEN_API esim_handle_t* esim_create(float sample_rate_hz);
+NGEN_API void esim_destroy(esim_handle_t* ctx);
+
+NGEN_API int esim_load_preset(esim_handle_t* ctx, const char* preset_name);
+NGEN_API int esim_load_json(esim_handle_t* ctx, const char* json_utf8);
+NGEN_API int esim_load_recipe(esim_handle_t* ctx, const char* recipe_utf8);
+NGEN_API void esim_set_torque_mode(esim_handle_t* ctx, esim_torque_mode_t mode);
+NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
+
+NGEN_API void esim_set_controls(esim_handle_t* ctx, const esim_controls_t* controls);
+NGEN_API void esim_step_physics(esim_handle_t* ctx, float dt_sec);
+NGEN_API void esim_render_audio(esim_handle_t* ctx, float* mono_out, int32_t frame_count);
+
+NGEN_API void esim_get_telemetry(esim_handle_t* ctx, esim_telemetry_t* out_tel);
+NGEN_API uint32_t esim_get_cylinders(esim_handle_t* ctx, esim_cyl_telemetry_t* out_cyls, uint32_t max_cyls);
+NGEN_API uint32_t esim_get_pipe_summaries(esim_handle_t* ctx, esim_pipe_summary_t* out_pipes, uint32_t max_pipes);
+NGEN_API uint32_t esim_get_pipe_cells(esim_handle_t* ctx, uint32_t pipe_index,
+                                      float* out_pressure_pa, float* out_velocity_mps, uint32_t max_cells);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NGEN_ENGINE_SIM_H */

@@ -1,0 +1,96 @@
+# Ngen — Open-Source Standalone Engine Simulator & Studio
+
+**License:** MIT (100% open source)
+**Targets:** Linux (`x86_64`) and Windows (`x86_64` cross-compiled from Linux via `x86_64-w64-mingw32-g++-posix`)
+**Origin:** Extracted and expanded from Gunkride (`native/live_engine/*`, `tools/engine_sounds/*`, `scripts/car/*`).
+
+---
+
+## Core Architecture Rules (Read Before Editing)
+
+### 1. Separation of Layers
+- `src/core/` (`ngen_core`) MUST remain **100% free of UI, SDL2, OpenGL, and audio-device dependencies** so it compiles cleanly into a standalone shared/static library (`libngen_core.so` / `ngen_core.dll` / `libngen_core.a`) usable by any game engine via `include/ngen/engine_sim.h`.
+- `src/studio/` (`ngen_studio`) uses **SDL2 + OpenGL3 + Dear ImGui (built-in GL3 loader) + ImPlot + ImGui ImDrawList** for 2D cutaway/pipe rendering + **miniaudio** for audio output.
+- Keep `-ffast-math -fno-finite-math-only` scoped **only** to `live_core.cpp` (never globally on ImGui/ImPlot/JSON, which may rely on IEEE NaN/Inf checks). Always keep `-fno-finite-math-only` with `-ffast-math` so `std::isfinite()` in `Engine::play()` works.
+
+### 2. Sacred Audio Invariants (`live_core.cpp`)
+- **NEVER alter the acoustic DSP chain in `live::Engine::sample()`:**
+  - Nonlinear wave-steepening delay (`steep_at`, `rasp`)
+  - Modal ringing `Bells` (`block`, per-cylinder `own`, `pipe_steel`, `valves`)
+  - `Ear` perceptual loudness balancing (`ear_air`, `ear_block`, `ear_steel`, `ear_valves`, `ear_all`)
+  - Ground/body reflections (`dull[3]`)
+  - Presence shelf (`band_low` 900 Hz / `band_high` 6500 Hz)
+  - **Sub-180 Hz `rumble` (`sound += 0.7f * rumble`)** — harsh highs are strictly bad; keep the low end intact.
+  - Dual-stage 38 Hz DC high-pass (`low_out`, `low_out2`), auto-leveler (`powf(..., 0.42f)`), `tanhf` soft clipper, and 0.15 s `fade_in`.
+- Audio worker thread MUST enable FTZ/DAZ (`_mm_setcsr(_mm_getcsr() | 0x8040)`) to avoid denormal CPU spikes in IIR `Bells`.
+- Any optional extra cues (turbo spool whine, BOV/flutter sound) must be synthesized **outside** `live::Engine::sample()` and toggleable.
+
+### 3. Exact Physics & Unit Conventions (Do Not Mix Up)
+- **Two `omega` conventions exist in the original Gunkride code:**
+  - `live_core.cpp`: `omega` is **deg/s** (`rpm * 6.0f`). Rename/document clearly as `omega_deg_s`.
+  - `engine.gd` (drivetrain): `omega` is **rad/s** (`rpm * TAU / 60.0f`). Name clearly as `omega_rad_s`.
+- **Crank angle convention in `live_core.cpp`:**
+  - `0°` = Firing TDC, `180°` = Power BDC, `360°` = Overlap TDC, `540°` = Intake BDC, `720°` = next Firing TDC.
+  - Cylinder `y.at` is firing phase offset in `[0, 720)`.
+  - `ivo/ivc/evo/evc` in `valves` use this exact `0..720°` cycle (e.g., `evo=128`, `evc=380`, `ivo=342`, `ivc=588`).
+- **Recipe text units parsed by `live::Engine::load()`:**
+  - `bore`, `stroke`: **metres**; `rod`: `conrod / stroke` ratio; `ratio`: compression ratio.
+  - `vol <litres> <kelvin> <walls>`: parser multiplies by `1e-3f` to get `m^3`.
+  - `air <pascals> <kelvin>`: fixed pressure boundary (`1e5f` = 1 bar abs).
+  - `pipe <metres> <area_cm2> <kelvin> <rub> <soak> <endA> <endB>`: `area` is cm^2 (`* 1e-4f` internally), `MOST_CELLS = 256`, CFL `cell = 1000.0f * dt / 0.55f`.
+  - `gap <volA> <volB> <closed_cm2> <open_cm2>`: cm^2.
+  - `out <gain>`: open mouth radiation gain.
+
+### 4. Dual Torque & Drivetrain Model (`src/core/drivetrain.*` + `cfd_dyno.*`)
+- Port all 120 Hz mechanics from Gunkride (`reference/car/`):
+  - `EngineBreathing` (`breathing.gd`), `Turbocharger` (`turbocharger.gd`), `Intercooler` (`intercooler.gd`), `AirAndFuel` (`air_and_fuel.gd`), `CarEngine` (`engine.gd`), `Clutch` (`clutch.gd`), `Gearbox` (`gearbox.gd`).
+- Support two selectable torque/breathing modes in the 120 Hz sim:
+  1. **CFD-Calibrated Mode (Default):** Whenever engine geometry/cams/pipes change, run a fast background `live::Engine` WOT + closed-throttle RPM sweep (`cfd_dyno`) to extract real 1D CFD indicated torque, pumping/engine-braking torque, and volumetric efficiency curve. The 120 Hz flywheel/turbo/clutch/gearbox uses that real curve.
+  2. **Gunkride Preset Mode:** Uses `EngineBreathing` + `EnginePresets` math 1:1 for exact parity with Gunkride.
+- Never block the 48 kHz audio thread on `cfd_dyno` sweeps or `Engine::load()`. Swap reloaded `live::Engine` instances safely via double-buffering / mutex outside the real-time mix callback.
+
+---
+
+## Phased Implementation Plan
+
+### Phase 1 — Build System & `ngen_core` + `ngen_cli`
+1. Wire up `CMakeLists.txt` + `CMakePresets.json` (`linux-release`, `windows-release`) and verify `./build.sh` builds both Linux and Windows `.exe`/`.dll`.
+2. Add read-only `TelemetrySnapshot` extraction to `live_core.h/.cpp` (zero changes to `sample()`).
+3. Implement `topology.hpp/.cpp`:
+   - `EngineSpec` struct + JSON serialization (`nlohmann/json`)
+   - Recipe generator matching `reference/recipes.py` (including `top` and `trim` loudness calibration in C++)
+   - All **14 Gunkride presets** (`lunchia_dealta`, `bolbo_204`, `missin_primavera`, `missin_floral`, `sobaru_wrz`, `mishibishi_dancer`, `lunchia_stratoast`, `celery_gt_two`, `mister_two`, `porkchop_494`, `bread_bull`, `sheep_woolly`, `gunk`, `boss`).
+4. Implement `drivetrain.hpp/.cpp` (120 Hz engine/turbo/intercooler/clutch/gearbox + `DynoBench` inertia & constant-RPM modes).
+5. Implement `c_api.cpp` (`include/ngen/engine_sim.h`) and `src/cli/main.cpp` (`ngen_cli` dyno CSV + WAV export test).
+
+### Phase 2 — `ngen_studio` Audio + Interactive Dyno
+1. Set up `SDL2 + OpenGL3 + Dear ImGui + ImPlot + miniaudio`.
+2. Implement low-latency `AudioWorker` (FTZ/DAZ `_mm_setcsr` + 32-sample control interpolation like `reference/ahead.cpp`).
+3. Build interactive Driving & Dyno Deck:
+   - Preset selector (all 14 engines + blank template)
+   - Throttle / Brake / Clutch / Shifter (Manual & Auto), Ignition/Starter cranking, Antilag, Cold/Warm/Hot, Damage/Misfire, In-Cabin (`seat`) toggle
+   - Live gauges (RPM, Boost bar, AFR, Manifold kPa, Coolant/Oil/Exhaust C, Effort/CPU load)
+   - Live Torque (Nm) & Power (HP) dyno plots + Audio Waveform / FFT.
+
+### Phase 3 — Visual Engine Builder, 2D Cutaway & Live CFD Pipe Waves
+1. **Modular Part-Slot Editor (Side Panel):**
+   - Block/Crank, Head/Valvetrain, Intake, Exhaust & Silencers, Turbo, ECU & Drivetrain, with educational tooltips explaining airflow, powerband, and sound effects.
+2. **Animated 2D Cutaway + Pipe Schematic (Center Viewport via `ImDrawList`):**
+   - Real-time pistons, crank pins, conrods, cam lobes/valve lifts, combustion flashes, and exhaust flame pops synced to crank angle.
+   - Live pipe cells colored by pressure (`p`) and flow velocity (`u`) from `TelemetrySnapshot`.
+   - Live P-V Diagram and `0–720°` Cylinder Pressure trace in ImPlot.
+3. **Background `cfd_dyno` Sweep:** Auto-runs on edit, plots new Torque/HP against ghost curve of previous edit.
+
+### Phase 4 — Game Engine Integrations & Exporters
+1. Exporters inside `ngen_studio` & `ngen_cli`:
+   - `.json` (`EngineSpec` + measured VE/torque table + drivetrain)
+   - Seamless RPM-stepped `.wav` loops (on-gas / off-gas)
+   - Back to Gunkride (`engines.py` class snippet, calibrated `recipe` string for `.tres`, fitted `EnginePresets` dictionary).
+2. Verify `examples/minimal_c_host.c` compiles and links against `libngen_core.so` / `ngen_core.dll` cleanly.
+
+---
+
+## Verification Checklist
+- Linux configure & build: `cmake --preset linux-release && cmake --build --preset linux-release`
+- Windows MinGW cross-build: `cmake --preset windows-release && cmake --build --preset windows-release`
+- CLI sanity test: `./build/linux-release/ngen_cli --preset sobaru_wrz --dyno --wav /tmp/wrz.wav` (non-NaN audio, expected rumble, plausible torque/HP curve).
