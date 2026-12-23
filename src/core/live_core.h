@@ -1,0 +1,107 @@
+// One engine that runs while the game does. It has no Godot in it, so it can be tested by itself.
+//
+// This is tools/engine_sounds/engine_sim.c with bigger cells and a driver: the revs and the gas may
+// change at any moment. Around it are the ringing metal and the road, as in make_sounds.py.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace live {
+
+// What the driver does, for the next stretch of sound.
+struct Controls {
+	float rpm = 900;
+	float gas = 0;        // 0 to 1
+	bool spark = true;    // false while the limiter or a gear change cuts it
+	bool running = true;  // false when it stalled or is a wreck
+	float seat = 0;       // 0 behind the car, 1 in the driver's seat
+	// From the engine that the car drives with. Without it the turbo is worked out here.
+	bool has_sim = false;
+	float boost_bar = 0;  // Above the air outside.
+	float warmth = 0.8f;  // 0 cold, 0.8 warm, 1 too hot
+	float condition = 1;  // Share of its power that is left after crashes.
+	float misfire = 0;    // Share of the bangs that fail.
+	bool cranking = false; // The starter turns it.
+	bool antilag = false; // It fires late, into the exhaust, to keep the turbo spinning.
+};
+
+struct Pipe {
+	int n = 0;
+	float dx = 0, area = 0, wall = 0, rub = 0, soak = 0;
+	char kind[2] = {};
+	int to[2] = {};
+	std::vector<float> r, m, e, f0, f1, f2;
+	std::vector<float> slow; // The steady part of the flow, which the wool lets through.
+};
+struct Volume { float litres = 0, mass = 0, energy = 0, wall = 0, walls = 0, dm = 0, de = 0, push = 0; bool fixed = false; };
+struct Cylinder {
+	float at = 0, strength = 1, mass = 0, energy = 0, fresh = 0, heat = 0, start = 0, length = 60, burnt = 0;
+	float dm = 0, de = 0, df = 0, p = 0, knock = 0;
+	int64_t cycle = -1;
+	bool lit = false;
+};
+struct Gap { int a = 0, b = 0; float closed = 0, open = 0; };
+struct Mouth { float q = 0, u = 0, last = 0, press = 0, density = 1, near = 0, far = 0, area = 0, gain = 0; };
+
+// A lot of small bells that ring together.
+struct Bells {
+	std::vector<float> a1, a2, gain, y1, y2;
+	void add(float rate, float tone, float fade, float loud);
+	float ring(float hit);
+};
+
+// Follows how loud something is to the ear, over about a third of a second.
+struct Ear {
+	float last_in = 0, high = 0, power = 0;
+	float hear(float sound, float pass, float slow);
+};
+
+class Engine {
+public:
+	// Reads a recipe from tools/engine_sounds/recipes.py. False when it makes no sense.
+	bool load(const std::string &recipe, float rate);
+	void play(const Controls &wanted, float *out, int count);
+	// True when the sums went wrong. It has to be loaded again then.
+	bool broken = false;
+	// The parts by themselves, for tuning.
+	float loudest = 0, swinging = 0;
+	int bangs = 0;
+
+private:
+	float rate = 48000, dt = 0;
+	float bore = 0, stroke = 0, rod = 1.6f, ratio = 9;
+	float ivo = 340, ivc = 590, evo = 130, evc = 380, intake = 6, exhaust = 5;
+	float rough = 0.05f, rough_off = 0.14f, missed_off = 0.05f, rush = 0.2f, hiss = 0.05f;
+	float metal = 0.3f, walls = 0.22f, clicks = 0.07f, rasp = 0.25f, trim = 1;
+	float idle = 900, redline = 7000, boost_from = 2200, boost_full = 3600, pops = 0, top = 1;
+	bool diesel = false;
+	int pop_at = -1;
+
+	std::vector<Pipe> pipes;
+	std::vector<Volume> volumes;
+	std::vector<Cylinder> cylinders;
+	std::vector<Gap> gaps;
+	std::vector<Mouth> mouths;
+
+	double angle = 0;
+	float omega = 0, gas = 0, spool = 0, swing = 0, torque_mean = 0, rush_now = 0, fuel = 0, glow = 0, bang = 0, bang_left = 0, bang_lasts = 1;
+	float swept = 0, clear = 0, crank = 0, conrod = 0, piston = 0, inertia = 0.2f;
+	uint64_t luck = 88172645463325252ull;
+
+	Bells block, pipe_steel, valves;
+	std::vector<Bells> own;
+	Ear ear_air, ear_block, ear_steel, ear_valves, ear_all;
+	std::vector<float> delay;
+	size_t delay_at = 0;
+	float band_low = 0, band_high = 0, rumble = 0, low_in = 0, low_out = 0, low_in2 = 0, low_out2 = 0, dull[3] = {}, mean = 0, seat_low = 0, rasp_power = 0;
+	float click = 0, fade_in = 0, steep_at = 1, starter = 0;
+
+	float random();
+	float bell();
+	void step(const Controls &wanted, float &air, float &knock_shared);
+	void flow(Pipe &pipe);
+	float sample(const Controls &wanted);
+};
+
+} // namespace live
