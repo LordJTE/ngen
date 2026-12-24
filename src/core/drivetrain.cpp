@@ -605,6 +605,18 @@ Powertrain::Powertrain(const EngineSpec &spec) : engine(spec), gearbox(engine.dr
 	gearbox.put_in(0);
 }
 
+void Powertrain::carry_on(const Powertrain &old) {
+	CarEngine &e = engine;
+	const CarEngine &was = old.engine;
+	e.omega_rad_s = was.omega_rad_s;
+	e.stalled = was.stalled, e.cranking = was.cranking, e.manifold_kpa = was.manifold_kpa;
+	e.coolant_c = was.coolant_c, e.oil_c = was.oil_c, e.exhaust_c = was.exhaust_c, e.intercooler = was.intercooler;
+	e.turbo.spin = was.turbo.spin, e.turbo.pressure = was.turbo.pressure, e.turbo.boost_bar = was.turbo.boost_bar;
+	gearbox = old.gearbox;
+	gearbox.drive = e.drive;
+	clutch = old.clutch;
+}
+
 void Powertrain::step(const DriverInput &in, double delta) {
 	const double wheel_spin = in.car_speed / gearbox.drive.wheel_radius_m;
 	if (in.automatic) {

@@ -292,4 +292,31 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 	return std::sqrt(costs[best]);
 }
 
+namespace {
+struct BuiltIn {
+	const char *name;
+	double boost_bar;
+	std::vector<CfdPoint> points;
+};
+} // namespace
+
+bool built_in_curve(const EngineSpec &spec, CfdCurve &to) {
+	static const std::vector<BuiltIn> all = {
+#include "built_in_curves.inc"
+	};
+	for (const BuiltIn &each : all) {
+		EngineSpec built;
+		if (spec.name != each.name || !find_preset(each.name, built))
+			continue;
+		// How it sounds makes no difference to the dyno, but anything else does.
+		built.voice = spec.voice;
+		if (to_json(built) != to_json(spec))
+			return false;
+		to.points = each.points;
+		to.boost_bar = each.boost_bar;
+		return true;
+	}
+	return false;
+}
+
 } // namespace ngen

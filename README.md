@@ -14,19 +14,27 @@ turns that into its sound, its torque and power, and the numbers a car game need
 - **A drivetrain.** Turbo lag, intercooler, clutch, manual and automatic gearbox, limiter, heat, stalling and damage, 120 times a second.
 - **For any game.** One C header, and no window, graphics or audio device in the core.
 
-## Try it
+## Get it
 
-Download [`ngen.html`](ngen.html) (the button with the arrow, "Download raw file") and open it in a browser. It is
-one file with everything in it, for phones and computers, and needs no internet.
+**[Play it in the browser](https://lordjte.github.io/ngen/)**, on a phone or a computer.
 
-To build it yourself:
+Everything else is under [Releases](../../releases/latest). Nothing has to be installed.
 
-```sh
-export EMSDK=/path/to/emsdk     # https://emscripten.org/docs/getting_started/downloads.html
-./build_web.sh                  # makes build/web/ngen.html, and copies it to ngen.html
-```
+| | Download | Then |
+|---|---|---|
+| **Windows** | `Ngen-Windows.zip` | Unpack it and start **Ngen Studio.exe** |
+| **Linux** | `Ngen-Linux.tar.gz` | Unpack it and start `ngen_studio` (needs SDL 2, which most systems have) |
+| **Phone, or any browser** | `Ngen-Phone.html` | Open the file in the browser. It works without internet |
+| **Godot 4.3+** | `Ngen-Godot.zip` | Open the demo and press F5, or [add the node to your car](examples/godot) |
+| **Unreal Engine 5** | `Ngen-Unreal.zip` | [Put the plugin in your project](examples/unreal). Still has to be tried in Unreal itself |
 
-Press the gas high up for more of it. On a keyboard the arrows are the pedals, and Q and E change gear.
+![Ngen Studio](docs/studio.png)
+
+Arrows or WASD are the pedals, E and Q change gear, F switches the automatic, space is the handbrake, and R changes
+between the realistic sound and that of the game Gunkride. A gamepad works too. On a phone, press the gas high up
+for more of it.
+
+Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.
 
 ## Use it in a game
 
@@ -45,15 +53,18 @@ esim_get_telemetry(engine, &now);          /* wheel_torque_nm drives the car, rp
 esim_render_audio(engine, samples, count);
 ```
 
-[`examples/minimal_c_host.c`](examples/minimal_c_host.c) is a whole program that does this. For Unreal Engine 5 there
-is a [component to start from](examples/unreal), which still has to be tried in Unreal itself.
+[`examples/minimal_c_host.c`](examples/minimal_c_host.c) is a whole program that does this. For
+[Godot](examples/godot) and [Unreal](examples/unreal) it is one node or component, and no code for the sound.
 
-One engine takes roughly a quarter to half of a core of a desktop computer, so simulate the player's car and
+![The demo in Godot](docs/godot.jpg)
+
+One engine takes roughly a quarter to two thirds of a core of a desktop computer, so simulate the player's car and
 use recorded loops for the others: `ngen_cli --wav` makes sound files.
 
 ## Build
 
-Needs CMake 3.22 and a C++17 compiler on Linux. The Windows files are built there too, with MinGW.
+Needs CMake 3.22 and a C++17 compiler on Linux, and SDL 2 for the desktop app. The Windows files are built there
+too, with MinGW. `./release.sh` makes all the downloads, and `./build_web.sh` only the page.
 
 ```sh
 cmake --preset linux-release && cmake --build --preset linux-release     # or ./build.sh for Windows as well
@@ -83,9 +94,12 @@ The names of cars only say which engine each one is modelled after. Their makers
 |---|---|
 | `src/core` | The engine, dyno, drivetrain and C interface |
 | `src/cli` | `ngen_cli` |
+| `src/studio`, `src/audio` | The desktop app |
+| `src/godot`, `examples/godot` | The node for Godot, and its demo |
+| `examples/unreal` | The plugin for Unreal |
 | `src/web` | The page and its bridge to the core |
 | `tests` | Tests for all of it |
 
-A desktop studio with an engine builder is planned. The first engines and the drivetrain come from the game Gunkride.
+The first engines and the drivetrain come from the game Gunkride.
 
 [MIT license](LICENSE). The four short recordings behind the third sound have their own, see [CREDITS.md](CREDITS.md).

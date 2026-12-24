@@ -1,0 +1,40 @@
+// One live engine, in the sound of the game or a more realistic one.
+#pragma once
+#include <memory>
+
+#include "live_core.h"
+#include "real_voice.hpp"
+#include "sound_feed.hpp"
+#include "topology.hpp"
+
+namespace ngen {
+
+// Real is more like a real car, and Recorded is that one played through recordings of a real pipe and street.
+enum class Sound { Gunkride, Real, Recorded };
+
+// The same engine in one of its sounds.
+struct Voice {
+	std::unique_ptr<live::Engine> old;
+	std::unique_ptr<RealVoice> real;
+
+	bool load(const EngineSpec &spec, float rate, Sound which) {
+		if (which == Sound::Gunkride) {
+			old = std::make_unique<live::Engine>();
+			return old->load(make_recipe(spec), rate);
+		}
+		real = std::make_unique<RealVoice>();
+		real->recorded = which == Sound::Recorded;
+		EngineSpec heard = spec;
+		return (heard.voice.real_top > 0 || calibrate_real(heard)) && real->load(heard, rate);
+	}
+	void towards(live::Controls &now, const live::Controls &wanted, float *out, int count, float &loud) {
+		if (real)
+			play_towards(*real, now, wanted, out, count, loud);
+		else
+			play_towards(*old, now, wanted, out, count, loud);
+	}
+	bool broken() const { return real ? real->broken : old->broken; }
+	const live::Engine &gas() const { return real ? real->gas : *old; }
+};
+
+} // namespace ngen

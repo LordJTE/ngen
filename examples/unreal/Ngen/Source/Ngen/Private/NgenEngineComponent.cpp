@@ -1,5 +1,6 @@
 #include "NgenEngineComponent.h"
 
+#include "GameFramework/Actor.h"
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
@@ -30,6 +31,10 @@ namespace
 		decltype(&esim_step_physics) StepPhysics = nullptr;
 		decltype(&esim_render_audio) RenderAudio = nullptr;
 		decltype(&esim_get_telemetry) GetTelemetry = nullptr;
+		decltype(&esim_get_gear) GetGear = nullptr;
+		decltype(&esim_set_sound) SetSound = nullptr;
+		decltype(&esim_preset_count) PresetCount = nullptr;
+		decltype(&esim_preset_name) PresetName = nullptr;
 
 		template <class T>
 		bool Find(T& To, const TCHAR* Name)
@@ -51,7 +56,9 @@ namespace
 			Module = FPlatformProcess::GetDllHandle(*FPaths::Combine(Plugin->GetBaseDir(), File));
 			return Module && Find(Create, TEXT("esim_create")) && Find(Destroy, TEXT("esim_destroy")) && Find(LoadPreset, TEXT("esim_load_preset"))
 				&& Find(LoadJson, TEXT("esim_load_json")) && Find(SetControls, TEXT("esim_set_controls")) && Find(StepPhysics, TEXT("esim_step_physics"))
-				&& Find(RenderAudio, TEXT("esim_render_audio")) && Find(GetTelemetry, TEXT("esim_get_telemetry"));
+				&& Find(RenderAudio, TEXT("esim_render_audio")) && Find(GetTelemetry, TEXT("esim_get_telemetry"))
+				&& Find(GetGear, TEXT("esim_get_gear")) && Find(SetSound, TEXT("esim_set_sound"))
+				&& Find(PresetCount, TEXT("esim_preset_count")) && Find(PresetName, TEXT("esim_preset_name"));
 		}
 	};
 
@@ -83,7 +90,11 @@ void UNgenEngineComponent::BeginPlay()
 		return;
 	}
 	Handle = Library->Create(float(Rate));
-	if (Handle && LoadPreset(Preset))
+	if (!Handle)
+		return;
+	bSoundsRealistic = bRealisticSound;
+	Library->SetSound(Handle, bSoundsRealistic ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+	if (LoadPreset(Preset))
 		Start();
 }
 
@@ -109,6 +120,15 @@ bool UNgenEngineComponent::LoadPreset(const FString& Name)
 	return bFine;
 }
 
+TArray<FString> UNgenEngineComponent::GetPresetNames()
+{
+	TArray<FString> Names;
+	if (const FNgenLibrary* Library = Ngen())
+		for (uint32 i = 0; i < Library->PresetCount(); i++)
+			Names.Add(UTF8_TO_TCHAR(Library->PresetName(i)));
+	return Names;
+}
+
 bool UNgenEngineComponent::LoadJson(const FString& Json)
 {
 	return Handle && Ngen()->LoadJson(Handle, TCHAR_TO_UTF8(*Json));
@@ -119,6 +139,14 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!Handle)
 		return;
+	if (bSoundsRealistic != bRealisticSound)
+	{
+		bSoundsRealistic = bRealisticSound;
+		Ngen()->SetSound(Handle, bSoundsRealistic ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+	}
+	const AActor* Car = GetOwner();
+	if (bSpeedFromOwner && Car)
+		ForwardSpeedCmPerS = float(FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()));
 	esim_controls_t Controls = {};
 	Controls.throttle = Throttle;
 	Controls.brake = DynoBrake;
@@ -139,6 +167,7 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	Ngen()->GetTelemetry(Handle, &Now);
 	WheelTorqueNm = Now.wheel_torque_nm;
 	Rpm = Now.rpm;
+	CurrentGear = Ngen()->GetGear(Handle);
 	BoostBar = Now.boost_bar;
 	CoolantC = Now.coolant_c;
 	bStalled = Now.stalled != 0;

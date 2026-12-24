@@ -14,53 +14,25 @@
 #include "core/cfd_dyno.hpp"
 #include "core/drivetrain.hpp"
 #include "core/live_core.h"
-#include "core/real_voice.hpp"
+#include "core/simple_car.hpp"
 #include "core/sound_feed.hpp"
 #include "core/topology.hpp"
+#include "core/voice.hpp"
 
 using nlohmann::json;
 
 namespace {
 
-constexpr double AIR_DRAG = 0.42, ROLLING = 0.013, GRAVITY = 9.81;
-
-enum class Sound { Gunkride, Real, Recorded };
-
-// The same engine in one of its sounds.
-struct Voice {
-	std::unique_ptr<live::Engine> old;
-	std::unique_ptr<ngen::RealVoice> real;
-
-	bool load(const ngen::EngineSpec &spec, float rate, Sound which) {
-		if (which == Sound::Gunkride) {
-			old = std::make_unique<live::Engine>();
-			return old->load(ngen::make_recipe(spec), rate);
-		}
-		real = std::make_unique<ngen::RealVoice>();
-		real->recorded = which == Sound::Recorded;
-		ngen::EngineSpec heard = spec;
-		return (heard.voice.real_top > 0 || ngen::calibrate_real(heard)) && real->load(heard, rate);
-	}
-	void towards(live::Controls &now, const live::Controls &wanted, float *out, int count, float &loud) {
-		if (real)
-			ngen::play_towards(*real, now, wanted, out, count, loud);
-		else
-			ngen::play_towards(*old, now, wanted, out, count, loud);
-	}
-	bool broken() const { return real ? real->broken : old->broken; }
-	const live::Engine &gas() const { return real ? real->gas : *old; }
-};
-
 struct World {
 	int rate = 48000;
 	ngen::EngineSpec spec;
 	ngen::Powertrain train;
-	std::unique_ptr<Voice> sound;
-	Sound which = Sound::Gunkride;
+	std::unique_ptr<ngen::Voice> sound;
+	ngen::Sound which = ngen::Sound::Gunkride;
 	live::Controls now;
 	float loud = 1;
 	// The one before a change of its parts, which fades out under the new one.
-	std::unique_ptr<Voice> leaving;
+	std::unique_ptr<ngen::Voice> leaving;
 	live::Controls leaving_now;
 	float leaving_loud = 1, leaving_part = 0;
 	live::TelemetrySnapshot gas;
@@ -68,7 +40,7 @@ struct World {
 	ngen::TorqueMode mode = ngen::TorqueMode::Cfd;
 	bool key = true, starter = false, antilag = true;
 	float seat = 0;
-	double speed = 0, mass = 1300, grip = 1; // Of the car, metres per second and kilograms.
+	ngen::SimpleCar car;
 	double left = 0; // Samples that didn't fit in the last step.
 };
 
@@ -113,8 +85,8 @@ ngen::CfdCurve curve_from(const json &from) {
 	return curve;
 }
 
-void start_sound(bool blend = false, Sound which = world.which) {
-	auto fresh = std::make_unique<Voice>();
+void start_sound(bool blend = false, ngen::Sound which = world.which) {
+	auto fresh = std::make_unique<ngen::Voice>();
 	if (!fresh->load(world.spec, float(world.rate), which))
 		throw std::runtime_error("the live engine refuses this one");
 	if (blend && world.sound) {
@@ -136,23 +108,6 @@ json dyno() {
 	for (const ngen::DynoPoint &p : ngen::DynoBench(world.train.engine).constant_rpm())
 		points.push_back({ p.rpm, p.torque_nm, p.power_hp });
 	return points;
-}
-
-// Only as much of a car as the engine has to feel.
-void roll(double delta) {
-	const double radius = world.train.gearbox.drive.wheel_radius_m;
-	const double most = world.grip * world.mass * GRAVITY;
-	const double push = std::clamp(world.train.wheel_nm / radius, -most, most);
-	const double way = world.speed > 0 ? 1 : world.speed < 0 ? -1 : 0;
-	const double against = AIR_DRAG * world.speed * world.speed * way;
-	const double before = world.speed;
-	world.speed += (push - against) / world.mass * delta;
-	// Brakes and tyres stop it, but never push it back.
-	const double hold = (ROLLING + (world.driver.handbrake ? 0.6 : 0.0) + world.driver.brake * 1.0) * GRAVITY * delta;
-	if (std::fabs(world.speed) <= hold && (before == 0 || std::fabs(push) < hold / delta * world.mass))
-		world.speed = 0;
-	else
-		world.speed -= std::copysign(std::min(hold, std::fabs(world.speed)), world.speed);
 }
 
 } // namespace
@@ -184,20 +139,11 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, 
 		world.train.set_mode(world.mode);
 		if (*curve)
 			world.train.engine.set_curve(curve_from(json::parse(curve)));
-		world.mass = mass;
-		world.grip = std::clamp(1300 / mass, 0.6, 1.4);
+		world.car.weigh(mass);
 		if (keep) {
-			ngen::CarEngine &e = world.train.engine;
-			const ngen::CarEngine &was = old.engine;
-			e.omega_rad_s = was.omega_rad_s;
-			e.stalled = was.stalled, e.cranking = was.cranking, e.manifold_kpa = was.manifold_kpa;
-			e.coolant_c = was.coolant_c, e.oil_c = was.oil_c, e.exhaust_c = was.exhaust_c, e.intercooler = was.intercooler;
-			e.turbo.spin = was.turbo.spin, e.turbo.pressure = was.turbo.pressure, e.turbo.boost_bar = was.turbo.boost_bar;
-			world.train.gearbox = old.gearbox;
-			world.train.gearbox.drive = e.drive;
-			world.train.clutch = old.clutch;
+			world.train.carry_on(old);
 		} else {
-			world.speed = world.left = 0;
+			world.car.speed = world.left = 0;
 		}
 		try {
 			start_sound(keep);
@@ -247,8 +193,8 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 // pipe and street. The one fades into the other.
 EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int which) {
 	return safely([&] {
-		const Sound before = world.which;
-		world.which = Sound(std::clamp(which, 0, 2));
+		const ngen::Sound before = world.which;
+		world.which = ngen::Sound(std::clamp(which, 0, 2));
 		try {
 			if (world.sound && world.which != before)
 				start_sound(true);
@@ -282,9 +228,9 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	engine.ignition = world.key;
 	engine.starter = world.starter;
 	engine.antilag_allowed = world.antilag;
-	world.driver.car_speed = world.speed;
+	world.driver.car_speed = world.car.speed;
 	world.train.step(world.driver);
-	roll(ngen::STEP_S);
+	world.car.roll(world.train.wheel_nm, world.train.gearbox.drive.wheel_radius_m, world.driver.brake, world.driver.handbrake, ngen::STEP_S);
 	world.left += world.rate * ngen::STEP_S;
 	const int count = int(world.left);
 	world.left -= count;
@@ -306,7 +252,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		try {
 			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
-			start_sound(false, Sound::Gunkride);
+			start_sound(false, ngen::Sound::Gunkride);
 		} catch (...) {
 			world.sound.reset();
 		}
@@ -326,7 +272,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_look() {
 	const live::TelemetrySnapshot &s = world.gas;
 	shown = { float(e.rpm()), float(e.last_shaft_torque), float(e.turbo.boost_bar), float(e.manifold_kpa), float(e.afr()), float(e.coolant_c),
 		float(e.oil_c), float(e.exhaust_c), float(e.pop_flash), float(e.vent_flash), float(e.stalled), float(e.cranking), float(e.on_limiter),
-		float(world.train.gearbox.place()), float(world.speed), float(e.turbo.pressure), float(s.cylinders.size()), float(s.pipes.size()) };
+		float(world.train.gearbox.place()), float(world.car.speed), float(e.turbo.pressure), float(s.cylinders.size()), float(s.pipes.size()) };
 	for (const live::CylinderState &c : s.cylinders)
 		shown.insert(shown.end(), { c.piston, c.intake_lift, c.exhaust_lift, c.pressure_pa, c.crank_deg });
 	for (const live::PipeState &p : s.pipes) {

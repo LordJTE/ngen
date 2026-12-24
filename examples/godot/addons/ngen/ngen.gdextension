@@ -1,0 +1,7 @@
+[configuration]
+entry_symbol = "ngen_godot_init"
+compatibility_minimum = "4.3"
+
+[libraries]
+linux.x86_64 = "bin/ngen_godot.so"
+windows.x86_64 = "bin/ngen_godot.dll"

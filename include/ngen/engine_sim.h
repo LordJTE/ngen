@@ -102,18 +102,56 @@ typedef struct esim_telemetry {
     float audio_loudness;
 } esim_telemetry_t;
 
+typedef enum esim_sound {
+    ESIM_SOUND_GAME = 0,       /* As in the game Gunkride */
+    ESIM_SOUND_REALISTIC = 1   /* Closer to a real car, for a little more work */
+} esim_sound_t;
+
+typedef struct esim_engine_info {
+    float idle_rpm;
+    float redline_rpm;
+    float litres;
+    float max_boost_bar;       /* 0 without a turbo */
+    float max_torque_nm;       /* At the flywheel */
+    float max_torque_rpm;
+    float max_power_hp;
+    float max_power_rpm;
+    float car_mass_kg;         /* A fitting weight for the car around it */
+    float wheel_radius_m;      /* What its gears are made for */
+    int32_t cylinders;
+    int32_t forward_gears;
+} esim_engine_info_t;
+
+/* The built in engines, for a menu. NULL past the last one. */
+NGEN_API uint32_t esim_preset_count(void);
+NGEN_API const char* esim_preset_name(uint32_t index);   /* For esim_load_preset() */
+NGEN_API const char* esim_preset_title(uint32_t index);  /* For people */
+
 NGEN_API esim_handle_t* esim_create(float sample_rate_hz);
 NGEN_API void esim_destroy(esim_handle_t* ctx);
 
 NGEN_API int esim_load_preset(esim_handle_t* ctx, const char* preset_name);
 NGEN_API int esim_load_json(esim_handle_t* ctx, const char* json_utf8);
 NGEN_API int esim_load_recipe(esim_handle_t* ctx, const char* recipe_utf8);
+/* Other parts in the engine that runs now. It keeps its revs, heat and gear. */
+NGEN_API int esim_tune_json(esim_handle_t* ctx, const char* json_utf8);
+/* Writes the engine as JSON, ready to change and to load again. Returns the length without the final
+   zero, also when that is more than fits in size. */
+NGEN_API uint32_t esim_get_json(esim_handle_t* ctx, char* out_utf8, uint32_t size);
+/* Can be changed at any time, and fades over. */
+NGEN_API int esim_set_sound(esim_handle_t* ctx, esim_sound_t sound);
 NGEN_API void esim_set_torque_mode(esim_handle_t* ctx, esim_torque_mode_t mode);
 NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
 
 NGEN_API void esim_set_controls(esim_handle_t* ctx, const esim_controls_t* controls);
 NGEN_API void esim_step_physics(esim_handle_t* ctx, float dt_sec);
 NGEN_API void esim_render_audio(esim_handle_t* ctx, float* mono_out, int32_t frame_count);
+
+NGEN_API int esim_get_engine_info(esim_handle_t* ctx, esim_engine_info_t* out_info);
+/* Torque at full gas, held at each speed. Returns how many points there are, at most max_points. */
+NGEN_API uint32_t esim_get_dyno(esim_handle_t* ctx, float* out_rpm, float* out_nm, uint32_t max_points);
+/* -1 reverse, 0 neutral. What an automatic has picked, too. */
+NGEN_API int32_t esim_get_gear(esim_handle_t* ctx);
 
 NGEN_API void esim_get_telemetry(esim_handle_t* ctx, esim_telemetry_t* out_tel);
 NGEN_API uint32_t esim_get_cylinders(esim_handle_t* ctx, esim_cyl_telemetry_t* out_cyls, uint32_t max_cyls);

@@ -133,6 +133,9 @@ struct EngineSpec {
 // The names of all built in engines, and one of them. False when there is none with that name.
 const std::vector<std::string> &preset_names();
 bool find_preset(const std::string &name, EngineSpec &to);
+// Its name for people, and about how heavy its car is. For others the name itself, and a usual car.
+const char *preset_title(const std::string &name);
+double car_mass_kg(const std::string &name);
 
 // False when it can't be built, and then why says what is wrong with it.
 bool validate(const EngineSpec &spec, std::string &why);

@@ -1,0 +1,38 @@
+# Ngen in Godot 4.3 and later
+
+One node for a car: it makes the engine's sound, and turns the wheels. There is a demo to drive in.
+
+## Try the demo
+
+Unpack `Ngen-Godot.zip`, open its `project.godot` in Godot, and press **F5**. Arrows or WASD drive, and a gamepad
+works too. The list in the corner has all 14 engines.
+
+## In your own game
+
+1. Copy the folder `addons/ngen` into your project, and open the project again.
+2. Add an **NgenEngine** node to your `VehicleBody3D`, and pick a **Preset**.
+3. Hand it the pedals:
+
+```gdscript
+@onready var engine: NgenEngine = $NgenEngine
+
+func _physics_process(_delta: float) -> void:
+	engine.throttle = Input.get_action_strength("gas")
+	engine.gear = 1   # Forwards, and -1 is reverse. It is an automatic from the start.
+```
+
+That is all. It reads the speed of the car, and sets its `engine_force` for the wheels with **Use As Traction**. The
+front of the car has to be on its +Z side, as Godot's vehicles have it. The brakes and the steering stay yours.
+
+For another kind of car, turn off **Drives Vehicle**, set `speed` in metres per second, and use `wheel_torque`.
+
+| | |
+|---|---|
+| To set | `preset`, `realistic`, `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition` |
+| To read | `rpm`, `current_gear`, `boost`, `torque`, `wheel_torque`, `coolant`, `afr`, `exhaust_flash`, `stalled` |
+| To call | `NgenEngine.get_presets()`, `get_info()`, `get_dyno()`, `get_cylinders()`, `get_json()`, `tune_json()`, `load_json()`, `restart()` |
+
+It is an `AudioStreamPlayer3D`, so the volume, distance and bus work as always. Windows and Linux with 64 bits are
+in the download. The simulation takes up to two thirds of a core, for the V10, so use it for the player's car.
+
+To make the addon yourself, run `./release.sh`.
