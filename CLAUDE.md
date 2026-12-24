@@ -25,6 +25,8 @@
 - Audio worker thread MUST enable FTZ/DAZ (`_mm_setcsr(_mm_getcsr() | 0x8040)`) to avoid denormal CPU spikes in IIR `Bells`.
 - Any optional extra cues (turbo spool whine, BOV/flutter sound) must be synthesized **outside** `live::Engine::sample()` and toggleable.
 
+- `RealVoice` (`real_voice.*`) is a second, more realistic sound beside `sample()`. It takes the raw sources from `Engine::listen()` and a recipe of its own (`make_real_recipe`). Tune realism there, from the engine's own parts and never for one engine alone.
+
 ### 3. Exact Physics & Unit Conventions (Do Not Mix Up)
 - **Two `omega` conventions exist in the original Gunkride code:**
   - `live_core.cpp`: `omega` is **deg/s** (`rpm * 6.0f`). Rename/document clearly as `omega_deg_s`.

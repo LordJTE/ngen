@@ -37,7 +37,8 @@ inline float loudness_for(const live::Controls &c) {
 
 // Moves evenly from what it did to what is wanted, in steps of 32 samples like Gunkride's ahead.cpp.
 // Loud belongs to the engine and starts at 1.
-inline void play_towards(live::Engine &engine, live::Controls &now, const live::Controls &wanted, float *out, int frames, float &loud) {
+template <class Voice> // live::Engine or RealVoice.
+inline void play_towards(Voice &engine, live::Controls &now, const live::Controls &wanted, float *out, int frames, float &loud) {
 	const float rpm = now.rpm, gas = now.gas, boost = now.boost_bar, seat = now.seat;
 	now = wanted;
 	now.rpm = rpm, now.gas = gas, now.boost_bar = boost, now.seat = seat;

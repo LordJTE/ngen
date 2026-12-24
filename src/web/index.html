@@ -54,6 +54,7 @@ footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(
 .pedal span{position:relative}
 #box{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #box button{min-height:0;padding:0 4px;font-size:18px}
+#sound{grid-column:1/-1}
 #box button[aria-pressed=true]{background:var(--face);color:var(--ink);font-weight:700}
 #start{position:fixed;inset:0;z-index:2;border-radius:0;background:color-mix(in srgb,var(--deep) 86%,transparent);display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;width:100%;height:100%}
 #start[hidden]{display:none}
@@ -69,8 +70,9 @@ nav button{padding:0 2px}
 main{grid-area:2/2}
 footer{display:contents}
 #brake{grid-area:2/1}#gas{grid-area:2/3}
-#box{position:absolute;z-index:1;left:50%;bottom:max(10px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);grid-template-columns:repeat(4,minmax(64px,auto))}
-#box button{height:44px}
+#box{position:absolute;z-index:1;left:50%;bottom:max(10px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);grid-template-columns:repeat(5,minmax(64px,auto))}
+#box button{height:44px;font-size:16px}
+#sound{grid-column:auto}
 main{margin-bottom:52px}
 h1{display:none}
 }
@@ -109,6 +111,7 @@ h1{display:none}
 <div id="box">
 <button type="button" id="down">Down</button><button type="button" id="up">Up</button>
 <button type="button" id="auto" aria-pressed="false" aria-label="Automatic gearbox">Auto</button><button type="button" id="seat" aria-pressed="false">In the car</button>
+<button type="button" id="sound" aria-pressed="false">Realistic sound</button>
 </div>
 <div class="pedal" id="gas" role="slider" tabindex="0" aria-label="Gas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>Gas</span></div>
 </footer>
@@ -130,7 +133,7 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, real: false };
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
 const save = () => { try { localStorage.setItem('ngen', JSON.stringify(saved)); } catch {} };
 
@@ -237,6 +240,7 @@ $('down').onclick = () => shift(-1);
 function toggles() {
 	$('auto').setAttribute('aria-pressed', saved.automatic);
 	$('seat').setAttribute('aria-pressed', saved.seat);
+	$('sound').setAttribute('aria-pressed', saved.real);
 	$('down').textContent = saved.automatic ? 'R / N' : 'Down';
 	$('up').textContent = saved.automatic ? 'N / D' : 'Up';
 }
@@ -246,6 +250,12 @@ $('auto').onclick = () => {
 	save(); toggles(); drive();
 };
 $('seat').onclick = () => { saved.seat = !saved.seat; save(); toggles(); drive(); };
+$('sound').onclick = async () => {
+	saved.real = !saved.real;
+	save(); toggles();
+	const { error } = await player.ask('sound', { real: saved.real });
+	if (error) { saved.real = false; save(); toggles(); trouble("This engine can't play the realistic sound."); }
+};
 $('key').onclick = () => {
 	const stopped = look && look[10];
 	key = !!stopped || !key;
@@ -674,6 +684,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	for (const name of Object.keys(presets)) $('engine').add(new Option(TITLES[name] ?? name, name, false, name == saved.name));
 	// The heaviest engine picks the rate, so that none of them stutters.
 	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
+	await player.ask('sound', { real: saved.real });
 	toggles();
 	sliders();
 	await use(false);

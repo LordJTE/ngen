@@ -102,11 +102,13 @@ void Engine::flow(Pipe &q) {
 		hllc(b0[i - 1], b1[i - 1], b2[i - 1], a0[i], a1[i], a2[i], &f0[i], &f1[i], &f2[i]);
 }
 
-static float valve(float at, float from, float to) {
+static float valve(float at, float from, float to, float snap = 0) {
 	float x = (at - from) / (to - from);
 	if (x <= 0 || x >= 1)
 		return 0;
-	return powf(sinf(PI * x), 1.3f);
+	const float lift = powf(sinf(PI * x), 1.3f);
+	// Once a real valve is a quarter of its width open, the port behind it lets no more through.
+	return snap > 0 ? tanhf(lift * snap) / tanhf(snap) : lift;
 }
 
 // --- Sound -------------------------------------------------------------------------------------
@@ -191,6 +193,8 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			s >> bore >> stroke >> rod >> ratio >> diesel;
 		else if (word == "valves")
 			s >> ivo >> ivc >> evo >> evc >> intake >> exhaust;
+		else if (word == "snap")
+			s >> snap;
 		else if (word == "luck")
 			s >> rough >> rough_off >> missed_off;
 		else if (word == "hiss")
@@ -365,7 +369,7 @@ void Engine::step(const Controls &wanted, float &air, float &knock_shared) {
 				Cylinder &y = cylinders[q.to[side]];
 				const float turned = float(fmod(angle + 1440.0 - y.at, 720.0));
 				const bool in = q.kind[side] == 'i';
-				const float area = (in ? valve(turned, ivo, ivc) * intake : valve(turned, evo, evc) * exhaust) * 1e-4f;
+				const float area = (in ? valve(turned, ivo, ivc, snap) * intake : valve(turned, evo, evc, snap) * exhaust) * 1e-4f;
 				float md = 0, heat = 0;
 				if (area > 0) {
 					const float ct = y.energy / (y.mass * CV), pt = p / (r * R);
@@ -612,6 +616,45 @@ void Engine::play(const Controls &wanted, float *out, int count) {
 			broken = true;
 			out[i] = 0;
 		}
+	}
+}
+
+// Every number that sample() makes stays out of this, so that one always sounds the same.
+void Engine::listen(const Controls &wanted, Sources &to) {
+	if (breathes_in.size() != mouths.size()) {
+		// The air of an intake is cold, that of an exhaust is not.
+		breathes_in.assign(mouths.size(), 0);
+		for (const Pipe &q : pipes)
+			for (int side = 0; side < 2; side++)
+				if (q.kind[side] == 'o')
+					breathes_in[size_t(q.to[side])] = q.wall < 400;
+	}
+	float air = 0, before = 0, before_in = 0;
+	auto flowing = [&](float &out, float &in) {
+		for (size_t i = 0; i < mouths.size(); i++)
+			(breathes_in[i] ? in : out) += mouths[i].q * mouths[i].gain;
+	};
+	flowing(before, before_in);
+	to = Sources();
+	step(wanted, air, to.shared);
+	float now = 0, now_in = 0, area = 0;
+	flowing(now, now_in);
+	to.exhaust = (now - before) * rate / (4 * PI);
+	to.intake = (now_in - before_in) * rate / (4 * PI);
+	for (size_t i = 0; i < mouths.size(); i++)
+		if (!breathes_in[i]) {
+			to.speed += fabsf(mouths[i].u) * mouths[i].area;
+			area += mouths[i].area;
+		}
+	to.speed /= std::max(area, 1e-9f);
+	to.click = click;
+	click = 0;
+	to.starter = wanted.cranking && !wanted.running ? sinf(2 * PI * starter) : 0;
+	to.omega = omega;
+	to.gas = gas;
+	if (!std::isfinite(to.exhaust) || !std::isfinite(to.intake) || !std::isfinite(to.shared)) {
+		broken = true;
+		to = Sources();
 	}
 }
 

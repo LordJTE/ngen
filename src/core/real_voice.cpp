@@ -1,0 +1,212 @@
+#include "real_voice.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ngen {
+
+static constexpr float PI = 3.14159265f;
+
+// How far a low pass goes in one sample.
+static float part_of(float tone, float rate) {
+	return 1 - std::exp(-2 * PI * tone / rate);
+}
+
+// Reads between the samples with a curve through four of them. A straight line would dull the sound
+// more and less as the delay moves, which can be heard.
+static float read(const std::vector<float> &line, size_t at, float late) {
+	const size_t size = line.size();
+	const float place = float(at) + float(size) - late;
+	const size_t first = size_t(place);
+	const float t = place - float(first);
+	const float a = line[(first + size - 1) % size], b = line[first % size], c = line[(first + 1) % size], d = line[(first + 2) % size];
+	return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+
+float RealVoice::noise() {
+	luck ^= luck << 13;
+	luck ^= luck >> 7;
+	luck ^= luck << 17;
+	return float(int32_t(luck >> 32)) * (1.0f / 2147483648.0f);
+}
+
+bool RealVoice::load(const EngineSpec &spec, float new_rate) {
+	const RealMix kept = mix;
+	*this = RealVoice();
+	mix = kept;
+	rate = new_rate;
+	if (!gas.load(make_real_recipe(spec), rate))
+		return false;
+	top = spec.voice.real_top > 0 ? float(spec.voice.real_top) : 1;
+	const float parts = std::sqrt(float(spec.voice.rattle));
+	metal = float(spec.voice.metal) * parts;
+	valve_noise = float(spec.voice.valve_noise) * parts;
+	exhaust_line.assign(size_t(rate * 0.004f) + 8, 0);
+	intake_line = exhaust_line;
+	ground_line.assign(size_t(rate * 0.012f) + 8, 0);
+
+	// A block has far more notes than the ear can tell apart, and none that lasts. The bigger it is
+	// the lower they start.
+	const float low = 420 * std::cbrt(2.0f / std::max(float(spec.litres()), 0.2f));
+	auto bells = [&](live::Bells &to, int notes, float from, float until, float damping, float dark) {
+		float all = 0;
+		std::vector<float> loud(static_cast<size_t>(notes));
+		for (float &l : loud) {
+			l = noise() + noise() + noise();
+			all += l * l;
+		}
+		for (int i = 0; i < notes; i++) {
+			const float tone = from * std::pow(until / from, (float(i) + 0.5f + 0.5f * noise()) / float(notes));
+			to.add(rate, tone, 1 / (PI * tone * damping * (1 + 0.5f * noise())), loud[size_t(i)] / std::sqrt(all) * std::pow(from / tone, dark));
+		}
+	};
+	bells(block, 64, low, 6500, 0.05f, 0.5f);
+	bells(ticks, 48, 1100, 9000, 0.04f, 0.3f);
+	own.resize(size_t(gas.cylinder_count()));
+	for (live::Bells &b : own)
+		bells(b, 16, low * 1.3f, 6000, 0.05f, 0.5f);
+
+	// Walls, trees and other cars. The lengths share no factor, so the echoes never line up.
+	const float metres[8] = { 5.3f, 7.9f, 11.2f, 14.9f, 19.7f, 24.1f, 30.8f, 37.6f };
+	for (size_t i = 0; i < echoes.size(); i++)
+		echoes[i].line.assign(size_t(metres[i] / 343 * rate) | 1, 0);
+	return true;
+}
+
+float RealVoice::sample(const live::Controls &asked) {
+	// --- The revs hunt a little, most at idle, where nothing but luck holds them.
+	const float slow = part_of(1.3f, rate);
+	const float hunt = hunt_slower.pass(hunt_slow.pass(noise(), slow), slow) * std::sqrt(rate) * 0.42f;
+	const float idle = gas.idle_rpm(), share = std::clamp((asked.rpm - idle) / (gas.redline_rpm() - idle), 0.0f, 1.0f);
+	live::Controls wanted = asked;
+	wanted.rpm *= 1 + mix.hunting * std::clamp(hunt, -2.5f, 2.5f) * (0.0015f + 0.009f * (1 - asked.gas) * (1 - share) * (1 - share));
+	live::Sources now;
+	gas.listen(wanted, now);
+	broken = gas.broken;
+
+	// --- Pulses. The gas they run through is torn, so parts of them come early or late. Low notes hardly
+	// notice, and the higher a note is the less it stays a note.
+	const float quick = part_of(420, rate);
+	const float wobble = std::clamp(shake_slower.pass(shake_slow.pass(noise(), quick), quick) * std::sqrt(rate / 420) * 0.92f, -3.0f, 3.0f);
+	exhaust_line[line_at] = now.exhaust;
+	intake_line[line_at] = now.intake;
+	const float ear = 1 / (0.16f * rate);
+	const float wave = std::clamp(now.exhaust / std::sqrt(exhaust_power.of(now.exhaust, ear) + 1e-9f), -3.0f, 3.0f);
+	// The loud half of a wave runs ahead of the quiet half.
+	const float ahead = mix.steep * (0.03e-3f + 0.05e-3f * now.gas) * rate;
+	const float early = loud_wave.pass(wave, part_of(3000, rate)) * ahead;
+	const float shaken = mix.shake * wobble * (0.05e-3f + 0.04e-3f * share) * rate;
+	const float base = 0.0006f * rate;
+	const float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
+	const float breath = read(intake_line, line_at, base + 1.3f * mix.shake * shake_in.pass(wobble, quick) * 0.03e-3f * rate);
+	line_at = (line_at + 1) % exhaust_line.size();
+
+	// --- The rush. It swells with every pulse, and faster gas is both louder and higher.
+	const float loud = std::sqrt(exhaust_power.now) + 1e-9f;
+	const float mean = speed_mean.pass(now.speed, ear);
+	const float swell = std::min(now.speed / (std::sqrt(speed_power.of(now.speed, ear)) + 3), 2.6f);
+	const float white = noise();
+	const float over = white - rush_low.pass(white, part_of(260, rate));
+	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
+	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
+	const float torn = 2.6f * mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
+
+	// --- Metal. It is hit as hard as the gas hits it, whatever the exhaust does. So with the pedal up
+	// or behind a good silencer more of it is heard.
+	float hit = block.ring(now.shared);
+	for (size_t i = 0; i < own.size(); i++)
+		hit += own[i].ring(gas.knock_of(int(i)));
+	const float tick = ticks.ring(now.click * (1 + 0.5f * noise()));
+	const float strength = top * (0.10f + 0.35f * share) * (0.55f + 0.45f * now.gas) * (1 + 0.7f * wanted.seat);
+	const float knocks = hit / (std::sqrt(block_power.of(hit, ear)) + 1e-12f) * metal * strength;
+	const float taps = tick / (std::sqrt(tick_power.of(tick, ear)) + 1e-12f) * valve_noise * strength;
+
+	// --- Put together. In the seat the exhaust is behind a wall, and the engine in front.
+	const float behind = pulses + torn;
+	const float muffled = seat_dull.pass(behind, part_of(480, rate));
+	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
+	dry += breath * (1 + 0.5f * wanted.seat) + mix.metal * (knocks + taps);
+	dry += now.starter * top * 0.05f;
+
+	// --- The ground right behind the car, and then everything further away.
+	ground_line[ground_at] = dry;
+	const float first = ground[0].pass(read(ground_line, ground_at, 0.0013f * rate), part_of(3800, rate));
+	const float second = ground[1].pass(read(ground_line, ground_at, 0.0047f * rate), part_of(2200, rate));
+	ground_at = (ground_at + 1) % ground_line.size();
+	float sum = 0;
+	std::array<float, 8> back;
+	for (size_t i = 0; i < echoes.size(); i++) {
+		back[i] = echoes[i].dull.pass(echoes[i].line[echoes[i].at], part_of(2600, rate));
+		sum += back[i];
+	}
+	float far = 0;
+	for (size_t i = 0; i < echoes.size(); i++) {
+		// Every one of them hears all others, and a part gets lost in the open.
+		echoes[i].line[echoes[i].at] = dry + 0.62f * (back[i] - 0.25f * sum);
+		echoes[i].at = (echoes[i].at + 1) % echoes[i].line.size();
+		far += (i & 1 ? -1.0f : 1.0f) * back[i];
+	}
+	float sound = dry + mix.room * (0.28f * first + 0.14f * second + (0.13f - 0.06f * wanted.seat) * far);
+
+	// --- A full low end as in live_core, and more of what the ear picks out than there: beside clips of
+	// thirteen real cars it was too dull above 1000 Hz.
+	const float low = band_low.pass(sound, part_of(900, rate));
+	sound += 0.8f * band_high.pass(sound - low, part_of(6500, rate));
+	sound += 0.7f * rumble.pass(sound, part_of(180, rate));
+	const float keep = 1 / (1 + 2 * PI * 32 / rate);
+	dc1 = keep * (dc1 + sound - last_in);
+	last_in = sound;
+	dc2 = keep * (dc2 + dc1 - last_mid);
+	last_mid = dc1;
+
+	// --- Loudness. More of the difference between idle and full gas stays than in live_core, and the
+	// peaks have room, because a bang that is cut flat is a buzz.
+	const float pass = 1 / (1 + 2 * PI * 350 / rate);
+	ear_high = pass * (ear_high + dc2 - ear_last);
+	ear_last = dc2;
+	loudest = std::sqrt(out_power.of(ear_high, 1 / (0.22f * rate))) + 1e-9f;
+	const float even = 0.105f / top * std::pow(top / std::max(loudest, top * 0.004f), 0.5f);
+	fade = std::min(fade + 1 / (0.15f * rate), 1.0f);
+	return std::tanh(dc2 * even) * fade;
+}
+
+void RealVoice::play(const live::Controls &wanted, float *out, int count) {
+	for (int i = 0; i < count; i++) {
+		out[i] = broken ? 0.0f : sample(wanted);
+		if (!std::isfinite(out[i])) {
+			broken = true;
+			out[i] = 0;
+		}
+	}
+}
+
+bool calibrate_real(EngineSpec &spec) {
+	constexpr int RATE = 48000;
+	double most = 0;
+	EngineSpec test = spec;
+	test.voice.pops = 0;
+	// The metal is set by the top itself, so it takes a second round to settle.
+	for (int round = 0; round < 2; round++) {
+		test.voice.real_top = most > 0 ? most : 1e-6;
+		most = 0;
+		for (double part : { 0.35, 0.65, 0.95 }) {
+			RealVoice voice;
+			if (!voice.load(test, RATE))
+				return false;
+			live::Controls wanted;
+			wanted.rpm = float(spec.idle_rpm + (spec.redline_rpm - spec.idle_rpm) * part);
+			wanted.gas = 1;
+			wanted.has_sim = true;
+			wanted.boost_bar = float(spec.turbo.boost_bar);
+			std::vector<float> sound(RATE * 12 / 10);
+			voice.play(wanted, sound.data(), int(sound.size()));
+			if (voice.broken)
+				return false;
+			most = std::max(most, double(voice.loudest));
+		}
+	}
+	spec.voice.real_top = most;
+	return most > 0;
+}
+
+} // namespace ngen

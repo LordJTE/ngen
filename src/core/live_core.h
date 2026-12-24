@@ -95,6 +95,15 @@ struct Probe {
 	float peak_pa = 0;        // Highest pressure in any cylinder now.
 };
 
+// The sources of the sound by themselves, before anything mixes them. For a voice other than sample().
+struct Sources {
+	float exhaust = 0, intake = 0;  // Pascal at one metre, without the hiss.
+	float speed = 0;                // Of the gas in the ends of the exhaust, metres per second.
+	float shared = 0, click = 0;    // What hits the block, and valves that land.
+	float starter = 0;              // -1 to 1, the whine of its little gear.
+	float omega = 0, gas = 0;       // Degrees per second, and the pedal after its lag.
+};
+
 class Engine {
 public:
 	// Reads a recipe from tools/engine_sounds/recipes.py. False when it makes no sense.
@@ -109,10 +118,18 @@ public:
 	void snapshot(TelemetrySnapshot &to) const;
 	Probe probe() const;
 
+	// Moves the gas on like play(), but gives the sources instead of a sound. Use one or the other.
+	void listen(const Controls &wanted, Sources &to);
+	int cylinder_count() const { return int(cylinders.size()); }
+	float knock_of(int cylinder) const { return cylinders[size_t(cylinder)].knock; }
+	float idle_rpm() const { return idle; }
+	float redline_rpm() const { return redline; }
+
 private:
 	float rate = 48000, dt = 0;
 	float bore = 0, stroke = 0, rod = 1.6f, ratio = 9;
 	float ivo = 340, ivc = 590, evo = 130, evc = 380, intake = 6, exhaust = 5;
+	float snap = 0; // How quickly the valves let everything through. 0 is as in Gunkride.
 	float rough = 0.05f, rough_off = 0.14f, missed_off = 0.05f, rush = 0.2f, hiss = 0.05f;
 	float metal = 0.3f, walls = 0.22f, clicks = 0.07f, rasp = 0.25f, trim = 1;
 	float idle = 900, redline = 7000, boost_from = 2200, boost_full = 3600, pops = 0, top = 1;
@@ -124,6 +141,7 @@ private:
 	std::vector<Cylinder> cylinders;
 	std::vector<Gap> gaps;
 	std::vector<Mouth> mouths;
+	std::vector<char> breathes_in; // For listen(): which mouths belong to the intake.
 
 	double angle = 0; // Of the crank, in degrees.
 	// omega is in DEGREES per second here (rpm * 6). The drivetrain counts in radians per second.
