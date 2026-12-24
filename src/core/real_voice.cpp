@@ -95,7 +95,7 @@ float RealVoice::sample(const live::Controls &asked) {
 	// The loud half of a wave runs ahead of the quiet half.
 	const float ahead = mix.steep * (0.03e-3f + 0.05e-3f * now.gas) * rate;
 	const float early = loud_wave.pass(wave, part_of(3000, rate)) * ahead;
-	const float shaken = mix.shake * wobble * (0.035e-3f + 0.03e-3f * share) * rate;
+	const float shaken = mix.shake * wobble * (0.05e-3f + 0.04e-3f * share) * rate;
 	const float base = 0.0006f * rate;
 	const float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
 	const float breath = read(intake_line, line_at, base + 1.3f * mix.shake * shake_in.pass(wobble, quick) * 0.03e-3f * rate);
@@ -107,9 +107,9 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float swell = std::min(now.speed / (std::sqrt(speed_power.of(now.speed, ear)) + 3), 2.6f);
 	const float white = noise();
 	const float over = white - rush_low.pass(white, part_of(260, rate));
-	const float tone = 700 + 6 * std::min(now.speed, 250.0f);
+	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
 	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
-	const float torn = mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
+	const float torn = 2.6f * mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
 
 	// --- Metal. It is hit as hard as the gas hits it, whatever the exhaust does. So with the pedal up
 	// or behind a good silencer more of it is heard.
@@ -148,9 +148,10 @@ float RealVoice::sample(const live::Controls &asked) {
 	}
 	float sound = dry + mix.room * (0.28f * first + 0.14f * second + (0.13f - 0.06f * wanted.seat) * far);
 
-	// --- As in live_core: a bit more of what the ear picks out, a full low end, and nothing below it.
+	// --- A full low end as in live_core, and more of what the ear picks out than there: beside clips of
+	// thirteen real cars it was too dull above 1000 Hz.
 	const float low = band_low.pass(sound, part_of(900, rate));
-	sound += 0.3f * band_high.pass(sound - low, part_of(6500, rate));
+	sound += 0.8f * band_high.pass(sound - low, part_of(6500, rate));
 	sound += 0.7f * rumble.pass(sound, part_of(180, rate));
 	const float keep = 1 / (1 + 2 * PI * 32 / rate);
 	dc1 = keep * (dc1 + sound - last_in);
