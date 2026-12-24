@@ -223,6 +223,7 @@ if(NGEN_BUILD_STUDIO)
         src/studio/main.cpp
         src/studio/studio_app.cpp
         src/studio/engine_view.cpp
+        src/studio/rotary_view.cpp
         src/studio/parts.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/fonts.cpp
     )

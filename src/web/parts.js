@@ -1,6 +1,7 @@
 // The sliders of the page. Each one changes a copy of the engine as it was built: `of` is where it
 // starts, and `put` builds it in.
-const pipes = spec => spec.exhaust.filter(p => p.cm2 > 0);
+// The ports in the housings of a rotary are no pipes that one can change.
+const pipes = spec => spec.exhaust.filter(p => p.cm2 > 0 && !(spec.block.rotors > 0 && p.kind == 'primary'));
 const ends = spec => spec.exhaust.filter(p => p.kind == 'tail' || p.kind == 'open');
 const percent = v => Math.round(100 * v) + '%';
 // 1 is as built, 0 only a pipe, and 2 a big box. The live engine evens out how loud it is, so what a
@@ -24,7 +25,7 @@ const PARTS = [
 	{ id: 'boost', name: 'Boost', min: 0.2, max: 2, step: 0.05, of: s => s.turbo.boost_bar, show: v => v.toFixed(2) + ' bar', fits: s => s.turbo.boost_bar > 0, put: (s, v) => { s.turbo.boost_bar = v; } },
 	{ id: 'squeeze', name: 'Compression', min: 6, max: 14, step: 0.1, of: s => s.block.compression, show: v => v.toFixed(1) + ' : 1', fits: s => !s.block.diesel, put: (s, v) => { s.block.compression = v; } },
 	// Mostly the intake closes later: that loses air at low revs and gains some at high ones.
-	{ id: 'cam', name: 'Cams open longer', min: -30, max: 40, step: 2, of: () => 0, show: v => (v > 0 ? '+' : '') + v + '°', put: (s, v) => { s.valves.intake_opens -= v * 0.15; s.valves.intake_closes += v * 0.6; s.valves.exhaust_opens -= v * 0.15; s.valves.exhaust_closes += v * 0.1; } },
+	{ id: 'cam', name: 'Cams open longer', rotary: 'Ports open longer', min: -30, max: 40, step: 2, of: () => 0, show: v => (v > 0 ? '+' : '') + v + '°', put: (s, v) => { s.valves.intake_opens -= v * 0.15; s.valves.intake_closes += v * 0.6; s.valves.exhaust_opens -= v * 0.15; s.valves.exhaust_closes += v * 0.1; } },
 	{ id: 'runner', name: 'Intake length', min: 0.5, max: 2, step: 0.05, of: () => 1, show: percent, put: (s, v) => { s.intake.runner_m *= v; } },
 	{ id: 'width', name: 'Exhaust area', min: 0.4, max: 2, step: 0.05, of: () => 1, show: percent, put: (s, v) => { for (const p of pipes(s)) p.cm2 *= v; } },
 	{ id: 'silence', name: 'Silencer', min: 0, max: 2, step: 0.05, of: () => 1, show: v => v ? percent(v) : 'straight pipe', put: silence },
