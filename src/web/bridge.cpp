@@ -13,6 +13,7 @@
 
 #include "core/cfd_dyno.hpp"
 #include "core/drivetrain.hpp"
+#include "core/engine_body.hpp"
 #include "core/live_core.h"
 #include "core/simple_car.hpp"
 #include "core/sound_feed.hpp"
@@ -48,7 +49,7 @@ struct World {
 
 World world;
 std::string answer;
-std::vector<float> samples, shown;
+std::vector<float> samples, shown, corners;
 
 const char *say(std::string text) {
 	answer = std::move(text);
@@ -159,6 +160,25 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, 
 			{ "cylinders", world.spec.cylinders() }, { "litres", world.spec.litres() }, { "knock", 1 - ngen::knock_share(wanted, wanted.redline_rpm * 0.5, wanted.turbo.boost_bar) }, { "dyno", dyno() } }.dump();
 	});
 }
+
+// What the engine looks like from the outside. The corners of all of its parts are in ngen_corners().
+EMSCRIPTEN_KEEPALIVE const char *ngen_body(const char *spec) {
+	return safely([&] {
+		const ngen::EngineBody body = ngen::make_body(read(spec));
+		const ngen::EngineLayout &l = body.layout;
+		json parts = json::array();
+		corners.clear();
+		for (const ngen::BodyPart &p : body.parts) {
+			parts.push_back({ { "colour", p.colour }, { "rough", p.rough }, { "metal", p.metal }, { "grain", p.grain }, { "turns", p.turns }, { "y", p.y }, { "z", p.z },
+				{ "first", corners.size() / 6 }, { "count", p.corners.size() / 6 } });
+			corners.insert(corners.end(), p.corners.begin(), p.corners.end());
+		}
+		return json{ { "layout", { { "banks", l.banks }, { "bank", l.bank }, { "valves", l.valves }, { "single", l.single }, { "side", l.side } } },
+			{ "parts", parts }, { "numbers", corners.size() }, { "cut", body.cut }, { "cut_top", body.cut_top }, { "pulley_x", body.pulley_x }, { "pulley", body.pulley }, { "wheel", body.wheel },
+			{ "low", body.low }, { "high", body.high } }.dump();
+	});
+}
+EMSCRIPTEN_KEEPALIVE const float *ngen_corners() { return corners.data(); }
 
 // The dyno's own work: one of its steps. Slow, so a second worker with a copy of all this does it.
 EMSCRIPTEN_KEEPALIVE const char *ngen_sweep(const char *spec, int step, int steps) {

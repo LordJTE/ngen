@@ -27,6 +27,7 @@ set(NGEN_CORE_SOURCES
     src/core/turbo_sound.cpp
     src/core/topology.cpp
     src/core/presets.cpp
+    src/core/engine_body.cpp
     src/core/drivetrain.cpp
     src/core/cfd_dyno.cpp
     src/core/c_api.cpp

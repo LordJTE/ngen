@@ -34,6 +34,9 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 #dyno canvas{min-height:150px}
 #parts3d{touch-action:none;cursor:grab}
 #slow input{accent-color:var(--face)}
+#how3d{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--deep);border-radius:8px}
+#how3d button{background:none;padding:0 6px}
+#how3d button[aria-pressed=true]{background:var(--face);color:var(--ink);font-weight:700}
 #peaks{display:flex;flex-wrap:wrap;gap:4px 28px;margin:0}
 #peaks div{display:flex;gap:8px;align-items:baseline}
 #peaks b{font-size:34px;line-height:1}
@@ -92,7 +95,8 @@ h1{display:none}
 <main>
 <section id="drive" role="tabpanel" aria-labelledby="tab-drive"><p id="warn" hidden></p><canvas id="dial" role="img" aria-label="Rev counter, pistons and the pressure in the pipes"></canvas></section>
 <section id="engine-view" role="tabpanel" aria-labelledby="tab-engine" hidden>
-<canvas id="parts3d" role="img" aria-label="The moving parts of the engine. Drag to turn it, pinch to zoom."></canvas>
+<canvas id="parts3d" role="img" aria-label="The engine in 3D. Drag to turn it, pinch to zoom."></canvas>
+<div class="row" id="how3d"><button type="button" data-how="whole">Whole engine</button><button type="button" data-how="cut">Cut open</button><button type="button" data-how="inside">Moving parts</button></div>
 <label id="slow"><span id="slowly">20 times slower</span><b id="turning"></b><input id="pace" type="range" min="0" max="100" value="43" aria-label="Slow motion"></label>
 </section>
 <section id="dyno" role="tabpanel" aria-labelledby="tab-dyno" hidden>
@@ -459,13 +463,24 @@ const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const tint = d => { const t = Math.min(1, Math.abs(d)); return `rgb(${mix([247, 245, 239], d > 0 ? [244, 194, 27] : [38, 84, 140], t)})`; };
 // The engine in 3D is only made when somebody looks at it.
 let model = null, modelled = null, before3d = 0;
+async function dress(of) {
+	const { body, error } = await player.ask('body', { spec: of });
+	if (modelled != of) return; // Something newer is on its way.
+	if (error) { console.warn(error); return; }
+	model.build(of, body);
+}
+function how3d(how) {
+	if (model) model.eye.how = how;
+	for (const b of $('how3d').children) b.setAttribute('aria-pressed', b.dataset.how == how);
+}
+for (const b of $('how3d').children) b.onclick = () => { saved.view = b.dataset.how; save(); how3d(saved.view); };
 const pace = () => { const v = +$('pace').value; return v >= 98 ? 1 : 1 / Math.round(300 ** (1 - v / 100) * 1.6); };
 function turn3d() {
 	if ($('engine-view').hidden || !look || !spec) return;
 	const now = performance.now();
 	try { model ??= engine3d($('parts3d')) ?? false; } catch (error) { console.warn(error); model = false; }
 	if (!model) { $('turning').textContent = "This device can't show 3D."; return; }
-	if (modelled != spec) { model.build(spec, saved.name); modelled = spec; }
+	if (modelled != spec) { if (!modelled) how3d(saved.view ?? 'whole'); modelled = spec; dress(spec); }
 	model.learn(look);
 	const slower = pace();
 	model.slow = slower;
