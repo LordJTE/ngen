@@ -1,0 +1,84 @@
+// The window of Ngen Studio: the driver's seat, the engine in 3D, the parts and the dyno.
+#pragma once
+#include <array>
+#include <string>
+#include <vector>
+
+#include <SDL.h>
+
+#include "audio/audio_worker.hpp"
+#include "core/simple_car.hpp"
+#include "core/topology.hpp"
+#include "engine_view.hpp"
+#include "ngen/engine_sim.h"
+
+struct ImFont;
+struct ImVec2;
+
+namespace ngen {
+
+class StudioApp {
+public:
+	StudioApp();
+	~StudioApp();
+	bool start(bool silent, std::string &why);
+	void set_fonts(ImFont *plain, ImFont *large) { normal = plain, big = large; }
+	void event(const SDL_Event &event);
+	void frame(double seconds);
+	void draw_engine(int width, int height); // Before the window's own things, in pixels.
+
+	// For --tour, which plays by itself.
+	void pretend(double gas_, double brake_) { fake_gas = gas_, fake_brake = brake_; }
+	void choose(const std::string &name);
+	void set_part(size_t which, double value);
+	void set_realistic(bool on);
+	void show_plot(int which) { ask_plot = which; }
+	const esim_telemetry_t &telemetry() const { return now; }
+	double speed() const { return car.speed; }
+
+private:
+	void drive(double seconds);
+	void tune();
+	void read_dyno();
+	void look_like_the_page();
+	void side_panel(ImVec2 at, ImVec2 size);
+	void plots(ImVec2 at, ImVec2 size);
+	void dashboard(ImVec2 at, ImVec2 size);
+	void gauge(ImVec2 middle, float radius);
+	bool pedal(const char *name, ImVec2 size, double &pressed, unsigned colour);
+	void save() const;
+	void load_saved();
+
+	esim_handle_t *sim = nullptr;
+	AudioWorker audio;
+	EngineView view;
+	SimpleCar car;
+	esim_telemetry_t now{};
+	esim_engine_info_t info{};
+	std::array<esim_cyl_telemetry_t, 32> cylinders{};
+	unsigned cylinder_count = 0;
+
+	EngineSpec built;
+	std::string name = "subaru_impreza_wrx";
+	std::vector<double> values;
+	bool dirty = false;
+	double since_change = 0, since_dyno = 0;
+	std::string trouble;
+	struct Curve {
+		std::vector<float> rpm, nm, hp;
+	} measured, original;
+
+	bool realistic = true, inside = false, automatic = true, ignition = true, antilag = true;
+	int hand_gear = 1;
+	bool backwards = false, mouse_hand = false;
+	double gas = 0, brake = 0, mouse_gas = 0, mouse_brake = 0, fake_gas = -1, fake_brake = -1;
+	SDL_GameController *pad = nullptr;
+	double needle = 0;
+	float pace = 0.33f, volume = 0.8f;
+	int ask_plot = -1;
+	float hole[4] = {}; // Where the engine shows, as shares of the window from the lower left.
+	ImFont *normal = nullptr, *big = nullptr;
+	std::array<float, AudioWorker::SEEN> wave{};
+};
+
+} // namespace ngen

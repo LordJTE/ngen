@@ -197,6 +197,8 @@ public:
 	explicit Powertrain(const EngineSpec &spec = {});
 	void set_mode(TorqueMode wanted); // Use this one, because the gears differ too.
 	void step(const DriverInput &input, double delta = STEP_S);
+	// Goes on as fast and as hot as this one was. For the same engine with other parts.
+	void carry_on(const Powertrain &old);
 
 	CarEngine engine;
 	Gearbox gearbox;

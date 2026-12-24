@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -19,6 +20,7 @@
 #include "parallel.hpp"
 #include "sound_feed.hpp"
 #include "topology.hpp"
+#include "voice.hpp"
 
 namespace {
 
@@ -64,19 +66,23 @@ struct esim_handle {
 	ngen::TorqueMode mode = ngen::TorqueMode::Cfd;
 	esim_controls_t controls{};
 	double time_left = 0;
-	bool loaded = false;
+	bool loaded = false, realistic = false;
 
 	// --- The audio thread's side
-	std::unique_ptr<live::Engine> playing;
+	std::unique_ptr<ngen::Voice> playing;
 	live::Controls now;
 	float loud = 1;
+	// The one before, which fades out under the new one.
+	std::unique_ptr<ngen::Voice> leaving;
+	live::Controls leaving_now;
+	float leaving_loud = 1, leaving_part = 0;
 	live::TelemetrySnapshot heard;
 
 	// --- What changes hands
 	Wishes wishes;
 	std::atomic<bool> broken{ false };
 	std::mutex engine_door;
-	std::unique_ptr<live::Engine> coming, retired;
+	std::unique_ptr<ngen::Voice> coming, retired;
 	bool has_coming = false;
 	std::mutex snapshot_door;
 	live::TelemetrySnapshot shown;
@@ -97,15 +103,19 @@ struct esim_handle {
 
 	// A fresh live engine for the audio thread, which picks it up at its next block.
 	bool send_engine() {
-		auto fresh = std::make_unique<live::Engine>();
-		if (!fresh->load(ngen::make_recipe(spec), rate))
-			return false;
+		auto fresh = std::make_unique<ngen::Voice>();
+		if (!fresh->load(spec, rate, realistic)) {
+			// Parts that are too wild for the realistic sound may still work in the other one.
+			fresh = std::make_unique<ngen::Voice>();
+			if (!realistic || !fresh->load(spec, rate, false))
+				return false;
+		}
 		{
 			// So that telemetry shows the new engine before its first sound.
 			std::lock_guard<std::mutex> inside(snapshot_door);
-			fresh->snapshot(shown);
+			fresh->gas().snapshot(shown);
 		}
-		std::unique_ptr<live::Engine> old, unused;
+		std::unique_ptr<ngen::Voice> old, unused;
 		std::lock_guard<std::mutex> inside(engine_door);
 		old = std::move(retired);
 		unused = std::move(coming);
@@ -115,7 +125,7 @@ struct esim_handle {
 		return true;
 	}
 
-	bool use(ngen::EngineSpec wanted) {
+	bool use(ngen::EngineSpec wanted, bool keep = false) {
 		if (wanted.voice.top <= 0 && !ngen::calibrate(wanted))
 			return false;
 		stop_sweep();
@@ -126,13 +136,24 @@ struct esim_handle {
 			return false;
 		}
 		loaded = true;
+		const ngen::Powertrain was = std::move(train);
 		train = ngen::Powertrain(spec);
 		train.set_mode(mode);
-		time_left = 0;
+		// Until the dyno is done, other parts drive like the ones before.
+		if (keep && was.engine.measured().ok())
+			train.engine.set_curve(was.engine.measured());
+		if (keep)
+			train.carry_on(was);
+		else
+			time_left = 0;
 		wishes.set(ngen::controls_from(train.engine, controls.seat_blend));
 		{
 			std::lock_guard<std::mutex> inside(curve_door);
 			has_curve = false;
+		}
+		if (ngen::CfdCurve known; ngen::built_in_curve(spec, known)) {
+			train.engine.set_curve(std::move(known));
+			return true;
 		}
 		// Until this is done it drives with the preset's curve.
 		sweeper = std::thread([this, tested = spec] {
@@ -159,7 +180,7 @@ struct esim_handle {
 	void step(double seconds) {
 		take_curve();
 		{
-			std::unique_ptr<live::Engine> old;
+			std::unique_ptr<ngen::Voice> old;
 			std::lock_guard<std::mutex> inside(engine_door);
 			old = std::move(retired);
 		}
@@ -194,21 +215,37 @@ struct esim_handle {
 
 	void render(float *out, int frames) {
 		const ngen::DenormalGuard guard;
-		if (std::unique_lock<std::mutex> inside(engine_door, std::try_to_lock); inside && has_coming && !retired) {
+		if (std::unique_lock<std::mutex> inside(engine_door, std::try_to_lock); inside && !retired) {
 			// The owner frees the old one. That could take too long here.
-			retired = std::move(playing);
-			playing = std::move(coming);
-			has_coming = false;
-			now = wishes.get();
+			if (leaving && leaving_part <= 0)
+				retired = std::move(leaving);
+			if (has_coming && !leaving) {
+				leaving = std::move(playing);
+				leaving_now = now, leaving_loud = loud;
+				leaving_part = leaving && !leaving->broken() ? 1.0f : 0.0f;
+				playing = std::move(coming);
+				has_coming = false;
+				now = wishes.get();
+			}
 		}
 		if (!playing) {
 			std::fill(out, out + frames, 0.0f);
 			return;
 		}
-		ngen::play_towards(*playing, now, wishes.get(), out, frames, loud);
-		if (playing->broken)
+		playing->towards(now, wishes.get(), out, frames, loud);
+		for (int done = 0; done < frames && leaving && leaving_part > 0;) {
+			float under[256];
+			const int count = std::min(256, frames - done);
+			leaving->towards(leaving_now, wishes.get(), under, count, leaving_loud);
+			for (int i = 0; i < count; i++) {
+				leaving_part = leaving->broken() ? 0 : std::max(0.0f, leaving_part - 5 / rate);
+				out[done + i] = std::clamp(out[done + i] + under[i] * leaving_part, -1.0f, 1.0f);
+			}
+			done += count;
+		}
+		if (playing->broken())
 			broken = true;
-		playing->snapshot(heard);
+		playing->gas().snapshot(heard);
 		if (std::unique_lock<std::mutex> inside(snapshot_door, std::try_to_lock); inside)
 			std::swap(shown, heard);
 	}
@@ -262,6 +299,109 @@ int esim_load_recipe(esim_handle_t *ctx, const char *recipe_utf8) {
 		std::string why;
 		return ngen::spec_from_recipe(recipe_utf8, spec, why) && ctx->use(std::move(spec));
 	});
+}
+
+int esim_tune_json(esim_handle_t *ctx, const char *json_utf8) {
+	return ctx && json_utf8 && safely([&] {
+		ngen::EngineSpec spec;
+		std::string why;
+		return ngen::from_json(json_utf8, spec, why) && ctx->use(std::move(spec), ctx->loaded);
+	});
+}
+
+uint32_t esim_get_json(esim_handle_t *ctx, char *out_utf8, uint32_t size) {
+	uint32_t length = 0;
+	safely([&] {
+		if (!ctx || !ctx->loaded)
+			return false;
+		const std::string text = ngen::to_json(ctx->spec);
+		length = uint32_t(text.size());
+		if (out_utf8 && size) {
+			const uint32_t fits = std::min(length, size - 1);
+			std::memcpy(out_utf8, text.data(), fits);
+			out_utf8[fits] = 0;
+		}
+		return true;
+	});
+	return length;
+}
+
+int esim_set_sound(esim_handle_t *ctx, esim_sound_t sound) {
+	const bool realistic = sound == ESIM_SOUND_REALISTIC;
+	if (!ctx)
+		return 0;
+	if (ctx->realistic == realistic)
+		return 1;
+	ctx->realistic = realistic;
+	if (!ctx->loaded || safely([&] { return ctx->send_engine(); }))
+		return 1;
+	ctx->realistic = !realistic;
+	return 0;
+}
+
+uint32_t esim_preset_count(void) {
+	uint32_t count = 0;
+	safely([&] { return count = uint32_t(ngen::preset_names().size()); });
+	return count;
+}
+
+const char *esim_preset_name(uint32_t index) {
+	return index < esim_preset_count() ? ngen::preset_names()[index].c_str() : nullptr;
+}
+
+const char *esim_preset_title(uint32_t index) {
+	const char *title = nullptr;
+	safely([&] { return index < esim_preset_count() && (title = ngen::preset_title(ngen::preset_names()[index])); });
+	return title;
+}
+
+int esim_get_engine_info(esim_handle_t *ctx, esim_engine_info_t *out_info) {
+	return ctx && out_info && ctx->loaded && safely([&] {
+		ctx->take_curve();
+		const ngen::EngineSpec &spec = ctx->spec;
+		const ngen::DriveSpec &drive = ctx->train.engine.drive;
+		esim_engine_info_t info{};
+		info.idle_rpm = float(drive.idle_rpm);
+		info.redline_rpm = float(drive.max_rpm);
+		info.litres = float(spec.litres());
+		info.max_boost_bar = float(spec.turbo.boost_bar);
+		info.car_mass_kg = float(ngen::car_mass_kg(spec.name));
+		info.wheel_radius_m = float(drive.wheel_radius_m);
+		info.cylinders = spec.cylinders();
+		info.forward_gears = int32_t(drive.ratios.size());
+		for (const ngen::DynoPoint &p : ngen::DynoBench(ctx->train.engine).constant_rpm()) {
+			if (p.torque_nm > info.max_torque_nm)
+				info.max_torque_nm = float(p.torque_nm), info.max_torque_rpm = float(p.rpm);
+			if (p.power_hp > info.max_power_hp)
+				info.max_power_hp = float(p.power_hp), info.max_power_rpm = float(p.rpm);
+		}
+		*out_info = info;
+		return true;
+	});
+}
+
+uint32_t esim_get_dyno(esim_handle_t *ctx, float *out_rpm, float *out_nm, uint32_t max_points) {
+	uint32_t count = 0;
+	safely([&] {
+		if (!ctx || !ctx->loaded)
+			return false;
+		ctx->take_curve();
+		for (const ngen::DynoPoint &p : ngen::DynoBench(ctx->train.engine).constant_rpm()) {
+			if (count >= max_points)
+				break;
+			if (out_rpm)
+				out_rpm[count] = float(p.rpm);
+			if (out_nm)
+				out_nm[count] = float(p.torque_nm);
+			count++;
+		}
+		return true;
+	});
+	return count;
+}
+
+int32_t esim_get_gear(esim_handle_t *ctx) {
+	return ctx ? ctx->train.gearbox.place() : 0;
 }
 
 void esim_set_torque_mode(esim_handle_t *ctx, esim_torque_mode_t mode) {

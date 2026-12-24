@@ -1,0 +1,119 @@
+// A car engine as one node for Godot 4. It is an AudioStreamPlayer3D that makes its own sound, and when
+// it sits in a VehicleBody3D it drives that too. Everything goes through include/ngen/engine_sim.h.
+#pragma once
+#include <memory>
+
+#include <godot_cpp/classes/audio_stream.hpp>
+#include <godot_cpp/classes/audio_stream_playback_resampled.hpp>
+#include <godot_cpp/classes/audio_frame.hpp>
+#include <godot_cpp/classes/audio_stream_player3d.hpp>
+#include <godot_cpp/classes/vehicle_body3d.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
+
+#include "ngen/engine_sim.h"
+
+namespace godot {
+
+// The node, its stream and what plays on the audio thread all hold it, so it goes away with the last one.
+using NgenSim = std::shared_ptr<esim_handle>;
+
+class NgenStream : public AudioStream {
+	GDCLASS(NgenStream, AudioStream)
+
+public:
+	NgenSim sim;
+	float rate = 48000;
+	Ref<AudioStreamPlayback> _instantiate_playback() const override;
+	String _get_stream_name() const override { return "Ngen engine"; }
+	double _get_length() const override { return 0; }
+	bool _is_monophonic() const override { return true; }
+
+protected:
+	static void _bind_methods() {}
+};
+
+class NgenPlayback : public AudioStreamPlaybackResampled {
+	GDCLASS(NgenPlayback, AudioStreamPlaybackResampled)
+
+public:
+	NgenSim sim;
+	float rate = 48000;
+	void _start(double) override;
+	void _stop() override { playing = false; }
+	bool _is_playing() const override { return playing; }
+	int32_t _mix_resampled(AudioFrame *out, int32_t frames) override;
+	float _get_stream_sampling_rate() const override { return rate; }
+
+protected:
+	static void _bind_methods() {}
+
+private:
+	bool playing = false;
+};
+
+class NgenEngine : public AudioStreamPlayer3D {
+	GDCLASS(NgenEngine, AudioStreamPlayer3D)
+
+public:
+	NgenEngine();
+	void _ready() override;
+	void _enter_tree() override;
+	void _exit_tree() override;
+	void _physics_process(double delta) override;
+
+	static Dictionary get_presets();
+	bool load_json(const String &json);
+	bool tune_json(const String &json);
+	String get_json() const;
+	Dictionary get_info() const;
+	PackedVector2Array get_dyno() const;
+	Array get_cylinders() const;
+	void restart(bool cold);
+
+	void set_preset(const String &name);
+	String get_preset() const { return preset; }
+	void set_realistic(bool on);
+	bool get_realistic() const { return realistic; }
+
+#define NGEN_WISH(TYPE, NAME, VALUE) \
+	TYPE NAME = VALUE; \
+	void set_##NAME(TYPE v) { NAME = v; } \
+	TYPE get_##NAME() const { return NAME; }
+	NGEN_WISH(bool, drives_vehicle, true)
+	NGEN_WISH(double, throttle, 0)
+	NGEN_WISH(double, brake, 0)
+	NGEN_WISH(double, clutch, 0)
+	NGEN_WISH(int, gear, 0)
+	NGEN_WISH(bool, automatic, true)
+	NGEN_WISH(bool, handbrake, false)
+	NGEN_WISH(bool, ignition, true)
+	NGEN_WISH(bool, starter, false)
+	NGEN_WISH(bool, antilag, false)
+	NGEN_WISH(double, in_cabin, 0)
+	NGEN_WISH(double, condition, 1)
+	NGEN_WISH(double, speed, 0)
+#undef NGEN_WISH
+
+	double get_rpm() const { return now.rpm; }
+	double get_wheel_torque() const { return now.wheel_torque_nm; }
+	double get_torque() const { return now.shaft_torque_nm; }
+	double get_boost() const { return now.boost_bar; }
+	double get_coolant() const { return now.coolant_c; }
+	double get_afr() const { return now.afr; }
+	double get_exhaust_flash() const { return now.pop_flash; }
+	bool is_stalled() const { return now.stalled != 0; }
+	int get_current_gear() const { return in_gear; }
+
+protected:
+	static void _bind_methods();
+
+private:
+	void drive(VehicleBody3D *car);
+	NgenSim sim;
+	esim_telemetry_t now{};
+	String preset = "subaru_impreza_wrx";
+	bool realistic = true;
+	int in_gear = 0;
+};
+
+} // namespace godot

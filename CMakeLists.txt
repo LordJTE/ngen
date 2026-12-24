@@ -5,13 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# The studio is phase 2. Until its sources are there, it is off by itself.
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/studio/main.cpp)
-    set(NGEN_HAS_STUDIO ON)
-else()
-    set(NGEN_HAS_STUDIO OFF)
-endif()
-option(NGEN_BUILD_STUDIO "Build standalone SDL2/ImGui studio app" ${NGEN_HAS_STUDIO})
+option(NGEN_BUILD_STUDIO "Build the desktop app" ON)
 option(NGEN_BUILD_CLI "Build headless CLI tool" ON)
 option(NGEN_BUILD_TESTS "Build the tests" ON)
 option(NGEN_BUILD_SHARED_CORE "Build ngen_core as a shared library (.so/.dll)" ON)
@@ -61,7 +55,7 @@ foreach(tgt ${NGEN_LIBRARIES})
     target_link_libraries(${tgt} PRIVATE nlohmann_json::nlohmann_json)
     target_compile_options(${tgt} PRIVATE -Wall -Wextra)
     # Only the C functions are for other programs.
-    set_target_properties(${tgt} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    set_target_properties(${tgt} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON POSITION_INDEPENDENT_CODE ON)
     if(WIN32)
         target_compile_definitions(${tgt} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
         target_link_options(${tgt} PRIVATE -static -static-libgcc -static-libstdc++)
@@ -98,6 +92,28 @@ if(EMSCRIPTEN)
         -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576
         -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32 -sEXPORTED_FUNCTIONS=_malloc,_free --no-entry)
     return()
+endif()
+
+option(NGEN_BUILD_GODOT "Build the addon for Godot 4.3 and later" OFF)
+if(NGEN_BUILD_GODOT)
+    set(GODOTCPP_API_VERSION "4.3" CACHE STRING "" FORCE)
+    set(GODOTCPP_TARGET "template_release" CACHE STRING "" FORCE)
+    set(GODOTCPP_BUILD_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/src/godot/build_profile.json" CACHE PATH "" FORCE)
+    FetchContent_Declare(
+        godot_cpp
+        GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
+        GIT_TAG 7d69bf2
+    )
+    FetchContent_MakeAvailable(godot_cpp)
+    add_library(ngen_godot SHARED src/godot/ngen_engine.cpp)
+    target_link_libraries(ngen_godot PRIVATE ngen_core_static godot-cpp)
+    set_target_properties(ngen_godot PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden)
+    if(WIN32)
+        target_link_options(ngen_godot PRIVATE -static -static-libgcc -static-libstdc++)
+    else()
+        # So that it runs on other Linuxes too.
+        target_link_options(ngen_godot PRIVATE -static-libgcc -static-libstdc++)
+    endif()
 endif()
 
 if(NGEN_BUILD_CLI)
@@ -200,10 +216,14 @@ if(NGEN_BUILD_STUDIO)
         src/audio/audio_worker.cpp
         src/studio/main.cpp
         src/studio/studio_app.cpp
-        src/studio/cutaway_view.cpp
-        src/studio/part_builder.cpp
-        src/studio/dyno_plots.cpp
+        src/studio/engine_view.cpp
+        src/studio/parts.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/fonts.cpp
     )
+    include(cmake/embed.cmake)
+    embed(${CMAKE_CURRENT_BINARY_DIR}/fonts.cpp
+        ngen_font_medium ${CMAKE_CURRENT_SOURCE_DIR}/src/studio/fonts/SairaCondensed-Medium.ttf
+        ngen_font_bold ${CMAKE_CURRENT_SOURCE_DIR}/src/studio/fonts/SairaCondensed-Bold.ttf)
     target_include_directories(ngen_studio PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${miniaudio_SOURCE_DIR}

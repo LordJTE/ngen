@@ -6,6 +6,7 @@
 #include "cfd_dyno.hpp"
 #include "topology.hpp"
 
+#include <map>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -479,6 +480,33 @@ bool find_preset(const std::string &asked, EngineSpec &to) {
 			return true;
 		}
 	return false;
+}
+
+const char *preset_title(const std::string &name) {
+	static const std::map<std::string, const char *> titles = {
+		{ "lancia_delta_integrale", "Lancia Delta Integrale, 2.0 turbo" },
+		{ "volvo_240_turbo", "Volvo 240 Turbo, 2.1" },
+		{ "nissan_primera", "Nissan Primera, 2.0" },
+		{ "nissan_laurel_c33", "Nissan Laurel C33, 2.0 turbo six" },
+		{ "subaru_impreza_wrx", "Subaru Impreza WRX, 2.0 turbo" },
+		{ "mitsubishi_lancer_evo", "Mitsubishi Lancer Evo, 2.0 turbo" },
+		{ "lancia_stratos", "Lancia Stratos, 2.4 V6" },
+		{ "toyota_celica_gt_four", "Toyota Celica GT-Four, 2.0 turbo" },
+		{ "toyota_mr2_turbo", "Toyota MR2 Turbo, 2.0" },
+		{ "porsche_944", "Porsche 944, 2.5" },
+		{ "red_bull_rb1", "Red Bull RB1, 3.0 V10" },
+		{ "jeep_willys", "Jeep Willys, 2.2 side valve" },
+		{ "gunk", "Gunk, a wreck" },
+		{ "boss", "Boss, truck diesel" },
+	};
+	const auto found = titles.find(name);
+	return found == titles.end() ? name.c_str() : found->second;
+}
+
+double car_mass_kg(const std::string &name) {
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 } };
+	const auto found = heavy.find(name);
+	return found == heavy.end() ? 1250 : found->second;
 }
 
 } // namespace ngen

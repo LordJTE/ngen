@@ -51,6 +51,10 @@ struct SweepOptions {
 // it was cancelled or when the sums went wrong.
 CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options = {});
 
+// What the dyno measured of a built in engine, so that a game doesn't have to do it again. False for
+// one with other parts. tools: ngen_cli --export-curves src/core/built_in_curves.inc
+bool built_in_curve(const EngineSpec &spec, CfdCurve &to);
+
 // What the maker says about a real engine.
 struct DynoTarget {
 	double torque_nm = 0, torque_rpm = 0, power_kw = 0, power_rpm = 0;

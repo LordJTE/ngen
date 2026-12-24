@@ -33,6 +33,48 @@ static float drive(esim_handle_t *sim, const esim_controls_t *controls, float se
     return loudest;
 }
 
+/* The list of engines, both sounds, tuning and the dyno. */
+static void extras(esim_handle_t *sim) {
+    static char json[65536];
+    esim_controls_t c;
+    esim_telemetry_t before, after;
+    esim_engine_info_t info;
+    float rpm[64], nm[64], loud, most = 0;
+    uint32_t i, points, length;
+    int all = 1;
+    for (i = 0; i < esim_preset_count(); i++)
+        all = all && strlen(esim_preset_name(i)) && strlen(esim_preset_title(i)) && esim_load_preset(sim, esim_preset_name(i));
+    check(all && i == 14 && !esim_preset_name(i) && !esim_preset_title(i), "all listed engines load");
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.ignition_on = 1;
+    esim_load_preset(sim, "subaru_impreza_wrx");
+    check(esim_get_engine_info(sim, &info) && info.cylinders == 4 && info.forward_gears == 5 && info.max_power_hp > 190 && info.max_power_hp < 230, "the engine says what it is, without waiting");
+    points = esim_get_dyno(sim, rpm, nm, 64);
+    for (i = 0; i < points; i++)
+        most = nm[i] > most ? nm[i] : most;
+    check(points > 10 && fabsf(most - info.max_torque_nm) < 1, "and has a dyno curve");
+    loud = drive(sim, &c, 1);
+    check(loud > 0.01f && loud <= 1, "the game's sound");
+    check(esim_set_sound(sim, ESIM_SOUND_REALISTIC), "switch the sound");
+    loud = drive(sim, &c, 1);
+    esim_get_telemetry(sim, &after);
+    check(loud > 0.01f && loud <= 1 && !after.broken && after.cylinder_count == 4, "the realistic sound");
+    c.throttle = 0.3f;
+    drive(sim, &c, 2);
+    esim_get_telemetry(sim, &before);
+    length = esim_get_json(sim, json, sizeof json);
+    check(length > 100 && length < sizeof json && strlen(json) == length && esim_get_json(sim, json, 10) == length && strlen(json) == 9, "write it as JSON");
+    esim_get_json(sim, json, sizeof json);
+    check(esim_tune_json(sim, json), "tune it while it runs");
+    esim_get_telemetry(sim, &after);
+    check(after.rpm > 1500 && fabsf(after.rpm - before.rpm) < 1 && fabsf(after.coolant_c - before.coolant_c) < 1, "it goes on as it was");
+    check(!esim_tune_json(sim, "{") && drive(sim, &c, 0.5f) > 0.01f, "wrong parts change nothing");
+    c.gear = 2;
+    drive(sim, &c, 0.5f);
+    check(esim_get_gear(sim) == 2, "it says its gear");
+}
+
 int main(void) {
     esim_handle_t *sim = esim_create(RATE);
     esim_controls_t c;
@@ -93,6 +135,7 @@ int main(void) {
     check(esim_load_preset(sim, "bread_bull") && drive(sim, &c, 0.5f) > 0, "swap the engine while it plays");
     esim_get_telemetry(sim, &t);
     check(t.cylinder_count == 10 && !t.broken, "the new one has 10 cylinders");
+    extras(sim);
     esim_destroy(sim);
     esim_destroy(NULL);
     printf(failed ? "%d failed\n" : "all fine\n", failed);

@@ -1,0 +1,1 @@
+{ "enabled_classes": ["OS", "AudioFrame", "AudioServer", "AudioStream", "AudioStreamPlaybackResampled", "AudioStreamPlayer3D", "VehicleBody3D", "VehicleWheel3D"] }

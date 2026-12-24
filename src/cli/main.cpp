@@ -44,7 +44,7 @@ What to do:
   --print-recipe         show what the live engine reads
   --calibrate            work out the loudness again, and show it
   --fit <Nm> <rpm> <hp> <rpm>  fit the dyno's copy to the most torque and power of a real engine
-  --export-curves <file> save what the dyno measures of all built in engines, for the web page
+  --export-curves <file> save what the dyno measures of all built in engines: .json for the web page, .inc for the library
   --check                run all built in engines and see if they make sense, after --sound with that sound
 )";
 
@@ -222,7 +222,24 @@ static int export_curves(const std::string &path) {
 		all[name] = { { "boost", curve.boost_bar }, { "points", points } };
 	}
 	std::ofstream file(path);
-	file << all.dump();
+	if (path.size() > 4 && path.compare(path.size() - 4, 4, ".inc") == 0) {
+		// For src/core/built_in_curves.inc.
+		file << "// Made by ngen_cli --export-curves, see built_in_curve(). Not for editing.\n";
+		for (const auto &[name, curve] : all.items()) {
+			file << "{ \"" << name << "\", " << curve["boost"] << ", {\n";
+			for (const auto &p : curve["points"]) {
+				std::string row;
+				for (const auto &v : p) {
+					char text[32];
+					snprintf(text, sizeof text, "%s%.6g", row.empty() ? "" : ", ", v.get<double>());
+					row += text;
+				}
+				file << "\t{ " << row << " },\n";
+			}
+			file << "} },\n";
+		}
+	} else
+		file << all.dump();
 	return file.good() ? 0 : fail("can't write " + path);
 }
 
@@ -252,6 +269,12 @@ static int check_all(bool real) {
 		t.points = DynoBench(engine).constant_rpm();
 		if (!t.curve.ok() || t.points.empty())
 			t.why = "has no curve";
+		CfdCurve built;
+		if (!built_in_curve(t.spec, built))
+			t.why = "is missing in built_in_curves.inc";
+		for (const CfdPoint &p : t.curve.points)
+			if (std::fabs(built.at(p.rpm).boosted_nm - p.boosted_nm) > 0.02 * t.curve.peak_nm())
+				t.why = "has changed since built_in_curves.inc was made";
 	}
 	parallel_for(int(all.size()), [&](int i) {
 		if (all[i].why.empty())
