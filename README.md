@@ -36,7 +36,7 @@ between the realistic sound, that of the game Gunkride, and the realistic one pl
 with a slider for how much. A gamepad works too. On a phone, press the gas high up
 for more of it.
 
-**Build your own engine:** pick *Your own engine* at the top of the list, or the *Build* tab. Choose the shape, the
+**Build your own engine**, in the desktop app or on the phone page: pick *Your own engine* at the top of the list, or the *Build* tab, which is *Tune* on the phone. Choose the shape, the
 number of cylinders, bore, stroke, revs, turbo or trumpets, and the length of every kind of pipe. It plays a moment
 later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
 `ngen_cli` can load. The *Health* tab breaks things, and the plots on the right show the pressure waves in the pipes.
@@ -68,7 +68,7 @@ esim_render_audio(engine, samples, count);
 One engine takes roughly a quarter to two thirds of a core of a desktop computer, so simulate the player's car and
 use loops for the others. `Ngen-Loops.zip` has them for all 14 engines: seamless pieces from idle to the limiter, on
 and off the gas, with the revs in the name of the file. Play the two around the engine's revs, with the pitch at
-`rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that. For an engine of
+`rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that, and in Unreal the component *Ngen Loops*. For an engine of
 your own: `ngen_cli --json my.json --sound real --loops my_loops`.
 
 ## Build
