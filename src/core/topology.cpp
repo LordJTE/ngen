@@ -19,7 +19,27 @@ static constexpr int MOST_CYLINDERS = 16;
 
 double EngineSpec::litres() const {
 	// The short pi is what engines.py uses, and the recipes have to be the same.
-	return 3.14159 / 4 * (block.bore * block.bore) * block.stroke * cylinders() * 1000;
+	const double all = 3.14159 / 4 * (block.bore * block.bore) * block.stroke * cylinders() * 1000;
+	return block.rotors > 0 ? all * turns() : all;
+}
+
+double EngineSpec::sold_litres() const {
+	return block.rotors > 0 ? litres() / 2 : litres();
+}
+
+// How much one side of a rotor sweeps, in cubic metres.
+static double rotor_sweep(const BlockSpec &b) {
+	return 3 * std::sqrt(3.0) * b.eccentricity * b.rotor_radius * b.rotor_width;
+}
+
+void BlockSpec::set_rotors(int count, double radius, double off_centre, double width) {
+	rotors = count;
+	rotor_radius = radius, eccentricity = off_centre, rotor_width = width;
+	bore = std::sqrt(4 / 3.14159265 * std::sqrt(3.0) * radius * width);
+	stroke = 3 * off_centre;
+	// The room beside a rotor grows and shrinks as a pure sine. That is a piston on an endless conrod, and
+	// this one is long enough for it.
+	rod_ratio = 20;
 }
 
 // --- Recipe ------------------------------------------------------------------------------------
@@ -79,10 +99,32 @@ public:
 	int volumes = 0, first_warm = -1, last_hot = -1;
 };
 
+// The way through the housing, from the pipe to the rotor.
+constexpr double ROTOR_PORT_M = 0.08;
+// The tip of a rotor uncovers a port within about a tenth of the time that it stays open, much quicker
+// than a cam lifts a valve.
+constexpr const char *ROTOR_SNAP = "6";
+
 void add_intake(Net &net, const EngineSpec &e) {
 	const IntakeSpec &in = e.intake;
 	const int count = e.cylinders();
 	const double closed = in.closed_cm2_per_litre * e.litres();
+	if (e.block.rotors > 0) {
+		// The three sides of a rotor take turns at the same ports, at the end of the same pipe.
+		const bool turbo = in.kind == IntakeKind::Turbo;
+		const std::string source = turbo ? net.air(1.0 + e.turbo.boost_bar, 320) : net.vol(in.box_litres, 300, 5);
+		const std::string plenum = net.vol(in.plenum_litres, turbo ? 320 : 310, 5);
+		net.gap(source, plenum, closed, in.throttle_cm2);
+		for (int r = 0; r < e.block.rotors; r++) {
+			const std::string port = net.vol(0.1, 330, 5);
+			net.pipe(in.runner_m, in.runner_cm2, plenum, port, 330);
+			for (int side = 0; side < 3; side++)
+				net.pipe(ROTOR_PORT_M, in.runner_cm2, port, "i" + std::to_string(3 * r + side), 330);
+		}
+		if (!turbo)
+			net.pipe(in.mouth_m, in.mouth_cm2, source, net.out(in.gain), 300);
+		return;
+	}
 	if (in.kind == IntakeKind::Trumpets) {
 		for (int c = 0; c < count; c++) {
 			const std::string port = net.vol(in.plenum_litres, 310, 5), mouth = net.vol(in.box_litres, 300, 5);
@@ -152,6 +194,11 @@ std::string make_recipe(const EngineSpec &e) {
 	Net net;
 	net.line({ "engine", text_of(b.bore), text_of(b.stroke), text_of(b.rod_ratio), text_of(b.compression), b.diesel ? "1" : "0" });
 	net.line({ "valves", text_of(v.intake_opens), text_of(v.intake_closes), text_of(v.exhaust_opens), text_of(v.exhaust_closes), text_of(v.intake_cm2), text_of(v.exhaust_cm2) });
+	if (b.rotors > 0) {
+		// A port in the housing is wide open as soon as the tip of the rotor has passed it.
+		net.line({ "turns", text_of(e.turns()) });
+		net.line({ "snap", ROTOR_SNAP });
+	}
 	net.line({ "luck", text_of(s.rough), text_of(s.rough_off), text_of(s.missed_off) });
 	net.line({ "hiss", text_of(s.hiss_valves), text_of(s.hiss_tail) });
 	net.line({ "revs", text_of(e.idle_rpm), text_of(e.redline_rpm), text_of(e.turbo.from_rpm), text_of(e.turbo.full_rpm) });
@@ -238,10 +285,21 @@ std::string make_dyno_recipe(const EngineSpec &spec) {
 }
 
 std::string make_real_recipe(const EngineSpec &spec) {
-	return corrected(spec, true) + "snap 3\ncoast 0.7\n";
+	return corrected(spec, true) + (spec.block.rotors > 0 ? "" : "snap 3\n") + "coast 0.7\n";
 }
 
 // --- Checks ------------------------------------------------------------------------------------
+
+static bool rotors_wrong(const EngineSpec &e) {
+	const BlockSpec &b = e.block;
+	if (b.rotors == 0)
+		return false;
+	if (b.rotors < 0 || e.cylinders() != 3 * b.rotors)
+		return true;
+	// A recipe that somebody else wrote doesn't say what the rotors look like.
+	const double swept = 3.14159265 / 4 * b.bore * b.bore * b.stroke;
+	return e.raw_recipe.empty() && !(std::fabs(rotor_sweep(b) / swept - 1) < 0.02);
+}
 
 bool validate(const EngineSpec &e, std::string &why) {
 	auto wrong = [&](const std::string &what) {
@@ -271,6 +329,8 @@ bool validate(const EngineSpec &e, std::string &why) {
 	}
 	if (!positive({ e.block.bore, e.block.stroke }) || !(e.block.compression > 1) || !(e.block.rod_ratio > 0.5))
 		return wrong("block needs a bore, a stroke, a compression above 1 and a rod_ratio above 0.5");
+	if (rotors_wrong(e))
+		return wrong("a rotary has three cylinders for each rotor, and a bore and stroke that sweep as much as one side of it");
 	if (!positive({ e.valves.intake_cm2, e.valves.exhaust_cm2 }) || !(e.valves.intake_closes > e.valves.intake_opens) || !(e.valves.exhaust_closes > e.valves.exhaust_opens))
 		return wrong("valves must open before they close, and by more than nothing");
 	if (!positive({ e.idle_rpm }) || !(e.redline_rpm > e.idle_rpm))
@@ -339,6 +399,7 @@ bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &wh
 	e.block.strength.clear();
 	e.intake.kind = IntakeKind::Airbox;
 	std::vector<double> at;
+	double turns = 1;
 	std::istringstream lines(recipe);
 	std::string line;
 	while (std::getline(lines, line)) {
@@ -363,6 +424,8 @@ bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &wh
 			e.block.diesel = n(5, 0) == 1;
 		} else if (word == "valves") {
 			e.valves = { n(1, 342), n(2, 588), n(3, 128), n(4, 380), n(5, 8), n(6, 6.5) };
+		} else if (word == "turns") {
+			turns = n(1, 1);
 		} else if (word == "revs") {
 			e.idle_rpm = n(1, 900), e.redline_rpm = n(2, 7000), e.turbo.from_rpm = n(3, 2200), e.turbo.full_rpm = n(4, 3600);
 		} else if (word == "sound") {
@@ -377,6 +440,8 @@ bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &wh
 			e.turbo.boost_bar = n(1, 1e5) / 1e5 - 1;
 		}
 	}
+	if (turns < 1)
+		e.block.rotors = int(at.size() / 3);
 	e.block.fires.resize(at.size());
 	for (size_t i = 0; i < at.size(); i++)
 		e.block.fires[i] = int(i);
@@ -482,7 +547,7 @@ using json = nlohmann::json;
 NLOHMANN_JSON_SERIALIZE_ENUM(IntakeKind, { { IntakeKind::Turbo, "turbo" }, { IntakeKind::Airbox, "airbox" }, { IntakeKind::Trumpets, "trumpets" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(ExhaustPart::Kind, { { ExhaustPart::Volume, "volume" }, { ExhaustPart::Primary, "primary" }, { ExhaustPart::Pipe, "pipe" }, { ExhaustPart::Gap, "gap" }, { ExhaustPart::Tail, "tail" }, { ExhaustPart::Open, "open" } })
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel, vee)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel, vee, rotors, rotor_radius, eccentricity, rotor_width)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_closes, exhaust_opens, exhaust_closes, intake_cm2, exhaust_cm2)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm)

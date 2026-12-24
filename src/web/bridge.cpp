@@ -156,7 +156,7 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, 
 		}
 		const ngen::DriveSpec &d = world.train.engine.drive;
 		return json{ { "idle", d.idle_rpm }, { "redline", d.max_rpm }, { "gears", d.ratios.size() }, { "turbo", world.spec.turbo.boost_bar > 0 },
-			{ "cylinders", world.spec.cylinders() }, { "litres", world.spec.litres() }, { "knock", 1 - ngen::knock_share(wanted, wanted.redline_rpm * 0.5, wanted.turbo.boost_bar) }, { "dyno", dyno() } }.dump();
+			{ "cylinders", world.spec.cylinders() }, { "litres", world.spec.sold_litres() }, { "knock", 1 - ngen::knock_share(wanted, wanted.redline_rpm * 0.5, wanted.turbo.boost_bar) }, { "dyno", dyno() } }.dump();
 	});
 }
 

@@ -509,7 +509,7 @@ void StudioApp::parts_tab() {
 			continue;
 		float v = float(values[i] * s.scale);
 		ImGui::PushID(int(i));
-		if (slim_slider(s.name, s.about, v, float(s.low * s.scale), float(s.high * s.scale), s.format)) {
+		if (slim_slider(built.block.rotors > 0 && s.rotary ? s.rotary : s.name, s.about, v, float(s.low * s.scale), float(s.high * s.scale), s.format)) {
 			values[i] = v / s.scale;
 			dirty = true;
 			since_change = 0;
@@ -699,7 +699,7 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 void StudioApp::pressure_plots(int flags) {
 	const float half = (ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() * 2) / 2;
 	const float top = std::max(20.0f, *std::max_element(view.trace.begin(), view.trace.end()) / 1e5f * 1.12f);
-	ImGui::TextDisabled("Pressure in one cylinder, over two turns of the crank");
+	ImGui::TextDisabled(built.block.rotors > 0 ? "Pressure on one side of a rotor, over three turns of the shaft" : "Pressure in one cylinder, over two turns of the crank");
 	if (ImPlot::BeginPlot("##pressure", { -1, half }, flags)) {
 		std::array<float, 180> degrees, bars;
 		for (int i = 0; i < 180; i++) {

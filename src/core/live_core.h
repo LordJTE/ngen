@@ -73,8 +73,8 @@ struct PipeState {
 	int to[2] = {};
 };
 struct TelemetrySnapshot {
-	float crank_deg = 0;      // Of the crank itself, 0 to 720.
-	float omega_deg_s = 0;    // Degrees per second! Not the radians of the drivetrain.
+	float crank_deg = 0;      // Of the whole cycle, 0 to 720. A rotary turns its shaft three times in it.
+	float omega_deg_s = 0;    // Of the shaft, in degrees per second! Not the radians of the drivetrain.
 	float gas = 0;
 	float torque_nm = 0;      // Of the gas on the pistons, evened out over about 0.08 s.
 	float loudness = 0;
@@ -122,13 +122,16 @@ public:
 	void listen(const Controls &wanted, Sources &to);
 	int cylinder_count() const { return int(cylinders.size()); }
 	float knock_of(int cylinder) const { return cylinders[size_t(cylinder)].knock; }
-	float idle_rpm() const { return idle; }
-	float redline_rpm() const { return redline; }
+	float idle_rpm() const { return idle / turns; }
+	float redline_rpm() const { return redline / turns; }
 
 private:
 	float rate = 48000, dt = 0;
 	float bore = 0, stroke = 0, rod = 1.6f, ratio = 9;
 	float ivo = 340, ivc = 590, evo = 130, evc = 380, intake = 6, exhaust = 5;
+	// Turns of the crank in these sums for each turn of the real shaft. A rotary takes three turns for what
+	// pistons do in two, so its crank here goes at two thirds of the speed. Only play() and listen() know.
+	float turns = 1;
 	float snap = 0; // How quickly the valves let everything through. 0 is as in Gunkride.
 	float rough = 0.05f, rough_off = 0.14f, missed_off = 0.05f, rush = 0.2f, hiss = 0.05f;
 	float metal = 0.3f, walls = 0.22f, clicks = 0.07f, rasp = 0.25f, trim = 1;

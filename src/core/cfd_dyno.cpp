@@ -88,7 +88,7 @@ Measured measure(const std::string &recipe, double rpm, bool open, double boost_
 // Chen and Flynn's sum for the friction of an engine: some is always there, some comes from the
 // pressure on the rings and bearings, and the rest from the speed of the pistons.
 double friction_nm(const EngineSpec &spec, double rpm, double peak_bar) {
-	const double speed = 2 * spec.block.stroke * rpm / 60;
+	const double speed = 2 * spec.block.stroke * rpm * spec.turns() / 60;
 	const double bar = 0.4 + 0.005 * peak_bar + 0.09 * speed + 0.0009 * speed * speed;
 	return bar * 1e5 * spec.litres() * 1e-3 / (4 * PI);
 }
@@ -115,12 +115,12 @@ double ram_share(const EngineSpec &spec, double rpm) {
 	// How late the intake closes, where 60 degrees after the bottom is usual.
 	const double late = std::clamp((spec.valves.intake_closes - 540) / 60, 0.0, 2.0);
 	// The push of the air itself grows with the square of its speed, until the pipe is too narrow.
-	const double speed = std::min(PI * b.stroke * rpm / 60 * piston / area, 0.6 * SOUND);
+	const double speed = std::min(PI * b.stroke * rpm * spec.turns() / 60 * piston / area, 0.6 * SOUND);
 	const double push = 0.5 * DENSITY * speed * speed / 1e5;
 	// Engelman's sum for the speed at which the pipe and the cylinder swing together.
 	const double around = piston * b.stroke * (b.compression + 1) / (2 * (b.compression - 1));
 	const double tuned = 60 / 2.1 * SOUND / (2 * PI) * std::sqrt(area / (length * around));
-	const double off = std::log(rpm / tuned) / 0.35;
+	const double off = std::log(rpm * spec.turns() / tuned) / 0.35;
 	// What is pushed in needs an open valve, and below that speed it only leaves again.
 	return late * (0.9 * push + 0.09 * std::exp(-off * off));
 }
@@ -155,7 +155,7 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 		return curve;
 	// Kilograms that would fill it at 1 bar: the turbo's air is at 320 K in the recipe, and other
 	// engines breathe the 300 K outside.
-	const double full = 1e5 * spec.litres() * 1e-3 / (AIR_CONSTANT * (spec.intake.kind == IntakeKind::Turbo ? 320 : 300));
+	const double full = 1e5 * spec.litres() / spec.turns() * 1e-3 / (AIR_CONSTANT * (spec.intake.kind == IntakeKind::Turbo ? 320 : 300));
 	for (int step = 0; step < steps; step++) {
 		if (options.only >= 0 && step != options.only)
 			continue;

@@ -42,6 +42,7 @@
   - `pipe <metres> <area_cm2> <kelvin> <rub> <soak> <endA> <endB>`: `area` is cm^2 (`* 1e-4f` internally), `MOST_CELLS = 256`, CFL `cell = 1000.0f * dt / 0.55f`.
   - `gap <volA> <volB> <closed_cm2> <open_cm2>`: cm^2.
   - `out <gain>`: open mouth radiation gain.
+- **Rotary engines** (`block.rotors > 0`, `BlockSpec::set_rotors()`): each side of a rotor is one cylinder in `live_core`, so two rotors are six. Its cycle takes three turns of the shaft instead of two, so the recipe has `turns 0.6667` and `Engine::play()`/`listen()` scale the revs. Everything outside `live_core` counts turns of the real shaft. `valves` hold the port timing in shaft degrees / 1.5. `litres()` is what it pumps in two turns, `sold_litres()` what is on the badge.
 
 ### 4. Dual Torque & Drivetrain Model (`src/core/drivetrain.*` + `cfd_dyno.*`)
 - Port all 120 Hz mechanics from Gunkride (`reference/car/`):
