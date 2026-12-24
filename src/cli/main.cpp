@@ -317,7 +317,7 @@ static int check_all(Sound sound) {
 		// An engine that bangs this quickly at half its revs has hardly any sound as low as 180 Hz.
 		const bool rumbles = spec.redline_rpm / 2 / 120 * spec.cylinders() < 400;
 		const bool fine = !t.played.broken && s.strange == 0 && t.played.started && s.rms > 0.02 && (!rumbles || s.low > 0.05) && bar > 3 && bar < 35;
-		printf("%-18s %7.2f %6.0f at %5.0f %5.0f at %5.0f %6.2f %5.2f %5.2f %5.2f %s\n", spec.name.c_str(), spec.litres(), nm.torque_nm, nm.rpm,
+		printf("%-18s %7.2f %6.0f at %5.0f %5.0f at %5.0f %6.2f %5.2f %5.2f %5.2f %s\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm,
 				hp.power_hp, hp.rpm, s.peak, s.rms, s.low, t.played.busy, fine ? "ok" : "WRONG");
 		wrong += !fine;
 	}
@@ -497,7 +497,7 @@ int main(int count, char **words) {
 		else if (!write_file(csv_path, csv(points)))
 			return fail("can't write " + csv_path);
 		const DynoPoint &nm = best(points, &DynoPoint::torque_nm), &hp = best(points, &DynoPoint::power_hp);
-		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
+		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
 	}
 	if (!wav_path.empty()) {
 		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound, float(recordings), float(turbo));

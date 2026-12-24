@@ -10,9 +10,10 @@ namespace ngen {
 static void play_loop(Loop &loop, const EngineSpec &spec, Sound which, float recordings, float seat, int rate) {
 	constexpr double LONG_S = 1.6, BLEND_S = 0.25, SETTLE_S = 1.5;
 	// Whole turns of the engine have to fit in whole samples, so it runs a hair faster or slower.
-	const double cycles = std::max(1.0, std::round(LONG_S * loop.rpm / 120));
-	const int length = int(std::lround(cycles * 120 / loop.rpm * rate)), blend = int(BLEND_S * rate);
-	loop.rpm = cycles * 120 * rate / length;
+	const double cycle = 120 / spec.turns(); // Two turns, or three of a rotary, in seconds at 1 rpm.
+	const double cycles = std::max(1.0, std::round(LONG_S * loop.rpm / cycle));
+	const int length = int(std::lround(cycles * cycle / loop.rpm * rate)), blend = int(BLEND_S * rate);
+	loop.rpm = cycles * cycle * rate / length;
 
 	Voice voice;
 	loop.broken = !voice.load(spec, float(rate), which);

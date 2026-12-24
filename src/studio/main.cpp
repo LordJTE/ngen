@@ -142,8 +142,9 @@ int main(int count, char **words) {
 					if (frame == 260) snap("drive"), app->set_part(0, 1.5), app->set_part(2, 24), app->show_plot(1);
 					if (frame == 420) snap("tuned"), app->show_plot(0);
 					if (frame == 560) snap("dyno"), app->set_sound(ESIM_SOUND_RECORDED), app->choose("red_bull_rb1"), app->show_plot(2);
-					if (frame == 700) {
-						snap("v10");
+					if (frame == 700) snap("v10"), app->choose("mazda_rx7_fc"), app->pretend(0.3, 0);
+					if (frame == 840) {
+						snap("rotary"), app->pretend(1, 0);
 						ngen::EnginePlan own;
 						own.shape = ngen::Rows::V90, own.cylinders = 8, own.bore_mm = 101, own.stroke_mm = 88, own.redline_rpm = 6500;
 						app->set_plan(own), app->show_panel(2), app->show_plot(3);

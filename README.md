@@ -9,7 +9,7 @@ turns that into its sound, its torque and power, and the numbers a car game need
 
 - **Sound from the gas itself.** No recordings of engines: change the exhaust and it sounds different.
 - **See it move.** The crankshaft, rods, pistons, valves and cams in 3D and slow motion, with each engine's own sizes, layout and timing.
-- **A dyno.** Twelve engines fitted to the published torque and power of the real car, and two made up.
+- **A dyno.** Thirteen engines fitted to the published torque and power of the real car, and two made up.
 - **Parts that matter.** Boost, compression, cams, intake length, exhaust and silencer, with the trade-offs of a real engine: long cams give up torque low down for power at the top, and too much compression with boost makes it knock.
 - **A drivetrain.** Turbo lag, intercooler, clutch, manual and automatic gearbox, limiter, heat, stalling and damage, 120 times a second.
 - **For any game.** One C header, and no window, graphics or audio device in the core.
@@ -66,7 +66,7 @@ esim_render_audio(engine, samples, count);
 ![The demo in Godot](docs/godot.jpg)
 
 One engine takes roughly a quarter to two thirds of a core of a desktop computer, so simulate the player's car and
-use loops for the others. `Ngen-Loops.zip` has them for all 14 engines: seamless pieces from idle to the limiter, on
+use loops for the others. `Ngen-Loops.zip` has them for all 15 engines: seamless pieces from idle to the limiter, on
 and off the gas, with the revs in the name of the file. Play the two around the engine's revs, with the pitch at
 `rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that, and in Unreal the component *Ngen Loops*. For an engine of
 your own: `ngen_cli --json my.json --sound real --loops my_loops`.
@@ -93,6 +93,7 @@ runs live. It can't do everything:
 - The dyno measures a corrected copy of each engine. The corrections are fitted so that the peak torque and power come close to the real ones, and the curve between them is the simulation's.
 - What the moving intake air adds, and how much knock costs, are standard rules of thumb on top of the gas sums.
 - The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. Its corrections were set by hand.
+- The RX-7's rotary has real rotary volumes, port timing and firing: six rooms, each firing once in three turns of the shaft. The three rooms of a rotor share its ports through a small chamber, how wide the ports are is an estimate, and the gas leaks past no seals. The flame burns as in a piston engine, from one place instead of two plugs.
 - Most engines have their peak power at higher revs than the real ones.
 - In 3D, sizes, layout and timing come from the simulated engine. The shapes of the parts are general ones, and the block is left out.
 

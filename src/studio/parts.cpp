@@ -36,16 +36,17 @@ const std::vector<Slider> &sliders() {
 		{ "Compression", "Squeezes more work out of the same petrol. Too much of it with boost makes the engine knock.", 6, 14, "%.1f : 1", 1,
 			[](const EngineSpec &s) { return s.block.compression; }, petrol, [](EngineSpec &s, double v) { s.block.compression = v; } },
 		// Mostly the intake closes later: that loses air at low revs and gains some at high ones.
-		{ "Cams open longer", "Long cams give up torque low down for power at the top, and idle roughly.", -30, 40, "%+.0f deg", 1,
+		{ "Cams open longer", "This gives up torque low down for power at the top, and idle roughly.", -30, 40, "%+.0f deg", 1,
 			[](const EngineSpec &) { return 0.0; }, always, [](EngineSpec &s, double v) {
 				s.valves.intake_opens -= v * 0.15, s.valves.intake_closes += v * 0.6;
 				s.valves.exhaust_opens -= v * 0.15, s.valves.exhaust_closes += v * 0.1;
-			} },
+			}, "Ports open longer" },
 		{ "Intake length", "The moving air rams itself in. Long pipes do that at low revs, short ones at high revs.", 0.5, 2, "%.0f%%", 100, one, always,
 			[](EngineSpec &s, double v) { s.intake.runner_m *= v; } },
 		{ "Exhaust area", "Wide pipes breathe better at the top. Narrow ones choke the engine.", 0.4, 2, "%.0f%%", 100, one, always, [](EngineSpec &s, double v) {
 				for (ExhaustPart &p : s.exhaust)
-					if (p.cm2 > 0)
+					// The ports in the housings of a rotary are no pipes that one can change.
+					if (p.cm2 > 0 && !(s.block.rotors > 0 && p.kind == ExhaustPart::Primary))
 						p.cm2 *= v;
 			} },
 		{ "Silencer", "0 is a straight pipe, and 200% a very quiet car.", 0, 2, "%.0f%%", 100, one, always, silence },

@@ -15,6 +15,7 @@ struct Slider {
 	double (*of)(const EngineSpec &);
 	bool (*fits)(const EngineSpec &);
 	void (*put)(EngineSpec &, double);
+	const char *rotary = nullptr; // Its name for an engine without cams.
 };
 
 const std::vector<Slider> &sliders();
