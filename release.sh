@@ -69,5 +69,6 @@ pack windows Ngen-Windows.zip
 pack godot Ngen-Godot.zip
 pack unreal Ngen-Unreal.zip
 tar -C "$work/linux" -czf dist/Ngen-Linux.tar.gz Ngen
-cp ngen.html dist/ngen.html
+rm -f dist/ngen.html
+cp ngen.html dist/Ngen-Phone.html
 ls -lh dist
