@@ -43,6 +43,14 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	check(most > 0.8 && most < 1.2, `builds its 1 bar of boost, ${most} bar`);
 	await page.screenshot({ path: shots + '/drive.png' });
 	await page.mouse.up();
+	await page.click('#tab-engine');
+	await wait(1200);
+	const crank = () => page.evaluate(() => window.ngen.model && window.ngen.model.crank);
+	const was = await crank();
+	await wait(400);
+	check(was !== false && was !== await crank(), 'the 3D engine turns');
+	check(await page.evaluate(() => { const c = document.getElementById('parts3d'), g = c.getContext('webgl2'); return g.getError() == 0 && c.width > 300; }), 'and draws without errors');
+	await page.screenshot({ path: shots + '/engine.png' });
 	await page.click('#tab-dyno');
 	await wait(400);
 	await page.screenshot({ path: shots + '/dyno.png' });

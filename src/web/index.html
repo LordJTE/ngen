@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ngen pocket engine</title>
-<meta name="claude:search" content="An engine simulator for phones and other browsers. Pick one of 14 car engines, press the pedals and hear it, watch the pistons, valves and pressure waves in the pipes, see its torque and power on a dyno, and change boost, cams, compression, exhaust and intake. A white rev counter on engine-block red.">
+<meta name="claude:search" content="An engine simulator for phones and other browsers. Pick one of 14 car engines, press the pedals and hear it, look at its moving crankshaft, pistons, valves and cams in 3D and slow motion, watch the pressure waves in the pipes, see its torque and power on a dyno, and change boost, cams, compression, exhaust and intake. A white rev counter on engine-block red.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&display=swap">
 <style>
 :root{color-scheme:light;--ground:#a3231b;--deep:#7d1711;--face:#f7f5ef;--ink:#1b1716;--soft:#5d5551;--line:#d5cfc4;--steel:#c9ccce;--go:#f4c21b}
@@ -23,7 +23,7 @@ select option{color:#1b1716;background:#fff}
 button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 button:disabled{opacity:.5}
 #key{background:var(--face);color:var(--ink);font-weight:700;min-width:76px}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--deep);border-radius:8px}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--deep);border-radius:8px}
 nav button{background:none}
 nav button[aria-selected=true]{background:var(--face);color:var(--ink);font-weight:700}
 main{position:relative;min-height:0}
@@ -32,6 +32,8 @@ section[hidden]{display:none}
 canvas{display:block;flex:1;width:100%;min-height:0}
 #dyno,#tune{background:var(--face);color:var(--ink);border-radius:12px;padding:14px;overflow:auto;-webkit-overflow-scrolling:touch}
 #dyno canvas{min-height:150px}
+#parts3d{touch-action:none;cursor:grab}
+#slow input{accent-color:var(--face)}
 #peaks{display:flex;flex-wrap:wrap;gap:4px 28px;margin:0}
 #peaks div{display:flex;gap:8px;align-items:baseline}
 #peaks b{font-size:34px;line-height:1}
@@ -80,11 +82,16 @@ h1{display:none}
 <header><h1>Ngen</h1><select id="engine" aria-label="Engine"></select><button id="key" type="button">Stop</button></header>
 <nav role="tablist" aria-label="View">
 <button type="button" role="tab" id="tab-drive" aria-controls="drive" aria-selected="true">Drive</button>
+<button type="button" role="tab" id="tab-engine" aria-controls="engine-view" aria-selected="false">Engine</button>
 <button type="button" role="tab" id="tab-dyno" aria-controls="dyno" aria-selected="false">Dyno</button>
 <button type="button" role="tab" id="tab-tune" aria-controls="tune" aria-selected="false">Tune</button>
 </nav>
 <main>
 <section id="drive" role="tabpanel" aria-labelledby="tab-drive"><p id="warn" hidden></p><canvas id="dial" role="img" aria-label="Rev counter, pistons and the pressure in the pipes"></canvas></section>
+<section id="engine-view" role="tabpanel" aria-labelledby="tab-engine" hidden>
+<canvas id="parts3d" role="img" aria-label="The moving parts of the engine. Drag to turn it, pinch to zoom."></canvas>
+<label id="slow"><span id="slowly">20 times slower</span><b id="turning"></b><input id="pace" type="range" min="0" max="100" value="43" aria-label="Slow motion"></label>
+</section>
 <section id="dyno" role="tabpanel" aria-labelledby="tab-dyno" hidden>
 <div id="peaks"></div>
 <canvas id="graph" role="img" aria-label="Torque and power against revs"></canvas>
@@ -113,6 +120,7 @@ h1{display:none}
 <script type="application/json" id="curves">{{CURVES}}</script>
 <script>
 {{PARTS}}
+{{ENGINE3D}}
 </script>
 <script>
 {
@@ -336,7 +344,7 @@ async function use(edited) {
 		if (found.curve?.points) {
 			curve = found.curve;
 			points = (await player.ask('curve', { curve })).dyno;
-			$('tuned').textContent = 'Measured: ' + best() + '.';
+			$('tuned').textContent = 'Measured: ' + best() + '.' + knocks();
 		} else $('tuned').textContent = "The dyno couldn't measure this one, so it drives with the last curve.";
 		if (mine != turn) return;
 	}
@@ -348,6 +356,7 @@ $('engine').onchange = e => { clearTimeout(later); curve = null; saved.name = e.
 
 // --- Dyno
 let busy = false;
+const knocks = () => engine.knock > 0.02 ? ` It would knock, so the computer fires later and gives away ${Math.round(100 * engine.knock)}% of the torque. Less boost or compression stops that.` : '';
 const top = (list, i) => list.reduce((a, b) => b[i] > a[i] ? b : a);
 const best = () => { const t = top(points, 1), p = top(points, 2); return `${Math.round(t[1])} Nm at ${Math.round(t[0])}, ${Math.round(p[2])} hp at ${Math.round(p[0])} rpm`; };
 function showDyno() {
@@ -422,10 +431,28 @@ function graph() {
 // --- The dial, the pistons and the pipes
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const tint = d => { const t = Math.min(1, Math.abs(d)); return `rgb(${mix([247, 245, 239], d > 0 ? [244, 194, 27] : [38, 84, 140], t)})`; };
+// The engine in 3D is only made when somebody looks at it.
+let model = null, modelled = null, before3d = 0;
+const pace = () => { const v = +$('pace').value; return v >= 98 ? 1 : 1 / Math.round(300 ** (1 - v / 100) * 1.6); };
+function turn3d() {
+	if ($('engine-view').hidden || !look || !spec) return;
+	const now = performance.now();
+	try { model ??= engine3d($('parts3d')) ?? false; } catch (error) { console.warn(error); model = false; }
+	if (!model) { $('turning').textContent = "This device can't show 3D."; return; }
+	if (modelled != spec) { model.build(spec, saved.name); modelled = spec; }
+	model.learn(look);
+	const slower = pace();
+	model.slow = slower;
+	$('slowly').textContent = slower == 1 ? 'As fast as it really is' : Math.round(1 / slower) + ' times slower';
+	$('turning').textContent = Math.round(look[0]) + ' rpm';
+	model.frame(look[0], (now - before3d) / 1000);
+	before3d = now;
+}
 let glow = 0;
 const scales = new Map();
 function paint() {
 	requestAnimationFrame(paint);
+	turn3d();
 	if ($('drive').hidden || !look || !engine) return;
 	const [c, w, h] = sheet($('dial'));
 	if (!w) return;
@@ -572,10 +599,11 @@ function works(c, x, y, w, h) {
 }
 
 // --- Tabs
-const TABS = ['drive', 'dyno', 'tune'];
+const TABS = ['drive', 'engine', 'dyno', 'tune'];
+const panel = t => $(t == 'engine' ? 'engine-view' : t);
 function open(name) {
 	for (const t of TABS) {
-		$(t).hidden = t != name;
+		panel(t).hidden = t != name;
 		$('tab-' + t).setAttribute('aria-selected', t == name);
 	}
 	if (name == 'dyno') showDyno();
@@ -653,7 +681,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	$('start').disabled = false;
 	requestAnimationFrame(paint);
 })();
-window.ngen = { get in_page() { return way == inPage; }, get look() { return look; }, get points() { return points; }, get rate() { return rate; }, get speaker() { return speaker; }, get busy() { return busy; } };
+window.ngen = { get model() { return model; }, get in_page() { return way == inPage; }, get look() { return look; }, get points() { return points; }, get rate() { return rate; }, get speaker() { return speaker; }, get busy() { return busy; } };
 }
 </script>
 </body>

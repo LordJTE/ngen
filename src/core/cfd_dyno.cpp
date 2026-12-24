@@ -95,11 +95,44 @@ double friction_nm(const EngineSpec &spec, double rpm, double peak_bar) {
 
 } // namespace
 
+double squeeze(const EngineSpec &spec, double boost_bar) {
+	return spec.block.compression * std::sqrt(1 + std::max(boost_bar, 0.0));
+}
+
+double knock_share(const EngineSpec &spec, double rpm, double boost_bar) {
+	if (spec.block.diesel)
+		return 1;
+	const double over = squeeze(spec, boost_bar) - spec.dyno.octane;
+	// Slow engines knock sooner, because the mixture has more time to go off by itself.
+	const double slow = std::clamp(1.25 - 0.5 * rpm / std::max(spec.redline_rpm, 1.0), 0.75, 1.25);
+	return over > 0 ? std::exp(-0.05 * over * slow) : 1;
+}
+
+double ram_share(const EngineSpec &spec, double rpm) {
+	const BlockSpec &b = spec.block;
+	constexpr double SOUND = 345, DENSITY = 1.18, PORT = 0.09; // The port in the head belongs to the pipe.
+	const double piston = PI / 4 * b.bore * b.bore, area = spec.intake.runner_cm2 * 1e-4, length = spec.intake.runner_m + PORT;
+	// How late the intake closes, where 60 degrees after the bottom is usual.
+	const double late = std::clamp((spec.valves.intake_closes - 540) / 60, 0.0, 2.0);
+	// The push of the air itself grows with the square of its speed, until the pipe is too narrow.
+	const double speed = std::min(PI * b.stroke * rpm / 60 * piston / area, 0.6 * SOUND);
+	const double push = 0.5 * DENSITY * speed * speed / 1e5;
+	// Engelman's sum for the speed at which the pipe and the cylinder swing together.
+	const double around = piston * b.stroke * (b.compression + 1) / (2 * (b.compression - 1));
+	const double tuned = 60 / 2.1 * SOUND / (2 * PI) * std::sqrt(area / (length * around));
+	const double off = std::log(rpm / tuned) / 0.35;
+	// What is pushed in needs an open valve, and below that speed it only leaves again.
+	return late * (0.9 * push + 0.09 * std::exp(-off * off));
+}
+
 CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 	CfdCurve curve;
 	curve.boost_bar = spec.turbo.boost_bar;
 	const bool turbo = curve.boost_bar > 0;
 	const std::string recipe = make_dyno_recipe(spec);
+	EngineSpec less = spec;
+	less.dyno.flow = std::max(1.0, spec.dyno.flow * 0.6);
+	const std::string narrow = make_dyno_recipe(less);
 	const double slowest = 0.8 * spec.idle_rpm, fastest = spec.redline_rpm;
 	const int steps = std::max(options.steps, 2);
 	const int kinds = turbo ? 3 : 2; // Closed, open and boosted.
@@ -112,9 +145,10 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 			return;
 		}
 		// Very short pipes at very high revs can go wrong. Finer steps get most of those right.
-		for (int rate : { 48000, 96000 })
+		// The last try has narrower pipes: a bit too little air is better than no answer.
+		for (int rate : { 48000, 96000, 0 })
 			if (!measured[i].ok)
-				measured[i] = measure(recipe, rpm_of(i / kinds), kind > 0, kind == 2 ? curve.boost_bar : 0, options, rate);
+				measured[i] = measure(rate ? recipe : narrow, rpm_of(i / kinds), kind > 0, kind == 2 ? curve.boost_bar : 0, options, rate ? rate : 96000);
 	});
 	const bool all = std::all_of(measured.begin(), measured.end(), [](const Measured &m) { return m.ok; });
 	if (!all || (options.cancel && *options.cancel))
@@ -129,12 +163,13 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 		CfdPoint p;
 		p.rpm = rpm_of(step);
 		p.closed_nm = closed.nm;
-		p.open_nm = open.nm;
-		p.boosted_nm = boosted.nm;
+		const double ram = 1 + ram_share(spec, p.rpm);
+		p.open_nm = open.nm * ram * knock_share(spec, p.rpm, 0);
+		p.boosted_nm = boosted.nm * ram * knock_share(spec, p.rpm, curve.boost_bar);
 		p.peak_bar = boosted.peak_pa / 1e5;
 		p.friction_nm = friction_nm(spec, p.rpm, p.peak_bar);
-		p.filling = open.air_kg / full;
-		p.boosted_filling = boosted.air_kg / (full * (1 + curve.boost_bar));
+		p.filling = open.air_kg / full * ram;
+		p.boosted_filling = boosted.air_kg / (full * (1 + curve.boost_bar)) * ram;
 		curve.points.push_back(p);
 	}
 	return curve;
@@ -172,13 +207,14 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 	using Place = std::array<double, 4>;
 	if (!(target.torque_nm > 0 && target.torque_rpm > 0 && target.power_kw > 0 && target.power_rpm > 0))
 		return -1;
-	// Each number is about as big a step as the others here, and never leaves what makes sense.
+	// Each number is about as big a step as the others here, and never leaves what makes sense. Wider
+	// pipes would go wrong as soon as somebody changes a part, and a later intake leaves no room for cams.
 	auto apply = [&](const Place &x) {
 		EngineSpec test = spec;
-		test.dyno.flow = std::clamp(std::exp(x[0]), 1.0, 6.0);
+		test.dyno.flow = std::clamp(std::exp(x[0]), 1.0, 3.6);
 		test.dyno.heat = std::clamp(std::exp(x[1]), 0.4, 3.0);
 		test.dyno.overlap = std::clamp(x[2], 0.0, 1.0);
-		test.dyno.intake_later = std::clamp(x[3] * 50, -30.0, 20.0);
+		test.dyno.intake_later = std::clamp(x[3] * 50, -30.0, 5.0);
 		return test;
 	};
 	auto cost = [&](const Place &x) { return misses(apply(x), target); };
@@ -192,7 +228,7 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 	Place first{ std::log(usual.flow), std::log(usual.heat), usual.overlap, usual.intake_later / 50 };
 	double first_cost = cost(first);
 	for (int i = 0; i < 16; i++) {
-		const Place other{ std::log(i & 1 ? 4.0 : 1.7), std::log(i & 2 ? 1.5 : 0.9), i & 4 ? 0.5 : 0.1, i & 8 ? 0.3 : -0.3 };
+		const Place other{ std::log(i & 1 ? 3.0 : 1.7), std::log(i & 2 ? 1.5 : 0.9), i & 4 ? 0.5 : 0.1, i & 8 ? 0.1 : -0.3 };
 		const double other_cost = cost(other);
 		if (other_cost < first_cost) {
 			first = other;

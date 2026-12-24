@@ -3,8 +3,10 @@
 // The torque, revs and gears that Gunkride's cars change come from its cars/*.tres, and the loudness and
 // pops from its sounds/engines/*.tres. What the real engines gave comes from their makers' data, for the
 // dyno only. The few numbers that nobody has are marked with "estimate".
+#include "cfd_dyno.hpp"
 #include "topology.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <utility>
@@ -123,7 +125,9 @@ struct Builder {
 	// What makes the dyno's copy give the torque and power that the maker of the real engine gives, as
 	// `ngen_cli --fit` finds it. The numbers it was fitted to are next to each.
 	void real(double flow, double heat, double overlap, double intake_later, double boost_full_rpm = 0) {
-		e.dyno = { flow, heat, overlap, intake_later, boost_full_rpm };
+		e.dyno = { flow, heat, overlap, intake_later, 12, boost_full_rpm };
+		// Its maker chose petrol and timing that go with it.
+		e.dyno.octane = std::max(12.0, 1.02 * squeeze(e, e.turbo.boost_bar));
 	}
 
 	// Loudness and pops as in sounds/engines/*.tres.
@@ -149,7 +153,7 @@ EngineSpec dealta() {
 	b.drive(950, 4300, 34, 0.19, 420, 2650, 0.55, 1.0);
 	b.shaft(3600, 0.36, 4.4e-5, 125000, 0.0, false, true);
 	b.car(380);
-	b.real(1.83, 0.88, 0.19, -9.72, 2910); // 298 Nm at 3000, 197 hp at 5500
+	b.real(1.42, 0.896, 0.197, 5, 2910); // 298 Nm at 3000, 197 hp at 5500
 	return b.done(0.257746, 0.947, 0.6);
 }
 
@@ -169,7 +173,7 @@ EngineSpec bolbo() {
 	b.shaft(3300, 0.28, 9.0e-5, 118000, 0.12, false, false);
 	b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
 	b.car(470, { 14.5, 10.0, 7.4, 5.9, 5.1 }, 6200, 5600, 4300);
-	b.real(2.04, 0.896, 0.644, 20); // 240 Nm at 3750, 153 hp at 5500
+	b.real(2.23, 0.792, 0.187, -7.59); // 240 Nm at 3750, 153 hp at 5500
 	return b.done(0.0131291, 0.894, 0.15);
 }
 
@@ -189,7 +193,7 @@ EngineSpec primavera() {
 	b.tail("join", 25.0, 1.5, 0.40, 0.9, 42);
 	b.drive(950, 6800, 60, 0.15, 450, 2800, 0.25, 1.05);
 	b.car(375, { 17.0, 12.0, 8.9, 7.0, 5.7 });
-	b.real(2.05, 1.44, 0.545, 20); // 181 Nm at 4800, 148 hp at 6400
+	b.real(2.52, 1.01, 0, -30); // 181 Nm at 4800, 148 hp at 6400
 	return b.done(0.661431, 0.807, 0.3);
 }
 
@@ -213,7 +217,7 @@ EngineSpec floral() {
 	b.shaft(3800, 0.34, 3.6e-5, 130000, 0.08, true, false);
 	b.e.drive.lies_along = true;
 	b.car(450, { 17.0, 12.0, 8.9, 7.0, 5.6 });
-	b.real(1.64, 0.891, 0, 20, 3104); // 265 Nm at 3200, 202 hp at 6400
+	b.real(1.54, 0.792, 0, -13.1, 3104); // 265 Nm at 3200, 202 hp at 6400
 	return b.done(0.491211, 1.03, 0.5);
 }
 
@@ -238,7 +242,7 @@ EngineSpec wrz() {
 	b.shaft(3600, 0.36, 4e-5, 128000, 0.05, true, true);
 	b.e.drive.lies_along = true;
 	b.car(385);
-	b.real(2.02, 0.927, 0.0448, -18.7); // 290 Nm at 4000, 208 hp at 5600
+	b.real(1.74, 0.893, 0.257, -14.1); // 290 Nm at 4000, 208 hp at 5600
 	return b.done(0.223738, 0.977, 0.5);
 }
 
@@ -255,7 +259,7 @@ EngineSpec dancer() {
 	b.drive(1050, 4300, 46, 0.16, 460, 2900, 0.8, 0.92);
 	b.shaft(3700, 0.42, 4.6e-5, 140000, 0.0, true, true);
 	b.car(400, { 17.5, 12.6, 9.6, 7.7, 6.2 });
-	b.real(1.49, 0.969, 0.0513, 21.3, 2910); // 373 Nm at 3000, 276 hp at 6500
+	b.real(1.64, 0.833, 0.0579, -30, 2910); // 373 Nm at 3000, 276 hp at 6500
 	return b.done(0.712031, 0.955, 1.0);
 }
 
@@ -275,7 +279,7 @@ EngineSpec stratoast() {
 	}
 	b.drive(1100, 6700, 72, 0.13, 500, 2950, 0.65, 0.96);
 	b.car(335, { 19.0, 13.4, 10.1, 8.0, 6.1 }, 8600, 7800, 6100);
-	b.real(2.05, 1.39, 0.281, 20); // 226 Nm at 4000, 187 hp at 7000
+	b.real(2.02, 1.15, 0, -30); // 226 Nm at 4000, 187 hp at 7000
 	return b.done(2.42803, 1.29, 0.6);
 }
 
@@ -297,7 +301,7 @@ EngineSpec celery() {
 	b.drive(900, 4600, 42, 0.19, 420, 2650, 0.65, 1.0);
 	b.shaft(3900, 0.35, 4.4e-5, 125000, 0.05, false, true);
 	b.car(440, { 16.6, 11.8, 8.8, 6.8, 5.6 });
-	b.real(2.39, 0.888, 0.154, -4.38); // 304 Nm at 4000, 242 hp at 6000
+	b.real(2.09, 0.841, 0, 5); // 304 Nm at 4000, 242 hp at 6000
 	return b.done(0.202987, 0.94, 0.6);
 }
 
@@ -310,7 +314,7 @@ EngineSpec mister() {
 	b.drive(950, 4600, 42, 0.17, 430, 2700, 0.7, 0.95);
 	b.shaft(3800, 0.35, 4.2e-5, 125000, 0.05, true, false);
 	b.car(430, { 16.8, 11.8, 8.8, 6.9, 5.5 }, 7600, 6900, 5200);
-	b.real(2.39, 0.874, 0.563, 1.3); // 304 Nm at 4000, 242 hp at 6000
+	b.real(1.99, 0.834, 0.182, 5); // 304 Nm at 4000, 242 hp at 6000
 	return b.done(0.389701, 0.964, 0.8);
 }
 
@@ -331,7 +335,7 @@ EngineSpec porkchop() {
 	b.drive(850, 3900, 36, 0.22, 390, 2400, 0.2, 1.05);
 	b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
 	b.car(395, { 16.5, 11.6, 8.7, 6.8, 5.3 }, 7000, 6400, 4700);
-	b.real(3.88, 1.07, 0.482, 10.7); // 210 Nm at 4500, 158 hp at 5900
+	b.real(3.58, 0.914, 0, -16.9); // 210 Nm at 4500, 158 hp at 5900
 	return b.done(0.20661, 0.823, 0.15);
 }
 
@@ -354,7 +358,7 @@ EngineSpec bull() {
 	b.e.drive.valve_flow = 0.45, b.e.drive.lies_along = true;
 	b.e.drive.wheel_radius_m = 0.36;
 	b.car(330, { 23.0, 16.6, 12.4, 9.4, 7.2 }, 11000, 10200, 7600);
-	b.real(2.61, 2.11, 0.701, -9.74); // 370 Nm at 15500, 900 hp at 18000
+	b.real(3.0, 1.55, 0.5, -45); // 370 Nm at 15500, 900 hp at 18000. Set by hand, so that its cams still matter
 	return b.done(10.99, 0.666, 0.4);
 }
 
@@ -372,7 +376,7 @@ EngineSpec sheep() {
 	b.e.drive.valve_flow = 0.46, b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
 	b.e.drive.wheel_radius_m = 0.39;
 	b.car(430, { 22.0, 15.5, 11.6, 9.0, 7.4 }, 6000, 4300, 2900);
-	b.real(2.97, 0.923, 1, -19.9); // 142 Nm at 2000, 60 hp at 4000
+	b.real(1.82, 0.966, 0.529, 5); // 142 Nm at 2000, 60 hp at 4000
 	return b.done(0.13254, 1.02, 0.25);
 }
 
@@ -421,7 +425,7 @@ EngineSpec boss() {
 	d.wheel_radius_m = 0.7;
 	d.clutch_nm = 4200;
 	b.car(2600, { 40.0, 24.0, 15.0, 9.5, 6.0 }, 2300, 2100, 1600);
-	b.real(1, 1.08, 0.0382, -30, 1164); // 2500 Nm at 1200, 500 hp at 1800
+	b.real(1, 1.07, 0, -30, 1164); // 2500 Nm at 1200, 500 hp at 1800
 	return b.done(3.45168, 0.862, 0);
 }
 
