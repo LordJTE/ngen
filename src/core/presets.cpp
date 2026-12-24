@@ -1,0 +1,459 @@
+// The engines of Gunkride: engines.py for the sound, engine_presets.gd for the drivetrain.
+//
+// The torque, revs and gears that Gunkride's cars change come from its cars/*.tres, and the loudness and
+// pops from its sounds/engines/*.tres. What the real engines gave comes from their makers' data, for the
+// dyno only. The few numbers that nobody has are marked with "estimate".
+#include "topology.hpp"
+
+#include <cmath>
+#include <functional>
+#include <utility>
+
+namespace ngen {
+
+namespace {
+
+using Runner = std::pair<double, std::string>; // How long, and to which volume.
+
+struct Builder {
+	EngineSpec e;
+
+	Builder(const char *name, const char *about) {
+		e.name = name;
+		e.about = about;
+	}
+	void block(double bore, double stroke, double compression, std::vector<int> fires = { 0, 2, 3, 1 }) {
+		e.block.bore = bore;
+		e.block.stroke = stroke;
+		e.block.compression = compression;
+		e.block.fires = std::move(fires);
+	}
+	void revs(double idle, double redline) {
+		e.idle_rpm = idle;
+		e.redline_rpm = redline;
+	}
+	void turbo(double bar, double from = 2200, double full = 3600) { e.turbo = { bar, from, full }; }
+
+	// The intakes, after the valves and the block are known.
+	void turbo_intake(double closed = 0.55) {
+		e.intake = { IntakeKind::Turbo, 28.0, closed, 0.32, e.valves.intake_cm2 * 1.35, e.litres() * 1.2, 6.0, 0.45, 38.0, 0.9 };
+	}
+	void open_intake(double loud, double runner, double box, double snorkel, double mouth) {
+		e.intake = { IntakeKind::Airbox, 30.0, 0.55, runner, e.valves.intake_cm2 * 1.3, e.litres() * 1.3, box, snorkel, mouth, 0.9 * loud };
+	}
+	void trumpets(double closed, double port, double runner, double runner_cm2, double length, double mouth, double gain) {
+		e.intake = { IntakeKind::Trumpets, runner_cm2, closed, runner, runner_cm2, port, port, length, mouth, gain };
+	}
+
+	// The pieces of the exhaust, in the order of engines.py.
+	ExhaustPart &part(ExhaustPart::Kind kind) {
+		e.exhaust.emplace_back();
+		e.exhaust.back().kind = kind;
+		return e.exhaust.back();
+	}
+	void vol(const std::string &id, double litres, double kelvin = HOT) {
+		ExhaustPart &p = part(ExhaustPart::Volume);
+		p.id = id, p.litres = litres, p.kelvin = kelvin;
+	}
+	void primary(int cylinder, double metres, double cm2, const std::string &to) {
+		ExhaustPart &p = part(ExhaustPart::Primary);
+		p.cylinder = cylinder, p.metres = metres, p.cm2 = cm2, p.to = to;
+	}
+	void primaries(double cm2, const std::vector<Runner> &runners) {
+		for (size_t c = 0; c < runners.size(); c++)
+			primary(int(c), runners[c].first, cm2, runners[c].second);
+	}
+	void pipe(double metres, double cm2, const std::string &from, const std::string &to) {
+		ExhaustPart &p = part(ExhaustPart::Pipe);
+		p.metres = metres, p.cm2 = cm2, p.from = from, p.to = to;
+	}
+	void gap(const std::string &from, const std::string &to, double cm2) {
+		ExhaustPart &p = part(ExhaustPart::Gap);
+		p.from = from, p.to = to, p.cm2 = cm2;
+	}
+	void open(double metres, double cm2, const std::string &from, double gain) {
+		ExhaustPart &p = part(ExhaustPart::Open);
+		p.metres = metres, p.cm2 = cm2, p.from = from, p.gain = gain, p.kelvin = WARM;
+	}
+	ExhaustPart &tail(const std::string &from, double cm2, double before, double box, double after, double wool, double chamber = 0) {
+		ExhaustPart &p = part(ExhaustPart::Tail);
+		p.from = from, p.cm2 = cm2, p.metres = before, p.box_m = box, p.after_m = after, p.wool = wool, p.chamber_litres = chamber;
+		return p;
+	}
+	void into_turbo(const std::vector<double> &runners, double cm2, double manifold, double wheel) {
+		vol("manifold", manifold);
+		for (size_t c = 0; c < runners.size(); c++)
+			primary(int(c), runners[c], cm2, "manifold");
+		vol("down", 0.6, WARM);
+		gap("manifold", "down", wheel);
+	}
+
+	void drive(double idle, double cam_peak, double overlap, double inertia, double stall, double converter, double pops, double cooling) {
+		DriveSpec &d = e.drive;
+		d.idle_rpm = idle;
+		d.cam_peak_rpm = cam_peak;
+		d.cam_overlap = overlap;
+		d.inertia = inertia;
+		d.stall_rpm = stall;
+		d.converter_stall_rpm = converter;
+		d.pop_chance = pops;
+		d.cooling = cooling;
+	}
+	void shaft(double full, double share, double inertia, double rpm, double taper, bool chatters, bool antilag) {
+		DriveSpec &d = e.drive;
+		d.boost_full_rpm = full;
+		d.boost_share = share;
+		d.shaft_inertia = inertia;
+		d.shaft_rpm = rpm;
+		d.taper = taper;
+		d.turbo_chatters = chatters;
+		d.antilag = antilag;
+	}
+
+	// Gunkride's cars/*.tres. The usual ones are those of the first car.
+	void car(double torque, std::vector<double> ratios = { 17.0, 12.0, 9.0, 7.2, 6.0 }, double most = 7600, double up = 6900, double down = 5400) {
+		DriveSpec &d = e.drive;
+		d.peak_torque_nm = torque;
+		d.ratios = std::move(ratios);
+		d.max_rpm = most;
+		d.shift_up_rpm = up;
+		d.shift_down_rpm = down;
+	}
+
+	// What makes the dyno's copy give the torque and power that the maker of the real engine gives, as
+	// `ngen_cli --fit` finds it. The numbers it was fitted to are next to each.
+	void real(double flow, double heat, double overlap, double intake_later, double boost_full_rpm = 0) {
+		e.dyno = { flow, heat, overlap, intake_later, boost_full_rpm };
+	}
+
+	// Loudness and pops as in sounds/engines/*.tres.
+	EngineSpec done(double top, double trim, double pops) {
+		e.voice.top = top;
+		e.voice.trim = trim;
+		e.voice.pops = pops;
+		if (e.turbo.boost_bar <= 0)
+			e.drive.boost_share = 0;
+		return e;
+	}
+};
+
+EngineSpec dealta() {
+	Builder b("lunchia_dealta", "2.0 turbo four with a long stroke, balance shafts and a cast manifold");
+	b.block(0.084, 0.090, 8.0);
+	b.turbo(1.0);
+	b.revs(950, 7000);
+	b.e.valves = { 344, 586, 126, 378, 8.6, 6.4 };
+	b.turbo_intake();
+	b.into_turbo({ 0.34, 0.24, 0.22, 0.31 }, 11.5, 0.7, 8.0);
+	b.tail("down", 28.0, 1.5, 0.45, 1.1, 49);
+	b.drive(950, 4300, 34, 0.19, 420, 2650, 0.55, 1.0);
+	b.shaft(3600, 0.36, 4.4e-5, 125000, 0.0, false, true);
+	b.car(380);
+	b.real(1.83, 0.88, 0.19, -9.72, 2910); // 298 Nm at 3000, 197 hp at 5500
+	return b.done(0.257746, 0.947, 0.6);
+}
+
+EngineSpec bolbo() {
+	Builder b("bolbo_204", "2.1 turbo red block, two valves, heavy and lazy, with two big silencers");
+	b.block(0.092, 0.080, 7.5);
+	b.turbo(0.7, 2000, 3300);
+	b.revs(850, 6200);
+	b.e.valves = { 350, 578, 134, 374, 7.4, 5.4 };
+	b.e.voice.rough = 0.045, b.e.voice.rough_off = 0.16, b.e.voice.rattle = 1.5;
+	b.e.voice.hiss_tail = 0.01;
+	b.turbo_intake();
+	b.into_turbo({ 0.26, 0.17, 0.17, 0.26 }, 10.5, 0.9, 7.5);
+	ExhaustPart &tail = b.tail("down", 26.0, 1.3, 0.35, 0.7, 31, 5.0);
+	tail.second_m = 1.2, tail.second_litres = 3.0;
+	b.drive(850, 3300, 24, 0.27, 380, 2250, 0.25, 1.1);
+	b.shaft(3300, 0.28, 9.0e-5, 118000, 0.12, false, false);
+	b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
+	b.car(470, { 14.5, 10.0, 7.4, 5.9, 5.1 }, 6200, 5600, 4300);
+	b.real(1.74, 1.02, 0.476, 50.5); // 240 Nm at 3750, 153 hp at 5500
+	return b.done(0.0131291, 0.894, 0.15);
+}
+
+EngineSpec primavera() {
+	Builder b("missin_primavera", "2.0 without a turbo, 4-2-1 pipes, touring car style. All breath and rasp");
+	b.block(0.086, 0.086, 10.5);
+	b.revs(950, 7900);
+	b.e.valves = { 332, 602, 120, 392, 10.5, 8.2 };
+	b.e.voice.rasp = 0.07;
+	b.open_intake(1.3, 0.30, 5.0, 0.35, 42);
+	b.vol("outer", 0.12);
+	b.vol("inner", 0.12);
+	b.primaries(11.5, { { 0.42, "outer" }, { 0.40, "inner" }, { 0.41, "inner" }, { 0.43, "outer" } });
+	b.vol("join", 0.2, WARM);
+	b.pipe(0.42, 15.5, "outer", "join");
+	b.pipe(0.45, 15.5, "inner", "join");
+	b.tail("join", 25.0, 1.5, 0.40, 0.9, 42);
+	b.drive(950, 6800, 60, 0.15, 450, 2800, 0.25, 1.05);
+	b.car(375, { 17.0, 12.0, 8.9, 7.0, 5.7 });
+	b.real(1.74, 1.54, 0.244, 38.7); // 181 Nm at 4800, 148 hp at 6400
+	return b.done(0.661431, 0.807, 0.3);
+}
+
+EngineSpec floral() {
+	Builder b("missin_floral", "2.0 turbo, a smooth straight six with a big open pipe");
+	b.block(0.078, 0.0697, 8.5, { 0, 4, 2, 5, 1, 3 });
+	b.turbo(0.9);
+	b.revs(900, 7800);
+	b.e.valves = { 340, 592, 124, 382, 7.6, 6.0 };
+	b.e.voice.rough = 0.035;
+	b.turbo_intake();
+	b.vol("front", 0.3);
+	b.vol("back", 0.3);
+	b.vol("down", 0.6, WARM);
+	b.primaries(9.5, { { 0.36, "front" }, { 0.27, "front" }, { 0.20, "front" }, { 0.19, "back" }, { 0.26, "back" }, { 0.35, "back" } });
+	b.gap("front", "down", 4.6);
+	b.gap("back", "down", 4.6);
+	b.gap("front", "back", 3.0);
+	b.tail("down", 40.0, 1.9, 0.45, 1.1, 36);
+	b.drive(900, 5000, 42, 0.21, 420, 2700, 0.5, 1.0);
+	b.shaft(3800, 0.34, 3.6e-5, 130000, 0.08, true, false);
+	b.e.drive.lies_along = true;
+	b.car(450, { 17.0, 12.0, 8.9, 7.0, 5.6 });
+	b.real(1.54, 0.923, 0.0518, 26.9, 3104); // 265 Nm at 3200, 202 hp at 6400
+	return b.done(0.491211, 1.03, 0.5);
+}
+
+EngineSpec wrz() {
+	Builder b("sobaru_wrz", "2.0 turbo flat four. One side's pipe is much longer, which makes the rumble");
+	b.block(0.092, 0.075, 8.0, { 0, 2, 1, 3 });
+	b.turbo(1.0);
+	b.revs(850, 7600);
+	b.e.valves = { 342, 590, 122, 384, 9.6, 7.4 };
+	b.e.block.strength = { 1.03, 0.94, 1.0, 0.98 };
+	b.turbo_intake();
+	b.vol("right", 0.15);
+	b.vol("left", 0.15);
+	b.vol("up", 0.25);
+	b.vol("down", 0.6, WARM);
+	b.primaries(13.0, { { 0.16, "right" }, { 0.30, "left" }, { 0.34, "right" }, { 0.14, "left" } });
+	b.pipe(0.95, 14.0, "left", "right");
+	b.pipe(0.42, 15.5, "right", "up");
+	b.gap("up", "down", 8.5);
+	b.tail("down", 38.0, 1.6, 0.40, 1.0, 27);
+	b.drive(850, 4400, 42, 0.18, 410, 2600, 0.6, 1.0);
+	b.shaft(3600, 0.36, 4e-5, 128000, 0.05, true, true);
+	b.e.drive.lies_along = true;
+	b.car(385);
+	b.real(2.02, 0.927, 0.0448, -18.7); // 290 Nm at 4000, 208 hp at 5600
+	return b.done(0.223738, 0.977, 0.5);
+}
+
+EngineSpec dancer() {
+	Builder b("mishibishi_dancer", "2.0 turbo, short even pipes and an open three inch exhaust. Hard and metallic");
+	b.block(0.085, 0.088, 8.8);
+	b.turbo(1.4, 2300, 3700);
+	b.revs(1050, 7600);
+	b.e.valves = { 338, 594, 120, 384, 9.6, 8.0 };
+	b.e.voice.rough_off = 0.2, b.e.voice.missed_off = 0.15, b.e.voice.rattle = 1.3;
+	b.turbo_intake();
+	b.into_turbo({ 0.36, 0.35, 0.35, 0.36 }, 12.5, 0.35, 9.5);
+	b.tail("down", 44.0, 1.7, 0.30, 0.6, 15);
+	b.drive(1050, 4300, 46, 0.16, 460, 2900, 0.8, 0.92);
+	b.shaft(3700, 0.42, 4.6e-5, 140000, 0.0, true, true);
+	b.car(400, { 17.5, 12.6, 9.6, 7.7, 6.2 });
+	b.real(1.49, 0.969, 0.0513, 21.3, 2910); // 373 Nm at 3000, 276 hp at 6500
+	return b.done(0.712031, 0.955, 1.0);
+}
+
+EngineSpec stratoast() {
+	Builder b("lunchia_stratoast", "2.4 V6 behind your ears, three carburettors and two short exhausts");
+	b.block(0.0925, 0.060, 9.0, { 0, 3, 1, 4, 2, 5 });
+	b.revs(1100, 8600);
+	b.e.valves = { 322, 604, 112, 394, 9.4, 7.6 };
+	b.e.voice.rough_off = 0.2, b.e.voice.missed_off = 0.08, b.e.voice.rasp = 0.05;
+	b.trumpets(0.8, 0.05, 0.16, 12.0, 0.14, 14.0, 0.55 * 0.35);
+	for (int bank = 0; bank < 2; bank++) {
+		const std::string y = bank ? "right" : "left";
+		b.vol(y, 0.18);
+		for (int c = 0; c < 3; c++)
+			b.primary(bank * 3 + c, 0.52 + 0.03 * c + 0.02 * bank, 10.5, y);
+		b.tail(y, 22.0, 0.55 + 0.08 * bank, 0.30, 0.35, 11);
+	}
+	b.drive(1100, 6700, 72, 0.13, 500, 2950, 0.65, 0.96);
+	b.car(335, { 19.0, 13.4, 10.1, 8.0, 6.1 }, 8600, 7800, 6100);
+	b.real(1.32, 2, 0, 59.4); // 226 Nm at 4000, 187 hp at 7000
+	return b.done(2.42803, 1.29, 0.6);
+}
+
+// The Celica's and the MR2's engine. Only the pipes differ.
+void toyota(Builder &b) {
+	b.block(0.086, 0.086, 8.5);
+	b.turbo(1.0, 2500, 3900);
+	b.revs(900, 7300);
+	b.e.valves = { 340, 590, 124, 382, 9.0, 7.4 };
+	b.e.voice.rough = 0.045, b.e.voice.rough_off = 0.16, b.e.voice.missed_off = 0.1, b.e.voice.rattle = 1.1;
+}
+
+EngineSpec celery() {
+	Builder b("celery_gt_two", "2.0 twin entry turbo and a long exhaust. Smooth, with a hollow growl");
+	toyota(b);
+	b.turbo_intake();
+	b.into_turbo({ 0.44, 0.34, 0.36, 0.46 }, 11.5, 0.45, 8.5);
+	b.tail("down", 34.0, 1.9, 0.45, 0.8, 30, 2.0);
+	b.drive(900, 4600, 42, 0.19, 420, 2650, 0.65, 1.0);
+	b.shaft(3900, 0.35, 4.4e-5, 125000, 0.05, false, true);
+	b.car(440, { 16.6, 11.8, 8.8, 6.8, 5.6 });
+	b.real(2.39, 0.888, 0.154, -4.38); // 304 Nm at 4000, 242 hp at 6000
+	return b.done(0.202987, 0.94, 0.6);
+}
+
+EngineSpec mister() {
+	Builder b("mister_two", "The engine of the Celery right behind your ears, with a short exhaust");
+	toyota(b);
+	b.turbo_intake(0.7);
+	b.into_turbo({ 0.4, 0.33, 0.34, 0.42 }, 11.5, 0.4, 9.0);
+	b.tail("down", 40.0, 1.0, 0.25, 0.4, 20);
+	b.drive(950, 4600, 42, 0.17, 430, 2700, 0.7, 0.95);
+	b.shaft(3800, 0.35, 4.2e-5, 125000, 0.05, true, false);
+	b.car(430, { 16.8, 11.8, 8.8, 6.9, 5.5 }, 7600, 6900, 5200);
+	b.real(2.39, 0.874, 0.563, 1.3); // 304 Nm at 4000, 242 hp at 6000
+	return b.done(0.389701, 0.964, 0.8);
+}
+
+EngineSpec porkchop() {
+	Builder b("porkchop_494", "2.5 with four huge cylinders and balance shafts. Deep, dry and smooth");
+	b.block(0.100, 0.0789, 10.2);
+	b.revs(850, 6700);
+	b.e.valves = { 344, 588, 128, 380, 9.6, 7.4 };
+	b.e.voice.rough = 0.045, b.e.voice.rasp = 0.05;
+	b.open_intake(1.1, 0.42, 9.0, 0.5, 40);
+	b.vol("outer", 0.15);
+	b.vol("inner", 0.15);
+	b.primaries(13.0, { { 0.50, "outer" }, { 0.46, "inner" }, { 0.46, "inner" }, { 0.50, "outer" } });
+	b.vol("join", 0.25, WARM);
+	b.pipe(0.55, 18.0, "outer", "join");
+	b.pipe(0.55, 18.0, "inner", "join");
+	b.tail("join", 28.0, 1.6, 0.45, 0.8, 36, 3.0);
+	b.drive(850, 3900, 36, 0.22, 390, 2400, 0.2, 1.05);
+	b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
+	b.car(395, { 16.5, 11.6, 8.7, 6.8, 5.3 }, 7000, 6400, 4700);
+	b.real(3.88, 1.07, 0.482, 10.7); // 210 Nm at 4500, 158 hp at 5900
+	return b.done(0.20661, 0.823, 0.15);
+}
+
+EngineSpec bull() {
+	Builder b("bread_bull", "3.0 V10 to 19000 with two open pipes");
+	b.block(0.097, 0.0405, 12.5, { 0, 5, 1, 6, 2, 7, 3, 8, 4, 9 });
+	b.revs(4000, 19000);
+	b.e.valves = { 318, 622, 104, 404, 17.0, 13.5 };
+	b.e.voice.rough = 0.03, b.e.voice.rough_off = 0.15, b.e.voice.missed_off = 0.1, b.e.voice.rattle = 0.4, b.e.voice.rasp = 0;
+	b.e.block.strength = { 1.03, 0.95, 1.04, 0.98, 1.02, 0.94, 1.05, 0.99, 1.0, 0.97 };
+	b.trumpets(1.6, 0.04, 0.08, 19.0, 0.10, 21.0, 0.35 * 0.5);
+	for (int bank = 0; bank < 2; bank++) {
+		const std::string y = bank ? "right" : "left";
+		b.vol(y, 0.12);
+		for (int c = 0; c < 5; c++)
+			b.primary(bank * 5 + c, 0.45 + 0.012 * c, 15.5, y);
+		b.open(0.62 + 0.03 * bank, 40.0, y, 0.8);
+	}
+	b.drive(1650, 10000, 86, 0.08, 950, 3600, 0.45, 0.9);
+	b.e.drive.valve_flow = 0.45, b.e.drive.lies_along = true;
+	b.e.drive.wheel_radius_m = 0.36;
+	b.car(330, { 23.0, 16.6, 12.4, 9.4, 7.2 }, 11000, 10200, 7600);
+	b.real(2.61, 2.11, 0.701, -9.74); // 370 Nm at 15500, 900 hp at 18000
+	return b.done(10.99, 0.666, 0.4);
+}
+
+EngineSpec sheep() {
+	Builder b("sheep_woolly", "The 2.2 with side valves of an old jeep. Slow, soft bangs through a thin pipe");
+	b.block(0.0794, 0.1111, 6.5);
+	b.revs(650, 4300);
+	b.e.valves = { 351, 590, 133, 372, 6.2, 5.2 };
+	b.e.voice.rough = 0.07, b.e.voice.rough_off = 0.22, b.e.voice.missed_off = 0.08, b.e.voice.rattle = 2.4;
+	b.open_intake(0.8, 0.22, 2.5, 0.25, 16);
+	b.vol("manifold", 1.3);
+	b.primaries(9.0, { { 0.20, "manifold" }, { 0.10, "manifold" }, { 0.10, "manifold" }, { 0.20, "manifold" } });
+	b.tail("manifold", 12.5, 1.1, 0.40, 0.9, 18, 2.5);
+	b.drive(650, 2200, 21, 0.34, 300, 1850, 0.1, 1.2);
+	b.e.drive.valve_flow = 0.46, b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
+	b.e.drive.wheel_radius_m = 0.39;
+	b.car(430, { 22.0, 15.5, 11.6, 9.0, 7.4 }, 6000, 4300, 2900);
+	b.real(2.97, 0.923, 1, -19.9); // 142 Nm at 2000, 60 hp at 4000
+	return b.done(0.13254, 1.02, 0.25);
+}
+
+// The last two only drive enemies, so engine_presets.gd doesn't have them. Their drivetrain numbers
+// are an estimate from what they are built like.
+EngineSpec gunk() {
+	Builder b("gunk", "What is left of an engine full of gunk: one cylinder hardly fires and the pipe is torn off");
+	b.block(0.088, 0.096, 8.0);
+	b.revs(700, 5600);
+	b.e.voice.rough = 0.22, b.e.voice.rough_off = 0.35, b.e.voice.missed_off = 0.3, b.e.voice.rattle = 2.5;
+	b.e.block.strength = { 1.0, 0.8, 1.1, 0.25 };
+	b.open_intake(1.0, 0.25, 4.0, 0.3, 20);
+	b.vol("manifold", 1.0);
+	b.primaries(10.0, { { 0.32, "manifold" }, { 0.18, "manifold" }, { 0.12, "manifold" }, { 0.26, "manifold" } });
+	b.tail("manifold", 20.0, 0.6, 0.30, 0.5, 6, 1.5);
+	b.drive(700, 3000, 32, 0.26, 310, 2100, 0.4, 1.0);
+	b.car(170, { 17.0, 12.0, 9.0, 7.2, 6.0 }, 5600, 5100, 3950);
+	return b.done(0.353376, 1.01, 0.2);
+}
+
+EngineSpec boss() {
+	Builder b("boss", "A mine truck: 15 litres of V8 diesel");
+	// Cross plane crank, so each side bangs unevenly.
+	b.block(0.130, 0.142, 15.0, { 0, 7, 3, 2, 5, 4, 6, 1 });
+	b.e.block.diesel = true;
+	b.turbo(1.3, 900, 1500);
+	b.revs(480, 2300);
+	b.e.valves = { 344, 584, 130, 376, 22.0, 18.0 };
+	b.e.voice.rough = 0.04, b.e.voice.rough_off = 0.12, b.e.voice.rattle = 3.0;
+	b.turbo_intake(2.5);
+	for (int bank = 0; bank < 2; bank++) {
+		const std::string side = bank ? "_right" : "_left";
+		b.vol("manifold" + side, 1.5);
+		b.vol("down" + side, 1.5, WARM);
+		for (int c = 0; c < 4; c++)
+			b.primary(bank * 4 + c, 0.2 + 0.16 * c, 26.0, "manifold" + side);
+		b.gap("manifold" + side, "down" + side, 14.0);
+		b.open(2.6 + 0.1 * bank, 90.0, "down" + side, 0.8);
+	}
+	b.drive(480, 1300, 32, 2.6, 250, 1200, 0, 7.0);
+	b.shaft(1500, 0.5, 9.0e-4, 80000, 0.05, false, false);
+	DriveSpec &d = b.e.drive;
+	d.lies_along = true;
+	d.hard_limiter = false;
+	d.reverse_ratio = 38;
+	d.wheel_radius_m = 0.7;
+	d.clutch_nm = 4200;
+	b.car(2600, { 40.0, 24.0, 15.0, 9.5, 6.0 }, 2300, 2100, 1600);
+	b.real(1, 1.08, 0.0382, -30, 1164); // 2500 Nm at 1200, 500 hp at 1800
+	return b.done(3.45168, 0.862, 0);
+}
+
+const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
+	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
+		{ "lunchia_dealta", dealta }, { "bolbo_204", bolbo }, { "missin_primavera", primavera }, { "missin_floral", floral },
+		{ "sobaru_wrz", wrz }, { "mishibishi_dancer", dancer }, { "lunchia_stratoast", stratoast }, { "celery_gt_two", celery },
+		{ "mister_two", mister }, { "porkchop_494", porkchop }, { "bread_bull", bull }, { "sheep_woolly", sheep },
+		{ "gunk", gunk }, { "boss", boss },
+	};
+	return presets;
+}
+
+} // namespace
+
+const std::vector<std::string> &preset_names() {
+	static const std::vector<std::string> names = [] {
+		std::vector<std::string> list;
+		for (const auto &each : all())
+			list.push_back(each.first);
+		return list;
+	}();
+	return names;
+}
+
+bool find_preset(const std::string &name, EngineSpec &to) {
+	for (const auto &each : all())
+		if (each.first == name) {
+			to = each.second();
+			return true;
+		}
+	return false;
+}
+
+} // namespace ngen

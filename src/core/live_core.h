@@ -57,6 +57,44 @@ struct Ear {
 	float hear(float sound, float pass, float slow);
 };
 
+// --- Telemetry ---------------------------------------------------------------------------------
+// Everything below is only read out of the gas after it moved. None of it feeds back into the sound.
+
+struct CylinderState {
+	float crank_deg = 0;      // 0 to 720, where 0 is the firing top dead centre.
+	float piston = 0;         // 0 at the bottom, 1 at the top.
+	float intake_lift = 0, exhaust_lift = 0; // 0 to 1
+	float pressure_pa = 0, temp_k = 0, volume_m3 = 0, burnt = 0;
+};
+struct PipeState {
+	uint32_t first_cell = 0, cells = 0; // Where its cells are in the lists of the snapshot.
+	float length_m = 0, area_m2 = 0;
+	char kind[2] = {};
+	int to[2] = {};
+};
+struct TelemetrySnapshot {
+	float crank_deg = 0;      // Of the crank itself, 0 to 720.
+	float omega_deg_s = 0;    // Degrees per second! Not the radians of the drivetrain.
+	float gas = 0;
+	float torque_nm = 0;      // Of the gas on the pistons, evened out over about 0.08 s.
+	float loudness = 0;
+	int bangs = 0;
+	bool broken = false;
+	std::vector<CylinderState> cylinders;
+	std::vector<PipeState> pipes;
+	std::vector<float> pressure_pa, velocity_mps; // Of all cells of all pipes.
+	// Makes room, so that filling it in on the audio thread asks for no memory.
+	void reserve();
+};
+// The sums that a dyno adds up after every single sample.
+struct Probe {
+	double angle_deg = 0;     // Keeps counting past 720.
+	float torque_nm = 0;      // Of the gas on the pistons, right now. No friction in it.
+	float intake_kg_s = 0;    // Through all intake valves, into the cylinders.
+	float exhaust_kg_s = 0;   // Through all exhaust valves, out of them.
+	float peak_pa = 0;        // Highest pressure in any cylinder now.
+};
+
 class Engine {
 public:
 	// Reads a recipe from tools/engine_sounds/recipes.py. False when it makes no sense.
@@ -67,6 +105,9 @@ public:
 	// The parts by themselves, for tuning.
 	float loudest = 0, swinging = 0;
 	int bangs = 0;
+
+	void snapshot(TelemetrySnapshot &to) const;
+	Probe probe() const;
 
 private:
 	float rate = 48000, dt = 0;
@@ -84,7 +125,8 @@ private:
 	std::vector<Gap> gaps;
 	std::vector<Mouth> mouths;
 
-	double angle = 0;
+	double angle = 0; // Of the crank, in degrees.
+	// omega is in DEGREES per second here (rpm * 6). The drivetrain counts in radians per second.
 	float omega = 0, gas = 0, spool = 0, swing = 0, torque_mean = 0, rush_now = 0, fuel = 0, glow = 0, bang = 0, bang_left = 0, bang_lasts = 1;
 	float swept = 0, clear = 0, crank = 0, conrod = 0, piston = 0, inertia = 0.2f;
 	uint64_t luck = 88172645463325252ull;

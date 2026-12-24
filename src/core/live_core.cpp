@@ -1,4 +1,4 @@
-#include "core.h"
+#include "live_core.h"
 
 #include <algorithm>
 #include <charconv>
@@ -613,6 +613,87 @@ void Engine::play(const Controls &wanted, float *out, int count) {
 			out[i] = 0;
 		}
 	}
+}
+
+// --- Telemetry ---------------------------------------------------------------------------------
+
+void TelemetrySnapshot::reserve() {
+	cylinders.reserve(16);
+	pipes.reserve(128);
+	pressure_pa.reserve(32768);
+	velocity_mps.reserve(32768);
+}
+
+void Engine::snapshot(TelemetrySnapshot &to) const {
+	to.crank_deg = float(fmod(angle, 720.0));
+	to.omega_deg_s = omega;
+	to.gas = gas;
+	to.torque_nm = torque_mean;
+	to.loudness = loudest;
+	to.bangs = bangs;
+	to.broken = broken;
+	to.cylinders.resize(cylinders.size());
+	for (size_t i = 0; i < cylinders.size(); i++) {
+		const Cylinder &y = cylinders[i];
+		CylinderState &c = to.cylinders[i];
+		c.crank_deg = float(fmod(angle + 1440.0 - y.at, 720.0));
+		const float a = c.crank_deg * PI / 180, sa = sinf(a);
+		const float down = crank + conrod - crank * cosf(a) - sqrtf(conrod * conrod - crank * crank * sa * sa);
+		c.piston = 1 - down / stroke;
+		c.volume_m3 = clear + piston * down;
+		c.intake_lift = valve(c.crank_deg, ivo, ivc);
+		c.exhaust_lift = valve(c.crank_deg, evo, evc);
+		c.pressure_pa = y.p;
+		c.temp_k = y.energy / (y.mass * CV);
+		c.burnt = y.burnt;
+	}
+	size_t cells = 0;
+	for (const Pipe &q : pipes)
+		cells += q.n;
+	to.pipes.resize(pipes.size());
+	to.pressure_pa.resize(cells);
+	to.velocity_mps.resize(cells);
+	size_t at = 0;
+	for (size_t i = 0; i < pipes.size(); i++) {
+		const Pipe &q = pipes[i];
+		PipeState &s = to.pipes[i];
+		s.first_cell = uint32_t(at);
+		s.cells = uint32_t(q.n);
+		s.length_m = q.dx * q.n;
+		s.area_m2 = q.area;
+		for (int side = 0; side < 2; side++) {
+			s.kind[side] = q.kind[side];
+			s.to[side] = q.to[side];
+		}
+		for (int k = 0; k < q.n; k++, at++) {
+			const float u = q.m[k] / q.r[k];
+			to.velocity_mps[at] = u;
+			to.pressure_pa[at] = (G - 1) * (q.e[k] - 0.5f * q.m[k] * u);
+		}
+	}
+}
+
+Probe Engine::probe() const {
+	Probe out;
+	out.angle_deg = angle;
+	for (const Cylinder &y : cylinders) {
+		const float a = float(fmod(angle + 1440.0 - y.at, 720.0)) * PI / 180, sa = sinf(a), ca = cosf(a);
+		const float root = sqrtf(conrod * conrod - crank * crank * sa * sa);
+		out.torque_nm += (y.p - P0) * piston * (crank * sa + crank * crank * sa * ca / root);
+		out.peak_pa = std::max(out.peak_pa, y.p);
+	}
+	// What went through the valves in the last step still stands in the ends of the pipes.
+	for (const Pipe &q : pipes)
+		for (int side = 0; side < 2; side++) {
+			if (q.kind[side] != 'i' && q.kind[side] != 'e')
+				continue;
+			const float into = q.f0[side ? q.n : 0] * (side ? 1.0f : -1.0f) * q.area;
+			if (q.kind[side] == 'i')
+				out.intake_kg_s += into;
+			else
+				out.exhaust_kg_s -= into;
+		}
+	return out;
 }
 
 } // namespace live

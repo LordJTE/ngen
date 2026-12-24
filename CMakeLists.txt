@@ -5,8 +5,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(NGEN_BUILD_STUDIO "Build standalone SDL2/ImGui studio app" ON)
+# The studio is phase 2. Until its sources are there, it is off by itself.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/studio/main.cpp)
+    set(NGEN_HAS_STUDIO ON)
+else()
+    set(NGEN_HAS_STUDIO OFF)
+endif()
+option(NGEN_BUILD_STUDIO "Build standalone SDL2/ImGui studio app" ${NGEN_HAS_STUDIO})
 option(NGEN_BUILD_CLI "Build headless CLI tool" ON)
+option(NGEN_BUILD_TESTS "Build the tests" ON)
 option(NGEN_BUILD_SHARED_CORE "Build ngen_core as a shared library (.so/.dll)" ON)
 
 include(FetchContent)
@@ -22,21 +29,28 @@ FetchContent_MakeAvailable(nlohmann_json)
 set(NGEN_CORE_SOURCES
     src/core/live_core.cpp
     src/core/topology.cpp
+    src/core/presets.cpp
     src/core/drivetrain.cpp
     src/core/cfd_dyno.cpp
     src/core/c_api.cpp
 )
 
-if(NGEN_BUILD_SHARED_CORE)
+if(EMSCRIPTEN)
+    # A page has no use for the libraries, see ngen_web below.
+elseif(NGEN_BUILD_SHARED_CORE)
     add_library(ngen_core SHARED ${NGEN_CORE_SOURCES})
     target_compile_definitions(ngen_core PRIVATE NGEN_CORE_EXPORTS)
 else()
     add_library(ngen_core STATIC ${NGEN_CORE_SOURCES})
 endif()
 
-add_library(ngen_core_static STATIC ${NGEN_CORE_SOURCES})
+set(NGEN_LIBRARIES)
+if(NOT EMSCRIPTEN)
+    add_library(ngen_core_static STATIC ${NGEN_CORE_SOURCES})
+    set(NGEN_LIBRARIES ngen_core ngen_core_static)
+endif()
 
-foreach(tgt ngen_core ngen_core_static)
+foreach(tgt ${NGEN_LIBRARIES})
     target_include_directories(${tgt}
         PUBLIC
             ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -44,6 +58,9 @@ foreach(tgt ngen_core ngen_core_static)
             ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
     target_link_libraries(${tgt} PRIVATE nlohmann_json::nlohmann_json)
+    target_compile_options(${tgt} PRIVATE -Wall -Wextra)
+    # Only the C functions are for other programs.
+    set_target_properties(${tgt} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
     if(WIN32)
         target_compile_definitions(${tgt} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
         target_link_options(${tgt} PRIVATE -static -static-libgcc -static-libstdc++)
@@ -53,16 +70,66 @@ foreach(tgt ngen_core ngen_core_static)
     endif()
 endforeach()
 
+if(WIN32 AND NGEN_BUILD_SHARED_CORE)
+    # ngen_core.dll, without the lib in front.
+    set_target_properties(ngen_core PROPERTIES PREFIX "")
+endif()
+
+if(EMSCRIPTEN)
+    set(NGEN_CPU "-msimd128")
+else()
+    set(NGEN_CPU "-march=x86-64-v2")
+endif()
 set_source_files_properties(src/core/live_core.cpp PROPERTIES
-    COMPILE_OPTIONS "-O3;-march=x86-64-v2;-ffast-math;-fno-finite-math-only"
+    COMPILE_OPTIONS "-O3;${NGEN_CPU};-ffast-math;-fno-finite-math-only"
 )
+
+if(EMSCRIPTEN)
+    # For phones and other browsers. build_web.sh packs this and the page into one file.
+    # The C functions stay out, because their dyno needs a thread.
+    set(NGEN_WEB_SOURCES ${NGEN_CORE_SOURCES})
+    list(REMOVE_ITEM NGEN_WEB_SOURCES src/core/c_api.cpp)
+    add_executable(ngen_web src/web/bridge.cpp ${NGEN_WEB_SOURCES})
+    target_include_directories(ngen_web PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(ngen_web PRIVATE nlohmann_json::nlohmann_json)
+    target_compile_options(ngen_web PRIVATE -Wall -Wextra -fwasm-exceptions)
+    target_link_options(ngen_web PRIVATE -fwasm-exceptions -sMODULARIZE=1 -sEXPORT_NAME=NgenCore
+        -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0 -sENVIRONMENT=worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576
+        -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32 -sEXPORTED_FUNCTIONS=_malloc,_free --no-entry)
+    return()
+endif()
 
 if(NGEN_BUILD_CLI)
     add_executable(ngen_cli src/cli/main.cpp)
     target_include_directories(ngen_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(ngen_cli PRIVATE ngen_core_static)
+    target_link_libraries(ngen_cli PRIVATE ngen_core_static nlohmann_json::nlohmann_json)
     if(WIN32)
         target_link_options(ngen_cli PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+endif()
+
+if(NGEN_BUILD_TESTS)
+    enable_testing()
+    # Plain C against the shared library, like a game engine would use it.
+    add_executable(ngen_c_api_test tests/c_api_test.c)
+    target_link_libraries(ngen_c_api_test PRIVATE ngen_core)
+    if(NOT WIN32)
+        target_link_libraries(ngen_c_api_test PRIVATE Threads::Threads m)
+    endif()
+    add_test(NAME c_api COMMAND ngen_c_api_test)
+    if(NGEN_BUILD_CLI)
+        add_test(NAME presets COMMAND ngen_cli --check)
+        find_package(Python3 COMPONENTS Interpreter QUIET)
+        # Gunkride's own scripts are not in the repository, so this only runs where they are.
+        if(Python3_FOUND AND NOT WIN32 AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/reference/recipes.py)
+            add_test(NAME recipe_parity COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/recipe_parity.py $<TARGET_FILE:ngen_cli> ${CMAKE_CURRENT_SOURCE_DIR}/reference)
+        endif()
+        # With -DNGEN_GUNKRIDE_DIR=<checkout> it also compares the cars with the game itself.
+        if(Python3_FOUND AND NOT WIN32 AND NGEN_GUNKRIDE_DIR)
+            add_test(NAME gunkride_parity COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/gunkride_parity.py $<TARGET_FILE:ngen_cli> ${NGEN_GUNKRIDE_DIR})
+        endif()
     endif()
 endif()
 

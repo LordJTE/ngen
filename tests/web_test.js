@@ -1,0 +1,49 @@
+// Drives every engine through the browser build, without a browser.
+//     node web_test.js <ngen_web.js> [rate]
+const path = require('path');
+const make = require(path.resolve(process.argv[2]));
+const rate = +(process.argv[3] || 48000);
+(async () => {
+	const core = await make();
+	const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
+	let wrong = 0;
+	const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++; } };
+	check(text('ngen_load', ['string', 'string', 'number', 'number'], ['{ not json', '', rate, 1300]).error, 'broken JSON is refused');
+	for (const spec of text('ngen_presets')) {
+		const engine = text('ngen_load', ['string', 'string', 'number', 'number'], [JSON.stringify(spec), '', rate, 1300]);
+		check(!engine.error, spec.name + ' ' + engine.error);
+		let loud = 0, power = 0, count = 0, bad = 0, most = 0;
+		const play = seconds => {
+			for (let i = 0; i < seconds * 120; i++) {
+				const n = core._ngen_step(), from = core._ngen_samples() >> 2;
+				for (const s of core.HEAPF32.subarray(from, from + n)) {
+					if (!isFinite(s)) bad++;
+					loud = Math.max(loud, Math.abs(s));
+					power += s * s;
+				}
+				count += n;
+				if (i % 2 == 0) core._ngen_look();
+				const look = core._ngen_shown() >> 2;
+				most = Math.max(most, core.HEAPF32[look]);
+			}
+		};
+		const look = i => core.HEAPF32[(core._ngen_shown() >> 2) + i];
+		const start = process.hrtime.bigint();
+		core._ngen_drive(0, 0, 0, 0, 0, 0, 1, 0, 1, 0);
+		play(1);
+		check(look(0) > engine.idle * 0.8 && look(0) < engine.idle * 1.3, `${spec.name} idles at ${look(0)}`);
+		core._ngen_drive(1, 0, 0, 1, 1, 0, 1, 0, 1, 0);
+		play(3);
+		const speed = look(14);
+		check(speed > 5, `${spec.name} drives off, ${speed} m/s`);
+		core._ngen_drive(0, 1, 0, 1, 1, 0, 1, 0, 1, 0);
+		play(1);
+		const share = Number(process.hrtime.bigint() - start) / 1e9 / (count / rate);
+		check(look(14) < speed, spec.name + ' brakes');
+		check(!bad && loud <= 1 && Math.sqrt(power / count) > 0.03, `${spec.name} sounds: ${bad} bad, loudest ${loud}`);
+		check(most <= engine.redline * 1.1, `${spec.name} stays under its limiter, ${most}`);
+		console.log(`${spec.name.padEnd(18)} ${(100 * share).toFixed(0).padStart(3)}% of a core, ${(speed * 3.6).toFixed(0)} km/h after 3 s, loudest ${loud.toFixed(2)}`);
+	}
+	console.log(wrong ? `${wrong} wrong` : 'all fine');
+	process.exit(wrong ? 1 : 0);
+})();

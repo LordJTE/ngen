@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ngen pocket engine</title>
+<meta name="claude:search" content="An engine simulator for phones and other browsers. Pick one of 14 car engines, press the pedals and hear it, watch the pistons, valves and pressure waves in the pipes, see its torque and power on a dyno, and change boost, cams, compression, exhaust and intake. A white rev counter on engine-block red.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--ground:#a3231b;--deep:#7d1711;--face:#f7f5ef;--ink:#1b1716;--soft:#5d5551;--line:#d5cfc4;--steel:#c9ccce;--go:#f4c21b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ground:#5e130e;--deep:#430c08;--face:#e6e2d8}}
+:root[data-theme=dark]{--ground:#5e130e;--deep:#430c08;--face:#e6e2d8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:#fff;font:500 17px/1.35 "Saira Condensed","Arial Narrow",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#app{height:100%;display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr);gap:8px;max-width:1100px;margin:auto;padding:max(8px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+header{display:flex;gap:8px;align-items:center}
+h1{font-size:26px;line-height:1;margin:0;font-weight:700}
+@media(max-width:430px){h1{display:none}}
+button,select{font:inherit;color:inherit;border:0;border-radius:8px;min-height:44px;padding:0 14px;background:var(--deep);cursor:pointer;touch-action:manipulation}
+select{flex:1;font-weight:700;font-size:18px;appearance:none;background:var(--deep) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:36px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+select option{color:#1b1716;background:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+button:disabled{opacity:.5}
+#key{background:var(--face);color:var(--ink);font-weight:700;min-width:76px}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--deep);border-radius:8px}
+nav button{background:none}
+nav button[aria-selected=true]{background:var(--face);color:var(--ink);font-weight:700}
+main{position:relative;min-height:0}
+section{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px}
+section[hidden]{display:none}
+canvas{display:block;flex:1;width:100%;min-height:0}
+#dyno,#tune{background:var(--face);color:var(--ink);border-radius:12px;padding:14px;overflow:auto;-webkit-overflow-scrolling:touch}
+#dyno canvas{min-height:150px}
+#peaks{display:flex;flex-wrap:wrap;gap:4px 28px;margin:0}
+#peaks div{display:flex;gap:8px;align-items:baseline}
+#peaks b{font-size:34px;line-height:1}
+#peaks span,.note{color:var(--soft)}
+.note{margin:0;font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#dyno .row button,#tune .row button{background:#fff;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+#dyno .row button[aria-pressed=true]{background:var(--ink);color:#fff}
+#sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:2px 28px}
+label{display:grid;grid-template-columns:1fr auto}
+label b{font-weight:700}
+input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ground);touch-action:pan-y}
+footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:10px;height:clamp(118px,25vh,210px)}
+.pedal{position:relative;overflow:hidden;border-radius:12px;background:var(--steel);color:var(--ink);touch-action:none;cursor:pointer;display:grid;place-items:end center;padding-bottom:12px;font-weight:700;font-size:20px;box-shadow:inset 0 -6px 0 #0003}
+.pedal::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 14px,#0002 14px 18px)}
+.pedal i{position:absolute;inset:auto 0 0;height:0;background:var(--go)}
+.pedal[data-red] i{background:#e0533f}
+.pedal span{position:relative}
+#box{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#box button{min-height:0;padding:0 4px;font-size:18px}
+#box button[aria-pressed=true]{background:var(--face);color:var(--ink);font-weight:700}
+#start{position:fixed;inset:0;z-index:2;border-radius:0;background:color-mix(in srgb,var(--deep) 86%,transparent);display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;width:100%;height:100%}
+#start[hidden]{display:none}
+#start strong{font-size:44px;line-height:1.05}
+#start em{font-style:normal;background:var(--face);color:var(--ink);font-weight:700;font-size:22px;padding:14px 30px;border-radius:10px}
+#start small{font-size:16px;max-width:34ch}
+#warn{margin:0;background:var(--go);color:var(--ink);border-radius:8px;padding:6px 12px}
+#warn[hidden]{display:none}
+@media(max-height:520px) and (orientation:landscape){
+#app{grid-template:auto minmax(0,1fr)/minmax(90px,17vw) minmax(0,1fr) minmax(90px,17vw);max-width:none}
+header{grid-column:1/3}nav{grid-column:3}
+nav button{padding:0 2px}
+main{grid-area:2/2}
+footer{display:contents}
+#brake{grid-area:2/1}#gas{grid-area:2/3}
+#box{position:absolute;z-index:1;left:50%;bottom:max(10px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);grid-template-columns:repeat(4,minmax(64px,auto))}
+#box button{height:44px}
+main{margin-bottom:52px}
+h1{display:none}
+}
+@media(min-width:760px) and (min-height:521px){h1{font-size:34px}body{font-size:18px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>Ngen</h1><select id="engine" aria-label="Engine"></select><button id="key" type="button">Stop</button></header>
+<nav role="tablist" aria-label="View">
+<button type="button" role="tab" id="tab-drive" aria-controls="drive" aria-selected="true">Drive</button>
+<button type="button" role="tab" id="tab-dyno" aria-controls="dyno" aria-selected="false">Dyno</button>
+<button type="button" role="tab" id="tab-tune" aria-controls="tune" aria-selected="false">Tune</button>
+</nav>
+<main>
+<section id="drive" role="tabpanel" aria-labelledby="tab-drive"><p id="warn" hidden></p><canvas id="dial" role="img" aria-label="Rev counter, pistons and the pressure in the pipes"></canvas></section>
+<section id="dyno" role="tabpanel" aria-labelledby="tab-dyno" hidden>
+<div id="peaks"></div>
+<canvas id="graph" role="img" aria-label="Torque and power against revs"></canvas>
+<div class="row"><button type="button" id="real" aria-pressed="true">Measured from the gas</button><button type="button" id="game" aria-pressed="false">Gunkride's numbers</button></div>
+<p class="note" id="how"></p>
+</section>
+<section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
+<div id="sliders"></div>
+<div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
+<p class="note" id="tuned">Changes play right away. The dyno then measures the engine again.</p>
+</section>
+</main>
+<footer>
+<div class="pedal" id="brake" data-red role="slider" tabindex="0" aria-label="Brake" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>Brake</span></div>
+<div id="box">
+<button type="button" id="down">Down</button><button type="button" id="up">Up</button>
+<button type="button" id="auto" aria-pressed="false" aria-label="Automatic gearbox">Auto</button><button type="button" id="seat" aria-pressed="false">In the car</button>
+</div>
+<div class="pedal" id="gas" role="slider" tabindex="0" aria-label="Gas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>Gas</span></div>
+</footer>
+</div>
+<button id="start" type="button" disabled><strong>Ngen</strong><small id="hint">Warming up the engine…</small><em>Start the engine</em><small>Higher on a pedal is more. On an iPhone, switch silent mode off.</small></button>
+<script type="text/plain" id="core">{{CORE}}</script>
+<script type="text/plain" id="worker">{{WORKER}}</script>
+<script type="text/plain" id="speaker">{{SPEAKER}}</script>
+<script type="application/json" id="curves">{{CURVES}}</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const TITLES = { lunchia_dealta: 'Lunchia Dealta, 2.0 turbo', bolbo_204: 'Bolbo 204, 2.1 turbo', missin_primavera: 'Missin Primavera, 2.0', missin_floral: 'Missin Floral, 2.0 turbo six', sobaru_wrz: 'Sobaru WRZ, 2.0 turbo boxer', mishibishi_dancer: 'Mishibishi Dancer, 2.0 turbo', lunchia_stratoast: 'Lunchia Stratoast, 2.4 V6', celery_gt_two: 'Celery GT-Two, 2.0 turbo', mister_two: 'Mister Two, 2.0 turbo', porkchop_494: 'Porkchop 494, 2.5', bread_bull: 'Bread Bull, 3.0 V10', sheep_woolly: 'Sheep Woolly, 2.2 side valve', gunk: 'Gunk, a wreck', boss: 'Boss, truck diesel' };
+const MASS = { boss: 8000, bread_bull: 650, sheep_woolly: 1050, lunchia_stratoast: 980 };
+const curves = JSON.parse($('curves').textContent);
+
+// --- Remembered on this device
+let saved = { name: 'sobaru_wrz', tunes: {}, automatic: true, seat: false };
+try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
+const save = () => { try { localStorage.setItem('ngen', JSON.stringify(saved)); } catch {} };
+
+// --- The workers: one plays, and one measures when something was changed
+const code = $('core').textContent + '\n' + $('worker').textContent;
+const address = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+const hire = onlook => {
+	const worker = new Worker(address), waiting = new Map();
+	let next = 1;
+	worker.onmessage = e => {
+		if (e.data.look) return onlook?.(e.data);
+		waiting.get(e.data.id)?.(e.data);
+		waiting.delete(e.data.id);
+	};
+	worker.onerror = e => trouble('The engine stopped: ' + e.message);
+	return {
+		ask: (job, rest = {}, move = []) => new Promise(done => {
+			waiting.set(next, done);
+			worker.postMessage({ id: next++, job, ...rest }, move);
+		}),
+		tell: (job, rest) => worker.postMessage({ job, ...rest }),
+		fire: () => worker.terminate(),
+	};
+};
+const trouble = text => { $('warn').textContent = text; $('warn').hidden = !text; $('hint').textContent = text || $('hint').textContent; };
+let look = null;
+const player = hire(m => {
+	look = m.look;
+	slow = m.load > 0.92 ? slow + 1 : Math.max(0, slow - 1);
+	if (slow == 90) trouble('This device can hardly keep up with this engine, so the sound may stutter.');
+	if (slow == 0 && !$('warn').hidden && started) trouble('');
+	mind();
+});
+let slow = 0, started = false, measurer = null, presets = {}, spec = null, engine = null, curve = null;
+let points = [], ghost = null, preset = false, rate = 48000;
+
+// --- The driver
+const feet = { gas: 0, brake: 0 };
+let gear = 0, clutch = 0, key = true, starter = false;
+const drive = () => player.tell('drive', { d: [feet.gas, feet.brake, clutch, gear, saved.automatic ? 1 : 0, 0, key ? 1 : 0, starter ? 1 : 0, 1, saved.seat ? 1 : 0] });
+function press(name, much) {
+	feet[name] = much;
+	const pedal = $(name);
+	pedal.firstElementChild.style.height = 100 * much + '%';
+	pedal.setAttribute('aria-valuenow', Math.round(100 * much));
+	drive();
+}
+for (const name of ['gas', 'brake']) {
+	const pedal = $(name);
+	const at = e => {
+		const box = pedal.getBoundingClientRect();
+		// The top quarter is all of it, so a thumb needn't be exact.
+		press(name, Math.min(1, Math.max(0.08, (box.bottom - e.clientY) / box.height / 0.75)));
+	};
+	pedal.addEventListener('pointerdown', e => { e.preventDefault(); pedal.setPointerCapture(e.pointerId); at(e); });
+	pedal.addEventListener('pointermove', e => { if (pedal.hasPointerCapture(e.pointerId)) at(e); });
+	for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) pedal.addEventListener(end, () => press(name, 0));
+	pedal.addEventListener('contextmenu', e => e.preventDefault());
+}
+function shift(way) {
+	if (!engine) return;
+	const most = saved.automatic ? 1 : engine.gears;
+	// No reverse while it still rolls forward.
+	const least = look && look[14] > 1 ? 0 : -1;
+	gear = Math.min(most, Math.max(least, gear + way));
+	drive();
+}
+$('up').onclick = () => shift(1);
+$('down').onclick = () => shift(-1);
+function toggles() {
+	$('auto').setAttribute('aria-pressed', saved.automatic);
+	$('seat').setAttribute('aria-pressed', saved.seat);
+	$('down').textContent = saved.automatic ? 'R / N' : 'Down';
+	$('up').textContent = saved.automatic ? 'N / D' : 'Up';
+}
+$('auto').onclick = () => {
+	saved.automatic = !saved.automatic;
+	gear = saved.automatic ? Math.sign(gear) : look ? look[13] : 0;
+	save(); toggles(); drive();
+};
+$('seat').onclick = () => { saved.seat = !saved.seat; save(); toggles(); drive(); };
+$('key').onclick = () => {
+	const stopped = look && look[10];
+	key = !!stopped || !key;
+	starter = key;
+	drive();
+};
+// Looks after what a phone has no pedal for: the clutch when it nearly stands still, and the starter.
+function mind() {
+	const rpm = look[0], stopped = look[10], turning = look[11];
+	const label = !key || stopped ? 'Start' : 'Stop';
+	if ($('key').textContent != label) $('key').textContent = label;
+	let changed = false;
+	if (starter && !stopped && !turning) { starter = false; changed = true; }
+	const wanted = !saved.automatic && gear && feet.gas < 0.03 && rpm < engine.idle * 1.15 ? 1 : clutch && feet.gas < 0.03 && Math.abs(look[14]) < 2 ? 1 : 0;
+	if (wanted != clutch) { clutch = wanted; changed = true; }
+	if (changed) drive();
+}
+const KEYS = { ArrowUp: ['gas', 1], w: ['gas', 1], ArrowDown: ['brake', 1], s: ['brake', 1] };
+addEventListener('keydown', e => {
+	if (e.repeat || e.ctrlKey || e.metaKey || /INPUT|SELECT/.test(e.target.tagName)) return;
+	const pedal = KEYS[e.key];
+	if (pedal) { press(...pedal); e.preventDefault(); } else if (e.key == 'e') shift(1); else if (e.key == 'q') shift(-1);
+});
+addEventListener('keyup', e => { if (KEYS[e.key]) press(KEYS[e.key][0], 0); });
+addEventListener('blur', () => { press('gas', 0); press('brake', 0); });
+
+// --- Tuning. Each part changes a copy of the engine as it was built.
+const PARTS = [
+	{ id: 'boost', name: 'Boost', min: 0.2, max: 2, step: 0.05, of: s => s.turbo.boost_bar, show: v => v.toFixed(2) + ' bar', fits: s => s.turbo.boost_bar > 0, put: (s, v) => { s.turbo.boost_bar = v; } },
+	{ id: 'squeeze', name: 'Compression', min: 6, max: 14, step: 0.1, of: s => s.block.compression, show: v => v.toFixed(1) + ' : 1', fits: s => !s.block.diesel, put: (s, v) => { s.block.compression = v; } },
+	{ id: 'cam', name: 'Cams open longer', min: -30, max: 40, step: 2, of: () => 0, show: v => (v > 0 ? '+' : '') + v + '°', put: (s, v) => { s.valves.intake_opens -= v / 2; s.valves.intake_closes += v / 2; s.valves.exhaust_opens -= v / 2; s.valves.exhaust_closes += v / 2; } },
+	{ id: 'runner', name: 'Intake length', min: 0.5, max: 2, step: 0.05, of: () => 1, show: v => Math.round(100 * v) + '%', put: (s, v) => { s.intake.runner_m *= v; } },
+	{ id: 'width', name: 'Exhaust area', min: 0.6, max: 1.8, step: 0.05, of: () => 1, show: v => Math.round(100 * v) + '%', put: (s, v) => { for (const p of s.exhaust) p.cm2 *= v; } },
+	{ id: 'wool', name: 'Silencer', min: 0, max: 1.5, step: 0.05, of: () => 1, show: v => v ? Math.round(100 * v) + '%' : 'none', fits: s => s.exhaust.some(p => p.kind == 'tail'), put: (s, v) => { for (const p of s.exhaust) if (p.kind == 'tail') p.wool = Math.max(0.01, p.wool * v); } },
+	{ id: 'pops', name: 'Pops and bangs', min: 0, max: 1, step: 0.05, of: s => s.voice.pops, show: v => v ? Math.round(100 * v) + '%' : 'none', fits: s => !s.block.diesel, put: (s, v) => { s.voice.pops = v; s.drive.pop_chance = v; } },
+];
+const parts = () => PARTS.filter(p => !p.fits || p.fits(presets[saved.name]));
+const tune = () => saved.tunes[saved.name] ??= {};
+function build() {
+	const made = structuredClone(presets[saved.name]);
+	for (const p of parts()) if (p.id in tune()) p.put(made, tune()[p.id]);
+	return made;
+}
+function sliders() {
+	$('sliders').innerHTML = parts().map(p => {
+		const v = tune()[p.id] ?? p.of(presets[saved.name]);
+		return `<label for="part-${p.id}">${p.name}<b>${p.show(v)}</b><input id="part-${p.id}" type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"></label>`;
+	}).join('');
+	for (const p of parts()) {
+		const input = $('part-' + p.id);
+		input.oninput = () => { input.previousElementSibling.textContent = p.show(+input.value); };
+		input.onchange = () => {
+			tune()[p.id] = +input.value;
+			save();
+			use(true);
+		};
+	}
+}
+$('reset').onclick = () => { saved.tunes[saved.name] = {}; save(); sliders(); use(true); };
+$('copy').onclick = async () => {
+	let fine = true;
+	try { await navigator.clipboard.writeText(JSON.stringify(spec, null, 2)); } catch { fine = false; }
+	$('tuned').textContent = fine ? 'Copied. Save it as engine.json for ngen_cli --json.' : "This browser doesn't let the page copy.";
+};
+const changed = () => Object.keys(tune()).length > 0;
+
+// --- Changing engines
+let turn = 0;
+async function use(edited) {
+	const mine = ++turn;
+	const wanted = build();
+	const before = points;
+	measurer?.fire();
+	measurer = null;
+	curve = changed() ? null : curves[saved.name];
+	// While the dyno works, it drives with what the last one measured of the engine as built.
+	const answer = await player.ask('load', { spec: wanted, curve: curve ?? curves[saved.name], mass: MASS[saved.name] ?? 1250 });
+	if (mine != turn) return;
+	if (answer.engine.error) {
+		$('tuned').textContent = "That can't be built: " + answer.engine.error;
+		return;
+	}
+	spec = wanted;
+	engine = answer.engine;
+	points = engine.dyno;
+	if (!edited) gear = 0;
+	ghost = edited ? before : null;
+	key = true;
+	starter = false;
+	drive();
+	$('tuned').textContent = 'Changes play right away. The dyno then measures the engine again.';
+	if (!curve) {
+		busy = true;
+		showDyno();
+		measurer = hire();
+		const found = await measurer.ask('sweep', { spec: wanted });
+		if (mine != turn) return;
+		measurer.fire();
+		measurer = null;
+		if (found.curve?.points) {
+			curve = found.curve;
+			points = (await player.ask('curve', { curve })).dyno;
+			$('tuned').textContent = 'Measured: ' + best() + '.';
+		} else $('tuned').textContent = "The dyno couldn't measure this one, so it drives like the standard engine.";
+		if (mine != turn) return;
+	}
+	busy = false;
+	showDyno();
+}
+$('engine').onchange = e => { saved.name = e.target.value; save(); sliders(); use(false); };
+
+// --- Dyno
+let busy = false;
+const top = (list, i) => list.reduce((a, b) => b[i] > a[i] ? b : a);
+const best = () => { const t = top(points, 1), p = top(points, 2); return `${Math.round(t[1])} Nm at ${Math.round(t[0])}, ${Math.round(p[2])} hp at ${Math.round(p[0])} rpm`; };
+function showDyno() {
+	if (!points.length) return;
+	const t = top(points, 1), p = top(points, 2);
+	$('peaks').innerHTML = `<div><b>${Math.round(t[1])} Nm</b><span>at ${Math.round(t[0])} rpm</span></div><div><b>${Math.round(p[2])} hp</b><span>at ${Math.round(p[0])} rpm</span></div>`;
+	$('how').textContent = busy ? 'Measuring the new engine. Until then this is the standard one.' : preset ? 'The curve that Gunkride drives with, up to its own rev limit.' : ghost ? 'Worked out from the gas in the cylinders. Dashed is before the last change.' : 'Worked out from the gas in the cylinders and pipes, at full gas.';
+	graph();
+}
+for (const [id, value] of [['real', false], ['game', true]]) $(id).onclick = async () => {
+	preset = value;
+	$('real').setAttribute('aria-pressed', !value);
+	$('game').setAttribute('aria-pressed', value);
+	const answer = await player.ask('mode', { preset });
+	Object.assign(engine, answer);
+	points = answer.dyno;
+	ghost = null;
+	showDyno();
+};
+const FONT = '"Saira Condensed","Arial Narrow",sans-serif';
+function sheet(canvas) {
+	const w = canvas.clientWidth, h = canvas.clientHeight, dense = Math.min(devicePixelRatio || 1, 2.5);
+	if (canvas.width != Math.round(w * dense) || canvas.height != Math.round(h * dense)) {
+		canvas.width = Math.round(w * dense);
+		canvas.height = Math.round(h * dense);
+	}
+	const c = canvas.getContext('2d');
+	c.setTransform(dense, 0, 0, dense, 0, 0);
+	c.clearRect(0, 0, w, h);
+	return [c, w, h];
+}
+function graph() {
+	const [c, w, h] = sheet($('graph'));
+	if (!w || !points.length) return;
+	const all = [...points, ...(ghost ?? [])];
+	const most = Math.max(...all.map(p => Math.max(p[1], p[2]))) * 1.12, last = Math.max(...all.map(p => p[0])), first = Math.min(...all.map(p => p[0]));
+	const L = 38, B = 24, x = r => L + (r - first) / (last - first) * (w - L - 10), y = v => h - B - v / most * (h - B - 14);
+	c.font = `500 14px ${FONT}`;
+	c.fillStyle = '#5d5551';
+	c.strokeStyle = '#d5cfc4';
+	c.lineWidth = 1;
+	const nice = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= v); };
+	c.textAlign = 'right';
+	c.textBaseline = 'middle';
+	for (let v = 0, s = nice(most / 5); v < most; v += s) {
+		c.beginPath(); c.moveTo(L, y(v)); c.lineTo(w, y(v)); c.stroke();
+		c.fillText(v, L - 6, y(v));
+	}
+	c.textAlign = 'center';
+	for (let s = nice((last - first) / Math.max(2, w / 90)), r = Math.ceil(first / s) * s; r <= last; r += s) c.fillText(r, Math.min(x(r), w - 16), h - 8);
+	const line = (list, i, colour, dash) => {
+		c.strokeStyle = colour;
+		c.lineWidth = dash ? 1.5 : 3;
+		c.setLineDash(dash ? [5, 5] : []);
+		c.beginPath();
+		list.forEach((p, k) => c[k ? 'lineTo' : 'moveTo'](x(p[0]), y(Math.max(0, p[i]))));
+		c.stroke();
+		c.setLineDash([]);
+	};
+	if (ghost) { line(ghost, 1, '#a3231b', true); line(ghost, 2, '#1b1716', true); }
+	line(points, 1, '#a3231b');
+	line(points, 2, '#1b1716');
+	c.font = `700 16px ${FONT}`;
+	c.textBaseline = 'bottom';
+	for (const [i, colour, name] of [[1, '#a3231b', 'Torque, Nm'], [2, '#1b1716', 'Power, hp']]) {
+		const p = top(points, i);
+		c.fillStyle = colour;
+		c.fillText(name, Math.min(w - 40, Math.max(L + 40, x(p[0]))), y(p[i]) - 5);
+	}
+}
+
+// --- The dial, the pistons and the pipes
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const tint = d => { const t = Math.min(1, Math.abs(d)); return `rgb(${mix([247, 245, 239], d > 0 ? [244, 194, 27] : [38, 84, 140], t)})`; };
+let glow = 0;
+const scales = new Map();
+function paint() {
+	requestAnimationFrame(paint);
+	if ($('drive').hidden || !look || !engine) return;
+	const [c, w, h] = sheet($('dial'));
+	if (!w) return;
+	const wide = w > h * 1.25;
+	const r = Math.min(wide ? w * 0.24 : w * 0.46, wide ? h * 0.5 : h * 0.26) - 2;
+	dial(c, wide ? r + 6 : w / 2, wide ? h / 2 : r + 3, r);
+	if (wide) works(c, 2 * r + 30, 0, w - 2 * r - 32, h);
+	else works(c, 0, 2 * r + 16, w, h - 2 * r - 16);
+}
+function dial(c, x, y, r) {
+	const most = Math.ceil(engine.redline * 1.06 / 1000) * 1000, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
+	const at = v => from + sweep * Math.min(1.02, v / most);
+	c.fillStyle = '#0003';
+	c.beginPath(); c.arc(x, y + 4, r, 0, 7); c.fill();
+	c.fillStyle = getComputedStyle($('key')).backgroundColor;
+	c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+	c.strokeStyle = '#1b1716'; c.lineWidth = r * 0.035;
+	c.beginPath(); c.arc(x, y, r * 0.98, 0, 7); c.stroke();
+	c.strokeStyle = '#c8281d'; c.lineWidth = r * 0.07;
+	c.beginPath(); c.arc(x, y, r * 0.88, at(engine.redline), from + sweep); c.stroke();
+	const step = most > 12000 ? 2000 : most > 4000 ? 1000 : 500;
+	c.textAlign = 'center'; c.textBaseline = 'middle';
+	c.fillStyle = c.strokeStyle = '#1b1716';
+	for (let v = 0; v <= most; v += step / 5) {
+		const big = v % step == 0, a = at(v), inner = r * (big ? 0.8 : 0.86);
+		c.lineWidth = big ? r * 0.022 : r * 0.01;
+		c.beginPath(); c.moveTo(x + Math.cos(a) * r * 0.92, y + Math.sin(a) * r * 0.92); c.lineTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner); c.stroke();
+		if (big) { c.font = `700 ${r * 0.15}px ${FONT}`; c.fillText(v / 1000, x + Math.cos(a) * r * 0.67, y + Math.sin(a) * r * 0.67); }
+	}
+	c.font = `500 ${Math.max(12, r * 0.09)}px ${FONT}`;
+	c.fillStyle = '#5d5551';
+	c.fillText('rpm × 1000', x, y - r * 0.32);
+	const place = look[13], name = saved.automatic && place > 0 ? 'D' + place : place > 0 ? place : place < 0 ? 'R' : 'N';
+	c.fillStyle = '#1b1716';
+	c.font = `700 ${r * 0.34}px ${FONT}`;
+	c.fillText(name, x, y + r * 0.44);
+	c.font = `700 ${r * 0.15}px ${FONT}`;
+	c.fillText(`${Math.round(Math.abs(look[14]) * 3.6)} km/h`, x, y + r * 0.72);
+	const a = at(look[0]);
+	c.strokeStyle = '#c8281d'; c.lineWidth = r * 0.035; c.lineCap = 'round';
+	c.beginPath(); c.moveTo(x - Math.cos(a) * r * 0.14, y - Math.sin(a) * r * 0.14); c.lineTo(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82); c.stroke();
+	c.lineCap = 'butt';
+	c.fillStyle = '#1b1716';
+	c.beginPath(); c.arc(x, y, r * 0.08, 0, 7); c.fill();
+}
+function works(c, x, y, w, h) {
+	if (h < 60) return;
+	// Numbers first, in one row.
+	const facts = [[Math.round(look[1]) + ' Nm', 'torque'], engine.turbo ? [look[2].toFixed(2) + ' bar', 'boost'] : [Math.round(look[3]) + ' kPa', 'manifold'], [look[4] > 30 ? 'lean' : look[4].toFixed(1), 'air to fuel'], [Math.round(look[7]) + ' °C', 'exhaust']];
+	const size = Math.min(24, w / 15);
+	facts.forEach(([value, name], i) => {
+		const at = x + w * (i + 0.5) / 4;
+		c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+		c.fillStyle = '#fff';
+		c.font = `700 ${size}px ${FONT}`; c.fillText(value, at, y + size);
+		c.font = `500 14px ${FONT}`; c.fillText(name, at, y + size + 17);
+	});
+	y += size + 28; h -= size + 28;
+	const count = look[16], tubes = [];
+	let at = 18 + 5 * count;
+	for (let i = 0; i < look[17]; i++) {
+		const cells = look[at + 6];
+		tubes.push({ a: String.fromCharCode(look[at]), b: String.fromCharCode(look[at + 1]), ta: look[at + 2], tb: look[at + 3], long: look[at + 4], p: look.subarray(at + 7, at + 7 + cells) });
+		at += 7 + cells;
+	}
+	const end = (t, kind) => t.a == kind ? t.ta : t.b == kind ? t.tb : -1;
+	const inlet = [], outlet = [], rest = [];
+	for (const t of tubes) {
+		if (end(t, 'i') >= 0) inlet[end(t, 'i')] = t;
+		else if (end(t, 'e') >= 0) outlet[end(t, 'e')] = t;
+		else rest.push(t);
+	}
+	const bars = rest.sort((a, b) => b.long - a.long).slice(0, h > 260 ? 4 : h > 170 ? 2 : 1);
+	const barHeight = 13, below = bars.length * (barHeight + 5) + 4;
+	const room = h - below, pitch = Math.min(w / count, 92), left = x + (w - pitch * count) / 2;
+	const pipeHeight = room * 0.2, body = room * 0.56, bore = pitch * 0.74;
+	// Along a pipe, colour by how far each spot is from the middle of that pipe.
+	const wave = (t, x0, y0, x1, y1, thick, flip) => {
+		if (!t) return;
+		let mean = 0, high = 0;
+		for (const p of t.p) mean += p / t.p.length;
+		for (const p of t.p) high = Math.max(high, Math.abs(p - mean));
+		// The waves in a long pipe are weak next to those at a valve, so each pipe has its own scale. It
+		// follows slowly, so that they still grow with the gas.
+		const key = x0 + ' ' + y0, scale = Math.max(1500, high, (scales.get(key) ?? 0) * 0.985);
+		scales.set(key, scale);
+		const n = Math.min(t.p.length, 28), down = x0 == x1;
+		for (let i = 0; i < n; i++) {
+			const k = Math.floor((flip ? n - 1 - i : i) * t.p.length / n);
+			c.fillStyle = tint((t.p[k] - mean) / scale);
+			if (down) c.fillRect(x0 - thick / 2, y0 + (y1 - y0) * i / n, thick, (y1 - y0) / n + 0.6);
+			else c.fillRect(x0 + (x1 - x0) * i / n, y0, (x1 - x0) / n + 0.6, thick);
+		}
+	};
+	const show = Math.max(look[8], glow * 0.85);
+	glow = show;
+	for (let i = 0; i < count; i++) {
+		const [piston, open, shut, pressure, degrees] = look.subarray(18 + 5 * i, 23 + 5 * i);
+		const mid = left + pitch * (i + 0.5), roof = y + pipeHeight + 8, l = mid - bore / 2;
+		wave(inlet[i], mid - bore * 0.25, y, mid - bore * 0.25, y + pipeHeight, bore * 0.26, inlet[i]?.a == 'i');
+		wave(outlet[i], mid + bore * 0.25, y, mid + bore * 0.25, y + pipeHeight, bore * 0.26, outlet[i]?.a == 'e');
+		// Cylinder walls, the gas in it, and the piston with its rod.
+		c.fillStyle = '#c9ccce';
+		c.fillRect(l - 4, roof - 6, bore + 8, body * 0.66 + 6);
+		const crown = roof + body * (0.07 + 0.36 * (1 - piston));
+		const heat = Math.min(1, pressure / 4.5e6), lit = degrees < 60;
+		c.fillStyle = `rgb(${mix([70, 60, 58], lit ? [255, 214, 70] : [120, 140, 165], Math.sqrt(heat))})`;
+		c.fillRect(l, roof, bore, crown - roof);
+		c.fillStyle = '#2b2523';
+		c.fillRect(l, crown, bore, roof + body * 0.66 - crown);
+		for (const [side, lift] of [[-1, open], [1, shut]]) {
+			const v = mid + side * bore * 0.25, low = roof + lift * body * 0.07;
+			c.fillStyle = '#1b1716';
+			c.fillRect(v - 1.2, roof - 8, 2.4, low - roof + 8);
+			c.fillRect(v - bore * 0.17, low, bore * 0.34, 2.6);
+		}
+		const pinY = crown + body * 0.09, turn = degrees * Math.PI / 180, throwR = body * 0.18, crankY = roof + body * 0.83;
+		const crankX = mid + Math.sin(turn) * Math.min(throwR, bore * 0.42);
+		const bigY = crankY - Math.cos(turn) * throwR;
+		c.strokeStyle = '#eceae4'; c.lineWidth = Math.max(3, bore * 0.11);
+		c.beginPath(); c.moveTo(mid, pinY); c.lineTo(crankX, bigY); c.stroke();
+		c.fillStyle = '#f7f5ef';
+		c.fillRect(l + 1, crown, bore - 2, body * 0.13);
+		c.fillStyle = '#8d8781';
+		c.fillRect(l + 1, crown + body * 0.03, bore - 2, 1.5); c.fillRect(l + 1, crown + body * 0.055, bore - 2, 1.5);
+		c.fillStyle = '#1b1716';
+		c.beginPath(); c.arc(crankX, bigY, Math.max(3, bore * 0.1), 0, 7); c.fill();
+	}
+	let line = y + room + 2;
+	c.textBaseline = 'middle'; c.textAlign = 'left';
+	c.font = `500 13px ${FONT}`;
+	const mouth = bars.find(t => t.a == 'o' || t.b == 'o');
+	for (const t of bars) {
+		const name = `Pipe, ${t.long.toFixed(2)} m`, space = 86;
+		c.fillStyle = '#fff';
+		c.fillText(name, x, line + barHeight / 2 + 1);
+		wave(t, x + space, line, x + w - 22, line, barHeight, t.a == 'o');
+		if (t == mouth && show > 0.05) {
+			c.fillStyle = `rgba(255,214,70,${Math.min(1, show)})`;
+			c.beginPath(); c.moveTo(x + w - 22, line - 2); c.lineTo(x + w, line + barHeight / 2); c.lineTo(x + w - 22, line + barHeight + 2); c.fill();
+		}
+		line += barHeight + 5;
+	}
+}
+
+// --- Tabs
+const TABS = ['drive', 'dyno', 'tune'];
+function open(name) {
+	for (const t of TABS) {
+		$(t).hidden = t != name;
+		$('tab-' + t).setAttribute('aria-selected', t == name);
+	}
+	if (name == 'dyno') showDyno();
+}
+for (const t of TABS) $('tab-' + t).onclick = () => open(t);
+const watch = new ResizeObserver(() => { if (!$('dyno').hidden) graph(); });
+watch.observe($('graph'));
+document.fonts?.ready.then(() => { if (!$('dyno').hidden) graph(); });
+
+// --- Sound. Browsers only allow it after a touch.
+let speaker = null;
+async function listen() {
+	try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+	speaker = new AudioContext({ sampleRate: rate, latencyHint: 'interactive' });
+	speaker.resume();
+	const { port1, port2 } = new MessageChannel();
+	const ahead = Math.round(rate * 0.07), enough = Math.round(ahead * 0.7);
+	let node;
+	try {
+		await speaker.audioWorklet.addModule(URL.createObjectURL(new Blob([$('speaker').textContent], { type: 'text/javascript' })));
+		node = new AudioWorkletNode(speaker, 'speaker', { numberOfInputs: 0, outputChannelCount: [2] });
+		node.port.postMessage({ worker: port1, enough }, [port1]);
+	} catch {
+		node = old(port1, enough);
+	}
+	node.connect(speaker.destination);
+	window.keep = node; // Some browsers throw away a node that nobody holds.
+	await player.ask('speaker', { port: port2, ahead }, [port2]);
+}
+// For browsers without a sound worklet, or a page that came over plain http.
+function old(port, enough) {
+	const node = speaker.createScriptProcessor(1024, 0, 1), blocks = [];
+	let at = 0, held = 0, played = 0, waiting = true;
+	port.onmessage = e => { blocks.push(e.data); held += e.data.length; };
+	node.onaudioprocess = e => {
+		const out = e.outputBuffer.getChannelData(0);
+		let dry = false;
+		if (held >= enough) waiting = false;
+		for (let i = 0; i < out.length; i++) {
+			if (waiting || !blocks.length) { dry ||= !waiting; waiting = true; out[i] = 0; continue; }
+			out[i] = blocks[0][at++]; held--; played++;
+			if (at == blocks[0].length) { blocks.shift(); at = 0; }
+		}
+		port.postMessage({ played, ran_dry: dry });
+	};
+	return node;
+}
+$('start').onclick = async () => {
+	started = true;
+	$('start').hidden = true;
+	try { await listen(); } catch (error) { trouble("This browser can't play the engine: " + error.message); }
+	drive();
+};
+document.addEventListener('visibilitychange', () => {
+	if (!speaker) return;
+	if (document.hidden) { press('gas', 0); press('brake', 0); speaker.suspend(); } else speaker.resume();
+});
+// iPhones also stop the sound for a call or another app. The next touch brings it back.
+addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running') speaker.resume(); }, true);
+
+(async () => {
+	const answer = await player.ask('presets');
+	if (answer.error) return trouble("This browser can't run the engine: " + answer.error);
+	for (const p of answer.presets) presets[p.name] = p;
+	if (!presets[saved.name]) saved.name = 'sobaru_wrz';
+	for (const name of Object.keys(presets)) $('engine').add(new Option(TITLES[name] ?? name, name, false, name == saved.name));
+	// The heaviest engine picks the rate, so that none of them stutters.
+	({ rate } = await player.ask('pick', { spec: presets.bread_bull }));
+	toggles();
+	sliders();
+	await use(false);
+	$('hint').textContent = 'Pick an engine, press the gas and listen.';
+	$('start').disabled = false;
+	requestAnimationFrame(paint);
+})();
+window.ngen = { get look() { return look; }, get points() { return points; }, get rate() { return rate; }, get speaker() { return speaker; }, get busy() { return busy; } };
+}
+</script>
+</body>
+</html>

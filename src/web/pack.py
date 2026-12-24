@@ -1,0 +1,35 @@
+"""Packs the page, the engine and the measured dyno curves into one HTML file that needs nothing else.
+
+    python3 pack.py <ngen_web.js> <curves.json> <out.html>
+"""
+
+import json
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+
+
+def read(path):
+    with open(path, encoding="utf-8") as file:
+        return file.read()
+
+
+core, curves, out = sys.argv[1:]
+page = read(os.path.join(here, "index.html"))
+parts = {
+    "CORE": read(core),
+    "WORKER": read(os.path.join(here, "worker.js")),
+    "SPEAKER": read(os.path.join(here, "speaker.js")),
+    "CURVES": json.dumps(json.loads(read(curves)), separators=(",", ":")),
+}
+for name, text in parts.items():
+    # A script block ends at the first closing tag, whatever is around it.
+    assert "</script" not in text and "<!--" not in text, name
+    mark = "{{" + name + "}}"
+    assert page.count(mark) == 1, name
+    page = page.replace(mark, text)
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+with open(out, "w", encoding="utf-8") as file:
+    file.write(page)
+print(f"{out}: {len(page.encode()) / 1e6:.1f} MB")

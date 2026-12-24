@@ -1,0 +1,255 @@
+#include "cfd_dyno.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include "drivetrain.hpp"
+#include "live_core.h"
+#include "parallel.hpp"
+
+namespace ngen {
+
+static constexpr double PI = 3.14159265358979323846;
+static constexpr double AIR_CONSTANT = 287.0;
+static constexpr int RATE = 48000;
+
+CfdPoint CfdCurve::at(double rpm) const {
+	if (points.empty())
+		return {};
+	if (rpm <= points.front().rpm)
+		return points.front();
+	if (rpm >= points.back().rpm)
+		return points.back();
+	const auto after = std::upper_bound(points.begin(), points.end(), rpm, [](double r, const CfdPoint &p) { return r < p.rpm; });
+	const CfdPoint &b = *after, &a = *(after - 1);
+	const double share = (rpm - a.rpm) / (b.rpm - a.rpm);
+	auto mix = [&](double CfdPoint::*what) { return a.*what + (b.*what - a.*what) * share; };
+	return { rpm, mix(&CfdPoint::open_nm), mix(&CfdPoint::boosted_nm), mix(&CfdPoint::closed_nm), mix(&CfdPoint::friction_nm),
+		mix(&CfdPoint::filling), mix(&CfdPoint::boosted_filling), mix(&CfdPoint::peak_bar) };
+}
+
+double CfdCurve::peak_nm() const {
+	double most = 0;
+	for (const CfdPoint &p : points)
+		most = std::max(most, p.boosted_nm - p.friction_nm);
+	return most;
+}
+
+namespace {
+
+struct Measured {
+	bool ok = false;
+	double nm = 0, air_kg = 0; // Per cycle, of all cylinders.
+	double peak_pa = 0;
+};
+
+Measured measure(const std::string &recipe, double rpm, bool open, double boost_bar, const SweepOptions &options) {
+	Measured out;
+	live::Engine engine;
+	if (!engine.load(recipe, RATE))
+		return out;
+	live::Controls wanted;
+	wanted.rpm = float(rpm);
+	wanted.gas = open ? 1.0f : 0.0f;
+	wanted.spark = open;
+	wanted.has_sim = true;
+	wanted.boost_bar = float(boost_bar);
+	const auto cancelled = [&] { return options.cancel && *options.cancel; };
+	float sound[256];
+	// Slow engines need more than a few bangs until they are steady.
+	const double settle = std::max(options.settle_s, 6 * 120 / rpm);
+	for (int left = int(settle * RATE); left > 0; left -= 256) {
+		if (cancelled())
+			return out;
+		engine.play(wanted, sound, std::min(left, 256));
+	}
+	const double start = engine.probe().angle_deg, end = start + 720.0 * options.cycles;
+	double before = start, work = 0, air = 0;
+	// The crank speeds up and slows down with the bangs, so the work goes by angle and not by time.
+	const int most = int(2.0 * options.cycles * 120 / rpm * RATE);
+	for (int i = 0; i < most && before < end; i++) {
+		if ((i & 255) == 0 && cancelled())
+			return out;
+		engine.play(wanted, sound, 1);
+		const live::Probe now = engine.probe();
+		work += now.torque_nm * (now.angle_deg - before);
+		air += now.intake_kg_s / RATE;
+		out.peak_pa = std::max(out.peak_pa, double(now.peak_pa));
+		before = now.angle_deg;
+	}
+	if (engine.broken || before < end)
+		return out;
+	out.nm = work / (before - start);
+	out.air_kg = air / options.cycles;
+	out.ok = std::isfinite(out.nm) && std::isfinite(out.air_kg);
+	return out;
+}
+
+// Chen and Flynn's sum for the friction of an engine: some is always there, some comes from the
+// pressure on the rings and bearings, and the rest from the speed of the pistons.
+double friction_nm(const EngineSpec &spec, double rpm, double peak_bar) {
+	const double speed = 2 * spec.block.stroke * rpm / 60;
+	const double bar = 0.4 + 0.005 * peak_bar + 0.09 * speed + 0.0009 * speed * speed;
+	return bar * 1e5 * spec.litres() * 1e-3 / (4 * PI);
+}
+
+} // namespace
+
+CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
+	CfdCurve curve;
+	curve.boost_bar = spec.turbo.boost_bar;
+	const bool turbo = curve.boost_bar > 0;
+	const std::string recipe = make_dyno_recipe(spec);
+	const double slowest = 0.8 * spec.idle_rpm, fastest = spec.redline_rpm;
+	const int steps = std::max(options.steps, 2);
+	const int kinds = turbo ? 3 : 2; // Closed, open and boosted.
+	std::vector<Measured> measured(size_t(steps) * kinds);
+	auto rpm_of = [&](int step) { return slowest + (fastest - slowest) * step / (steps - 1.0); };
+	parallel_for(steps * kinds, [&](int i) {
+		const int kind = i % kinds;
+		if (kind == 0 && !options.closed) {
+			measured[i].ok = true;
+			return;
+		}
+		measured[i] = measure(recipe, rpm_of(i / kinds), kind > 0, kind == 2 ? curve.boost_bar : 0, options);
+	});
+	const bool all = std::all_of(measured.begin(), measured.end(), [](const Measured &m) { return m.ok; });
+	if (!all || (options.cancel && *options.cancel))
+		return curve;
+	// Kilograms that would fill it at 1 bar: the turbo's air is at 320 K in the recipe, and other
+	// engines breathe the 300 K outside.
+	const double full = 1e5 * spec.litres() * 1e-3 / (AIR_CONSTANT * (spec.intake.kind == IntakeKind::Turbo ? 320 : 300));
+	for (int step = 0; step < steps; step++) {
+		const Measured &closed = measured[step * kinds], &open = measured[step * kinds + 1], &boosted = measured[step * kinds + kinds - 1];
+		CfdPoint p;
+		p.rpm = rpm_of(step);
+		p.closed_nm = closed.nm;
+		p.open_nm = open.nm;
+		p.boosted_nm = boosted.nm;
+		p.peak_bar = boosted.peak_pa / 1e5;
+		p.friction_nm = friction_nm(spec, p.rpm, p.peak_bar);
+		p.filling = open.air_kg / full;
+		p.boosted_filling = boosted.air_kg / (full * (1 + curve.boost_bar));
+		curve.points.push_back(p);
+	}
+	return curve;
+}
+
+// How far off a curve is, squared.
+static double misses(const EngineSpec &spec, const DynoTarget &target) {
+	SweepOptions options;
+	options.steps = 9;
+	options.cycles = 3;
+	options.settle_s = 0.35;
+	options.closed = false;
+	CarEngine engine(spec);
+	engine.set_curve(run_cfd_sweep(spec, options));
+	if (!engine.uses_cfd())
+		return 1e3;
+	const std::vector<DynoPoint> points = DynoBench(engine).constant_rpm();
+	auto nm_at = [&](double rpm) {
+		for (size_t i = 1; i < points.size(); i++)
+			if (points[i].rpm >= rpm)
+				return points[i - 1].torque_nm + (points[i].torque_nm - points[i - 1].torque_nm) * (rpm - points[i - 1].rpm) / (points[i].rpm - points[i - 1].rpm);
+		return points.back().torque_nm;
+	};
+	const double power_nm = target.power_kw * 1000 / (target.power_rpm * RPM_TO_RAD);
+	double sum = std::pow(nm_at(target.torque_rpm) / target.torque_nm - 1, 2) + std::pow(nm_at(target.power_rpm) / power_nm - 1, 2);
+	// Nowhere else should it have more torque or more power than the most that the real one has.
+	double over = 0;
+	for (const DynoPoint &p : points)
+		over += std::pow(std::max({ p.torque_nm / target.torque_nm - 1, p.power_kw / target.power_kw - 1, 0.0 }), 2);
+	return sum + over / double(points.size()) * 4;
+}
+
+// Nelder and Mead's search: a shape with one corner more than there are numbers crawls downhill.
+double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
+	using Place = std::array<double, 4>;
+	if (!(target.torque_nm > 0 && target.torque_rpm > 0 && target.power_kw > 0 && target.power_rpm > 0))
+		return -1;
+	// Each number is about as big a step as the others here, and never leaves what makes sense.
+	auto apply = [&](const Place &x) {
+		EngineSpec test = spec;
+		test.dyno.flow = std::clamp(std::exp(x[0]), 1.0, 6.0);
+		test.dyno.heat = std::clamp(std::exp(x[1]), 0.4, 3.0);
+		test.dyno.overlap = std::clamp(x[2], 0.0, 1.0);
+		test.dyno.intake_later = std::clamp(x[3] * 50, -30.0, 60.0);
+		return test;
+	};
+	auto cost = [&](const Place &x) { return misses(apply(x), target); };
+	// It can't have its most torque before the turbo is there, whatever it breathes like.
+	if (spec.turbo.boost_bar > 0 && spec.drive.boost_full_rpm > target.torque_rpm)
+		spec.dyno.boost_full_rpm = std::round(target.torque_rpm * 0.97);
+	const DynoSpec usual;
+	std::array<Place, 5> places;
+	std::array<double, 5> costs;
+	// It would get stuck in the nearest dip, so it first looks around for the best one to start in.
+	Place first{ std::log(usual.flow), std::log(usual.heat), usual.overlap, usual.intake_later / 50 };
+	double first_cost = cost(first);
+	for (int i = 0; i < 16; i++) {
+		const Place other{ std::log(i & 1 ? 4.0 : 1.7), std::log(i & 2 ? 1.5 : 0.9), i & 4 ? 0.5 : 0.1, i & 8 ? 0.7 : -0.3 };
+		const double other_cost = cost(other);
+		if (other_cost < first_cost) {
+			first = other;
+			first_cost = other_cost;
+		}
+	}
+	places.fill(first);
+	const double steps[4] = { 0.4, 0.2, -0.25, 0.5 };
+	for (int i = 0; i < 4; i++)
+		places[i + 1][i] += steps[i];
+	for (int i = 0; i < 5; i++)
+		costs[i] = cost(places[i]);
+	for (int round = 0; round < 60; round++) {
+		std::array<int, 5> order{ 0, 1, 2, 3, 4 };
+		std::sort(order.begin(), order.end(), [&](int a, int b) { return costs[a] < costs[b]; });
+		const int best = order[0], worst = order[4];
+		if (costs[best] < 1e-5 || costs[worst] - costs[best] < 1e-6)
+			break;
+		Place middle{};
+		for (int i = 0; i < 4; i++)
+			for (int k = 0; k < 4; k++)
+				middle[k] += places[order[i]][k] / 4;
+		auto along = [&](double far) {
+			Place p;
+			for (int k = 0; k < 4; k++)
+				p[k] = middle[k] + far * (places[worst][k] - middle[k]);
+			return p;
+		};
+		auto put = [&](const Place &p, double c) {
+			places[worst] = p;
+			costs[worst] = c;
+		};
+		const Place over = along(-1);
+		const double over_cost = cost(over);
+		if (over_cost < costs[best]) {
+			const Place further = along(-2);
+			const double further_cost = cost(further);
+			further_cost < over_cost ? put(further, further_cost) : put(over, over_cost);
+		} else if (over_cost < costs[order[3]]) {
+			put(over, over_cost);
+		} else {
+			const Place nearer = along(over_cost < costs[worst] ? -0.5 : 0.5);
+			const double nearer_cost = cost(nearer);
+			if (nearer_cost < std::min(over_cost, costs[worst])) {
+				put(nearer, nearer_cost);
+				continue;
+			}
+			for (int i = 0; i < 5; i++) {
+				if (i == best)
+					continue;
+				for (int k = 0; k < 4; k++)
+					places[i][k] = (places[i][k] + places[best][k]) / 2;
+				costs[i] = cost(places[i]);
+			}
+		}
+	}
+	const size_t best = size_t(std::min_element(costs.begin(), costs.end()) - costs.begin());
+	if (costs[best] >= 1e3)
+		return -1;
+	spec.dyno = apply(places[best]).dyno;
+	return std::sqrt(costs[best]);
+}
+
+} // namespace ngen

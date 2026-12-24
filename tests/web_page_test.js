@@ -1,0 +1,81 @@
+// Uses the packed page like a person with a phone would, in a hidden Firefox.
+//     node web_page_test.js <ngen.html> <folder for pictures>     (needs puppeteer-core and firefox)
+const path = require('path');
+const { pathToFileURL } = require('url');
+const puppeteer = require(require.resolve('puppeteer-core', { paths: [process.cwd()] }));
+const [page_path, shots] = process.argv.slice(2).map(p => path.resolve(p));
+const wait = ms => new Promise(done => setTimeout(done, ms));
+let wrong = 0;
+const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wrong += !fine; };
+(async () => {
+	const browser = await puppeteer.launch({ browser: 'firefox', executablePath: process.env.FIREFOX || '/usr/bin/firefox', headless: true,
+		extraPrefsFirefox: { 'media.autoplay.default': 0, 'media.cubeb.backend': 'null' } });
+	const page = await browser.newPage();
+	page.on('pageerror', e => check(false, 'page error: ' + e.message));
+	page.on('console', m => { if (m.type() == 'error') console.log('console:', m.text()); });
+	await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2 });
+	await page.goto(pathToFileURL(page_path).href);
+	await page.waitForFunction(() => !document.getElementById('start').disabled, { timeout: 40000 });
+	await page.screenshot({ path: shots + '/start.png' });
+	await page.click('#start');
+	await wait(1500);
+	const look = i => page.evaluate(k => window.ngen.look[k], i);
+	const middle = async id => { const b = await (await page.$(id)).boundingBox(); return [b.x + b.width / 2, b.y + 8]; };
+	console.log('rate', await page.evaluate(() => [window.ngen.rate, window.ngen.speaker.state].join(' ')));
+	check(await look(0) > 600 && await look(0) < 1200, `idles at ${await look(0)}`);
+	await page.click('#up');
+	await page.mouse.move(...await middle('#gas'));
+	await page.mouse.down();
+	// All the way, because the boost drops for a moment at each gear change.
+	const boost = [];
+	for (let i = 0; i < 35; i++) { await wait(100); boost.push([await look(13), +(await look(2)).toFixed(2)]); }
+	console.log('gear and boost', boost.map(b => b.join(':')).join(' '));
+	check(await look(14) > 10, `drives, ${(await look(14) * 3.6).toFixed(0)} km/h`);
+	const most = Math.max(...boost.map(b => b[1]));
+	check(most > 0.8 && most < 1.2, `builds its 1 bar of boost, ${most} bar`);
+	await page.screenshot({ path: shots + '/drive.png' });
+	await page.mouse.up();
+	await page.click('#tab-dyno');
+	await wait(400);
+	await page.screenshot({ path: shots + '/dyno.png' });
+	const peak = () => page.evaluate(() => Math.max(...window.ngen.points.map(p => p[2])));
+	const standard = await peak();
+	await page.click('#tab-tune');
+	await page.evaluate(() => { const s = document.getElementById('part-boost'); s.value = 1.5; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); });
+	await wait(300);
+	const start = Date.now();
+	await page.waitForFunction(() => !window.ngen.busy, { timeout: 60000 });
+	check(await peak() > standard * 1.1, `more boost gives more power: ${standard.toFixed(0)} to ${(await peak()).toFixed(0)} hp, measured in ${((Date.now() - start) / 1000).toFixed(1)} s`);
+	await page.screenshot({ path: shots + '/tune.png' });
+	await page.click('#tab-dyno');
+	await wait(300);
+	await page.screenshot({ path: shots + '/dyno_tuned.png' });
+	await page.click('#tab-drive');
+	await page.select('#engine', 'bread_bull');
+	await wait(1500);
+	check(await look(16) == 10 && await look(0) > 3000, `the V10 idles at ${await look(0)}`);
+	await page.click('#auto');
+	await page.click('#up');
+	await wait(1500);
+	check(await look(10) == 0, 'in first gear without gas it does not stall');
+	await page.mouse.move(...await middle('#gas'));
+	await page.mouse.down();
+	await wait(2500);
+	check(await look(14) > 5, `the V10 drives off in first gear, ${(await look(14) * 3.6).toFixed(0)} km/h`);
+	await page.mouse.up();
+	await page.click('#key');
+	await wait(3500);
+	check(await look(10) == 1, 'the key stops it');
+	await page.click('#key');
+	await wait(3000);
+	check(await look(10) == 0, 'and starts it again');
+	for (const [w, h, name] of [[844, 390, 'wide'], [360, 640, 'small'], [1200, 800, 'desk']]) {
+		await page.setViewport({ width: w, height: h, deviceScaleFactor: 1.5 });
+		await wait(400);
+		check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `nothing sticks out at ${w} by ${h}`);
+		await page.screenshot({ path: `${shots}/${name}.png` });
+	}
+	await browser.close();
+	console.log(wrong ? wrong + ' wrong' : 'all fine');
+	process.exit(wrong ? 1 : 0);
+})().catch(e => { console.log('WRONG', e.message); process.exit(1); });

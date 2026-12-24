@@ -1,0 +1,253 @@
+// Between the web page and the engine. A worker of the page calls these, always from one thread.
+//
+// ngen_step() moves everything on by 1/120 s: the driver, the engine, a simple car, and the sound of it.
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <emscripten/emscripten.h>
+#include <nlohmann/json.hpp>
+
+#include "core/cfd_dyno.hpp"
+#include "core/drivetrain.hpp"
+#include "core/live_core.h"
+#include "core/sound_feed.hpp"
+#include "core/topology.hpp"
+
+using nlohmann::json;
+
+namespace {
+
+constexpr double AIR_DRAG = 0.42, ROLLING = 0.013, GRAVITY = 9.81;
+
+struct World {
+	int rate = 48000;
+	ngen::EngineSpec spec;
+	ngen::Powertrain train;
+	std::unique_ptr<live::Engine> sound;
+	live::Controls now;
+	live::TelemetrySnapshot gas;
+	ngen::DriverInput driver;
+	ngen::TorqueMode mode = ngen::TorqueMode::Cfd;
+	bool key = true, starter = false, antilag = true;
+	float seat = 0;
+	double speed = 0, mass = 1300, grip = 1; // Of the car, metres per second and kilograms.
+	double left = 0; // Samples that didn't fit in the last step.
+};
+
+World world;
+std::string answer;
+std::vector<float> samples, shown;
+
+const char *say(std::string text) {
+	answer = std::move(text);
+	return answer.c_str();
+}
+
+template <class Work>
+const char *safely(Work work) {
+	try {
+		return say(work());
+	} catch (const std::exception &e) {
+		return say(json{ { "error", e.what() } }.dump());
+	}
+}
+
+ngen::EngineSpec read(const char *text) {
+	ngen::EngineSpec spec;
+	std::string why;
+	if (!ngen::from_json(text, spec, why))
+		throw std::runtime_error(why);
+	return spec;
+}
+
+json curve_json(const ngen::CfdCurve &curve) {
+	json points = json::array();
+	for (const ngen::CfdPoint &p : curve.points)
+		points.push_back({ p.rpm, p.open_nm, p.boosted_nm, p.closed_nm, p.friction_nm, p.filling, p.boosted_filling, p.peak_bar });
+	return { { "boost", curve.boost_bar }, { "points", points } };
+}
+
+ngen::CfdCurve curve_from(const json &from) {
+	ngen::CfdCurve curve;
+	curve.boost_bar = from.at("boost");
+	for (const json &p : from.at("points"))
+		curve.points.push_back({ p.at(0), p.at(1), p.at(2), p.at(3), p.at(4), p.at(5), p.at(6), p.at(7) });
+	return curve;
+}
+
+void start_sound() {
+	auto fresh = std::make_unique<live::Engine>();
+	if (!fresh->load(ngen::make_recipe(world.spec), float(world.rate)))
+		throw std::runtime_error("the live engine refuses this one");
+	world.sound = std::move(fresh);
+	world.gas.reserve();
+	world.now = ngen::controls_from(world.train.engine, world.seat);
+}
+
+// What the page draws: torque and power at full gas, held at each speed.
+json dyno() {
+	json points = json::array();
+	for (const ngen::DynoPoint &p : ngen::DynoBench(world.train.engine).constant_rpm())
+		points.push_back({ p.rpm, p.torque_nm, p.power_hp });
+	return points;
+}
+
+// Only as much of a car as the engine has to feel.
+void roll(double delta) {
+	const double radius = world.train.gearbox.drive.wheel_radius_m;
+	const double most = world.grip * world.mass * GRAVITY;
+	const double push = std::clamp(world.train.wheel_nm / radius, -most, most);
+	const double way = world.speed > 0 ? 1 : world.speed < 0 ? -1 : 0;
+	const double against = AIR_DRAG * world.speed * world.speed * way;
+	const double before = world.speed;
+	world.speed += (push - against) / world.mass * delta;
+	// Brakes and tyres stop it, but never push it back.
+	const double hold = (ROLLING + (world.driver.handbrake ? 0.6 : 0.0) + world.driver.brake * 1.0) * GRAVITY * delta;
+	if (std::fabs(world.speed) <= hold && (before == 0 || std::fabs(push) < hold / delta * world.mass))
+		world.speed = 0;
+	else
+		world.speed -= std::copysign(std::min(hold, std::fabs(world.speed)), world.speed);
+}
+
+} // namespace
+
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE const char *ngen_presets() {
+	return safely([] {
+		json all = json::array();
+		for (const std::string &name : ngen::preset_names()) {
+			ngen::EngineSpec spec;
+			ngen::find_preset(name, spec);
+			all.push_back(json::parse(ngen::to_json(spec)));
+		}
+		return all.dump();
+	});
+}
+
+// The curve is what the dyno measured, or empty: then it drives with Gunkride's until there is one.
+EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, int rate, double mass) {
+	return safely([&] {
+		const ngen::EngineSpec wanted = read(spec);
+		const ngen::EngineSpec before = world.spec;
+		world.rate = rate;
+		world.spec = wanted;
+		world.train = ngen::Powertrain(wanted);
+		world.train.set_mode(world.mode);
+		if (*curve)
+			world.train.engine.set_curve(curve_from(json::parse(curve)));
+		world.mass = mass;
+		world.grip = std::clamp(1300 / mass, 0.6, 1.4);
+		world.speed = world.left = 0;
+		try {
+			start_sound();
+		} catch (...) {
+			world.spec = before;
+			throw;
+		}
+		const ngen::DriveSpec &d = world.train.engine.drive;
+		return json{ { "idle", d.idle_rpm }, { "redline", d.max_rpm }, { "gears", d.ratios.size() }, { "turbo", world.spec.turbo.boost_bar > 0 },
+			{ "cylinders", world.spec.cylinders() }, { "litres", world.spec.litres() }, { "dyno", dyno() } }.dump();
+	});
+}
+
+// The dyno's own work. Slow, so a second worker with a copy of all this does it.
+EMSCRIPTEN_KEEPALIVE const char *ngen_sweep(const char *spec) {
+	return safely([&] {
+		ngen::SweepOptions quick;
+		quick.steps = 10;
+		quick.cycles = 3;
+		quick.settle_s = 0.3;
+		const ngen::CfdCurve curve = ngen::run_cfd_sweep(read(spec), quick);
+		if (!curve.ok())
+			throw std::runtime_error("the gas sums went wrong with these parts");
+		return curve_json(curve).dump();
+	});
+}
+
+EMSCRIPTEN_KEEPALIVE const char *ngen_use_curve(const char *curve) {
+	return safely([&] {
+		world.train.engine.set_curve(curve_from(json::parse(curve)));
+		return json{ { "dyno", dyno() } }.dump();
+	});
+}
+
+EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
+	return safely([&] {
+		world.mode = preset ? ngen::TorqueMode::Preset : ngen::TorqueMode::Cfd;
+		world.train.set_mode(world.mode);
+		const ngen::DriveSpec &d = world.train.engine.drive;
+		return json{ { "idle", d.idle_rpm }, { "redline", d.max_rpm }, { "dyno", dyno() } }.dump();
+	});
+}
+
+EMSCRIPTEN_KEEPALIVE void ngen_drive(double gas, double brake, double clutch, int gear, int automatic, int handbrake, int key, int starter, int antilag, double seat) {
+	ngen::DriverInput &d = world.driver;
+	d.throttle = std::clamp(gas, 0.0, 1.0);
+	d.brake = std::clamp(brake, 0.0, 1.0);
+	d.clutch = std::clamp(clutch, 0.0, 1.0);
+	d.gear = std::clamp(gear, -1, int(world.train.gearbox.drive.ratios.size()));
+	d.automatic = automatic;
+	d.handbrake = handbrake;
+	world.key = key;
+	world.starter = starter;
+	world.antilag = antilag;
+	world.seat = float(std::clamp(seat, 0.0, 1.0));
+}
+
+// Returns how many samples it wrote to ngen_samples().
+EMSCRIPTEN_KEEPALIVE int ngen_step() {
+	if (!world.sound)
+		return 0;
+	ngen::CarEngine &engine = world.train.engine;
+	engine.ignition = world.key;
+	engine.starter = world.starter;
+	engine.antilag_allowed = world.antilag;
+	world.driver.car_speed = world.speed;
+	world.train.step(world.driver);
+	roll(ngen::STEP_S);
+	world.left += world.rate * ngen::STEP_S;
+	const int count = int(world.left);
+	world.left -= count;
+	samples.resize(size_t(count));
+	ngen::play_towards(*world.sound, world.now, ngen::controls_from(engine, world.seat), samples.data(), count);
+	if (world.sound->broken) {
+		std::fill(samples.begin(), samples.end(), 0.0f);
+		try {
+			start_sound();
+		} catch (...) {
+			world.sound.reset();
+		}
+	}
+	return count;
+}
+
+EMSCRIPTEN_KEEPALIVE const float *ngen_samples() { return samples.data(); }
+
+// Everything that moves on the screen, as one row of numbers: first 18 of the car, then 5 for each
+// cylinder, then for each pipe its kinds, ends, length, area, the number of cells and their pressures.
+EMSCRIPTEN_KEEPALIVE int ngen_look() {
+	if (!world.sound)
+		return 0;
+	world.sound->snapshot(world.gas);
+	const ngen::CarEngine &e = world.train.engine;
+	const live::TelemetrySnapshot &s = world.gas;
+	shown = { float(e.rpm()), float(e.last_shaft_torque), float(e.turbo.boost_bar), float(e.manifold_kpa), float(e.afr()), float(e.coolant_c),
+		float(e.oil_c), float(e.exhaust_c), float(e.pop_flash), float(e.vent_flash), float(e.stalled), float(e.cranking), float(e.on_limiter),
+		float(world.train.gearbox.place()), float(world.speed), float(e.turbo.pressure), float(s.cylinders.size()), float(s.pipes.size()) };
+	for (const live::CylinderState &c : s.cylinders)
+		shown.insert(shown.end(), { c.piston, c.intake_lift, c.exhaust_lift, c.pressure_pa, c.crank_deg });
+	for (const live::PipeState &p : s.pipes) {
+		shown.insert(shown.end(), { float(p.kind[0]), float(p.kind[1]), float(p.to[0]), float(p.to[1]), p.length_m, p.area_m2, float(p.cells) });
+		shown.insert(shown.end(), s.pressure_pa.begin() + p.first_cell, s.pressure_pa.begin() + p.first_cell + p.cells);
+	}
+	return int(shown.size());
+}
+
+EMSCRIPTEN_KEEPALIVE const float *ngen_shown() { return shown.data(); }
+
+} // extern "C"
