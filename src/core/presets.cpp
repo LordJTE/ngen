@@ -444,16 +444,16 @@ EngineSpec fc() {
 	// exhaust opens 75 before the bottom and closes 48 after the top. How wide the ports are is an estimate.
 	b.e.valves = { 360 + 32 / 1.5, 540 + 50 / 1.5, 180 - 75 / 1.5, 360 + 48 / 1.5, 10.0, 9.0 };
 	b.e.voice.rough = 0.06, b.e.voice.rough_off = 0.2, b.e.voice.missed_off = 0.12, b.e.voice.rattle = 0.5, b.e.voice.rasp = 0.2;
-	b.e.voice.valve_noise = 0;
+	b.e.voice.valve_noise = 0, b.e.voice.hiss_tail = 0.1;
 	b.turbo_intake();
 	b.e.intake.runner_cm2 = 13, b.e.intake.runner_m = 0.35;
 	// Each rotor has one exhaust port and its own way into the turbo.
-	b.vol("port_front", 0.08);
-	b.vol("port_back", 0.08);
+	b.vol("port_front", 0.04);
+	b.vol("port_back", 0.04);
 	for (int side = 0; side < 6; side++)
 		b.primary(side, 0.08, 11.0, side < 3 ? "port_front" : "port_back");
-	b.vol("front", 0.2);
-	b.vol("back", 0.2);
+	b.vol("front", 0.1);
+	b.vol("back", 0.1);
 	b.pipe(0.16, 13.0, "port_front", "front");
 	b.pipe(0.16, 13.0, "port_back", "back");
 	b.vol("down", 0.6, WARM);
@@ -461,16 +461,17 @@ EngineSpec fc() {
 	b.gap("back", "down", 4.8);
 	b.gap("front", "back", 1.5);
 	// One pipe to the back of the car, and there a silencer on each side.
-	b.vol("split", 0.5, WARM);
+	b.vol("split", 0.15, WARM);
 	b.pipe(2.3, 30.0, "down", "split");
-	b.tail("split", 20.0, 0.45, 0.40, 0.25, 30, 2.0);
-	b.tail("split", 20.0, 0.50, 0.40, 0.25, 30, 2.0);
+	b.tail("split", 14.0, 0.45, 0.30, 0.25, 3);
+	b.tail("split", 14.0, 0.50, 0.30, 0.25, 3);
 	// The drivetrain's own numbers are an estimate, except for the gears.
 	b.drive(750, 4800, 20, 0.15, 380, 2700, 0.7, 1.05);
-	b.shaft(3300, 0.36, 4.4e-5, 110000, 0.05, false, false);
+	b.shaft(3700, 0.36, 4.4e-5, 110000, 0.05, false, false);
 	b.e.drive.wheel_radius_m = 0.316, b.e.drive.reverse_ratio = 14.3;
 	b.car(248, { 14.28, 8.26, 5.70, 4.10, 3.12 }, 7000, 6700, 4300);
-	return b.done(0, 1, 0.6, 0);
+	b.real(1.83, 1.04, 0.384, 0.663, 3395); // 248 Nm at 3500, 182 hp at 6500
+	return b.done(0.118758, 0.942, 0.6, 0.411);
 }
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {

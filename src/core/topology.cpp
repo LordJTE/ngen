@@ -101,6 +101,9 @@ public:
 
 // The way through the housing, from the pipe to the rotor.
 constexpr double ROTOR_PORT_M = 0.08;
+// The tip of a rotor uncovers a port within about a tenth of the time that it stays open, much quicker
+// than a cam lifts a valve.
+constexpr const char *ROTOR_SNAP = "6";
 
 void add_intake(Net &net, const EngineSpec &e) {
 	const IntakeSpec &in = e.intake;
@@ -194,7 +197,7 @@ std::string make_recipe(const EngineSpec &e) {
 	if (b.rotors > 0) {
 		// A port in the housing is wide open as soon as the tip of the rotor has passed it.
 		net.line({ "turns", text_of(e.turns()) });
-		net.line({ "snap", "2" });
+		net.line({ "snap", ROTOR_SNAP });
 	}
 	net.line({ "luck", text_of(s.rough), text_of(s.rough_off), text_of(s.missed_off) });
 	net.line({ "hiss", text_of(s.hiss_valves), text_of(s.hiss_tail) });
@@ -282,7 +285,7 @@ std::string make_dyno_recipe(const EngineSpec &spec) {
 }
 
 std::string make_real_recipe(const EngineSpec &spec) {
-	return corrected(spec, true) + "snap 3\ncoast 0.7\n";
+	return corrected(spec, true) + (spec.block.rotors > 0 ? "" : "snap 3\n") + "coast 0.7\n";
 }
 
 // --- Checks ------------------------------------------------------------------------------------
