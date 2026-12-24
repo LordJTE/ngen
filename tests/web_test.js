@@ -6,7 +6,7 @@ const rate = +(process.argv[3] || 48000);
 (async () => {
 	const core = await make();
 	const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
-	let wrong = 0;
+	let wrong = 0, breaks = 0;
 	const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++; } };
 	check(text('ngen_load', ['string', 'string', 'number', 'number', 'number'], ['{ not json', '', rate, 1300, 0]).error, 'broken JSON is refused');
 	text('ngen_sound', ['number'], [Math.max(0, ['gunkride', 'real', 'recorded'].indexOf(process.argv[4]))]);
@@ -37,16 +37,25 @@ const rate = +(process.argv[3] || 48000);
 		play(1);
 		check(look(0) > engine.idle * 0.8 && look(0) < engine.idle * 1.3, `${spec.name} idles at ${look(0)}`);
 		core._ngen_drive(1, 0, 0, 1, 1, 0, 1, 0, 1, 0);
-		play(3);
+		play(8);
 		const speed = look(14);
 		check(speed > 5, `${spec.name} drives off, ${speed} m/s`);
 		core._ngen_drive(0, 1, 0, 1, 1, 0, 1, 0, 1, 0);
 		play(1);
 		const share = Number(process.hrtime.bigint() - start) / 1e9 / (count / rate);
 		check(look(14) < speed, spec.name + ' brakes');
+		// Stabs of the gas from idle, each at another moment.
+		for (let i = 0; i < 12; i++) {
+			core._ngen_drive(0, 0, 0, 0, 1, 0, 1, 0, 1, 0);
+			play(0.5 + i * 0.013);
+			core._ngen_drive(1, 0, 0, 0, 1, 0, 1, 0, 1, 0);
+			play(0.25);
+		}
+		check(core._ngen_breaks() == breaks, `${spec.name} plays without a gap, ${core._ngen_breaks() - breaks} gaps`);
+		breaks = core._ngen_breaks();
 		check(!bad && loud <= 1 && Math.sqrt(power / count) > 0.03, `${spec.name} sounds: ${bad} bad, loudest ${loud}`);
 		check(most <= engine.redline * 1.1, `${spec.name} stays under its limiter, ${most}`);
-		console.log(`${spec.name.padEnd(18)} ${(100 * share).toFixed(0).padStart(3)}% of a core, ${(speed * 3.6).toFixed(0)} km/h after 3 s, loudest ${loud.toFixed(2)}`);
+		console.log(`${spec.name.padEnd(18)} ${(100 * share).toFixed(0).padStart(3)}% of a core, ${(speed * 3.6).toFixed(0)} km/h after 8 s, loudest ${loud.toFixed(2)}`);
 	}
 	console.log(wrong ? `${wrong} wrong` : 'all fine');
 	process.exit(wrong ? 1 : 0);

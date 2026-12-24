@@ -4,8 +4,8 @@ const path = require('path'), fs = require('fs');
 const make = require(path.resolve(process.argv[2]));
 const curves = JSON.parse(fs.readFileSync(process.argv[3]));
 const PARTS = require('../src/web/parts.js');
-const rate = 32000, STEPS = 5;
-let wrong = 0;
+const rate = +(process.env.RATE || 32000), STEPS = 5;
+let wrong = 0, breaks = 0;
 const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++; } };
 (async () => {
 	const core = await make();
@@ -51,6 +51,8 @@ const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++
 				check(now.rms > 0.02 && now.rms < 0.7, `${name} sounds, ${now.rms}`);
 				check(nm.filter(isFinite).length >= STEPS - 1, `${name} can be measured: ${nm.join(' ')}`);
 				curve[`${part.id} ${value}`] = nm;
+				check(core._ngen_breaks() == breaks, `${name} plays without a gap`);
+				breaks = core._ngen_breaks();
 				check(look(10) == 0, `${name} doesn't stall`);
 				console.log(`  ${(part.id + ' ' + value).padEnd(12)} ${nm.join(' ')}   sound ${now.rms.toFixed(3)} ${now.bright.toFixed(2)}`);
 			}

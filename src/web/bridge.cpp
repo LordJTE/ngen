@@ -114,6 +114,8 @@ json dyno() {
 	return points;
 }
 
+int breaks = 0, calm = 0; // And how many samples went well since the last one.
+
 } // namespace
 
 extern "C" {
@@ -303,17 +305,24 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 			world.leaving.reset();
 	}
 	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count);
+	calm = std::min(calm, 1 << 28) + count;
 	if (world.sound->broken()) {
+		breaks++;
+		const bool again = calm < 2 * world.rate;
+		calm = 0;
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		try {
-			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
-			start_sound(false, ngen::Sound::Gunkride);
+			// Once is bad luck. Parts that are too wild for the realistic sounds may still work in Gunkride's.
+			start_sound(false, again ? ngen::Sound::Gunkride : world.which);
 		} catch (...) {
 			world.sound.reset();
 		}
 	}
 	return count;
 }
+
+// How often the sums went wrong and the sound had to start again, which is a gap. For the tests.
+EMSCRIPTEN_KEEPALIVE int ngen_breaks() { return breaks; }
 
 EMSCRIPTEN_KEEPALIVE const float *ngen_samples() { return samples.data(); }
 

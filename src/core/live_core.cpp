@@ -236,6 +236,10 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			s >> metres >> area >> q.wall >> q.rub >> q.soak >> a >> b;
 			q.n = std::clamp(int(lroundf(metres / cell)), 2, MOST_CELLS);
 			q.dx = metres / q.n;
+			// A wave of hot gas may not jump over a whole cell in one step. At the low rate of a slow phone,
+			// the shortest pipes are too short for that, and get a little longer. Better rates stay as they are.
+			if (rate < 31000)
+				q.dx = std::max(q.dx, 1600 * dt);
 			q.area = area * 1e-4f;
 			end(a, q.kind[0], q.to[0]);
 			end(b, q.kind[1], q.to[1]);
@@ -274,12 +278,32 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			return false;
 	if (pop_at >= int(volumes.size()))
 		return false;
+	// Hot gas can go more than 1100 metres in a second. A room that it empties in one step makes the sums blow up,
+	// which happened to the smallest ones at the low rate of a slow phone. Better rates stay as they are.
+	for (const Pipe &q : pipes)
+		for (int side = 0; side < 2 && rate < 31000; side++)
+			if (q.kind[side] == 'v' && !volumes[q.to[side]].fixed) {
+				Volume &v = volumes[q.to[side]];
+				const float least = 1600 * q.area * dt;
+				if (v.litres < least) {
+					const float more = least / v.litres;
+					v.litres = least;
+					v.mass *= more;
+					v.energy *= more;
+				}
+			}
 
 	piston = PI / 4 * bore * bore;
 	swept = piston * stroke;
 	clear = swept / (ratio - 1);
 	crank = stroke / 2;
 	conrod = stroke * rod;
+	if (rate < 31000) {
+		// Nor may a valve empty the little room above a piston in one step. Only the V10 has such big ones.
+		const float most = clear / (400 * dt) * 1e4f;
+		intake = std::min(intake, most);
+		exhaust = std::min(exhaust, most);
+	}
 	// Crank, flywheel and clutch. Light ones let the bangs shake the speed more.
 	inertia = 0.13f * swept * cylinders.size() * 1000.0f;
 	for (Cylinder &c : cylinders) {
