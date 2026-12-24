@@ -32,8 +32,20 @@ rm -rf "$work" && mkdir -p "$work" dist
 mkdir -p "$work/windows/Ngen" "$work/linux/Ngen"
 x86_64-w64-mingw32-strip -o "$work/windows/Ngen/Ngen Studio.exe" $W/ngen_studio.exe
 strip -o "$work/linux/Ngen/ngen_studio" $L/ngen_studio
-cp LICENSE "$work/windows/Ngen/LICENSE.txt"
-cp LICENSE "$work/linux/Ngen/LICENSE.txt"
+# What others made and is in these files, with their licenses.
+notices() {
+	for one in "$@"; do
+		printf '\n\n======== %s ========\n\n' "${one%%:*}"
+		cat "${one#*:}"
+	done
+}
+D=$W/_deps
+json="JSON for Modern C++:$D/nlohmann_json-src/LICENSE.MIT"
+notices "$json" "SDL:$D/sdl2-src/LICENSE.txt" "Dear ImGui:$D/imgui-src/LICENSE.txt" "ImPlot:$D/implot-src/LICENSE" \
+	"miniaudio:$D/miniaudio-src/LICENSE" "Saira Condensed:src/studio/fonts/OFL.txt" >"$work/desktop.txt"
+notices "$json" "godot-cpp:$D/godot_cpp-src/LICENSE.md" >"$work/godot.txt"
+notices "$json" >"$work/core.txt"
+for system in windows linux; do cat LICENSE "$work/desktop.txt" >"$work/$system/Ngen/LICENSE.txt"; done
 
 # Godot
 bin=examples/godot/addons/ngen/bin
@@ -43,13 +55,14 @@ x86_64-w64-mingw32-strip -o $bin/ngen_godot.dll $W/ngen_godot.dll
 mkdir -p "$work/godot"
 cp -r examples/godot "$work/godot/Ngen-Godot"
 rm -rf "$work/godot/Ngen-Godot/.godot"
-cp LICENSE "$work/godot/Ngen-Godot/addons/ngen/LICENSE.txt"
+cat LICENSE "$work/godot.txt" >"$work/godot/Ngen-Godot/addons/ngen/LICENSE.txt"
 
 # Unreal
 mkdir -p "$work/unreal"
 x86_64-w64-mingw32-strip -o "$work/ngen_core.dll" $W/ngen_core.dll
 strip -o "$work/libngen_core.so" $L/libngen_core.so
 NGEN_LIBRARIES="$work" NGEN_OUT="$work/unreal/Ngen" examples/unreal/pack.sh >/dev/null
+cat LICENSE "$work/core.txt" >"$work/unreal/Ngen/ThirdParty/ngen/LICENSE"
 
 pack() { rm -f "dist/$2" && (cd "$work/$1" && python3 -m zipfile -c "$OLDPWD/dist/$2" *); }
 pack windows Ngen-Windows.zip

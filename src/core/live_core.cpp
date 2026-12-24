@@ -195,6 +195,8 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			s >> ivo >> ivc >> evo >> evc >> intake >> exhaust;
 		else if (word == "snap")
 			s >> snap;
+		else if (word == "coast")
+			s >> coast;
 		else if (word == "luck")
 			s >> rough >> rough_off >> missed_off;
 		else if (word == "hiss")
@@ -636,7 +638,22 @@ void Engine::listen(const Controls &wanted, Sources &to) {
 	};
 	flowing(before, before_in);
 	to = Sources();
+	// With the pedal up above idle a real engine gets hardly any fuel: it is pushed around and breathes
+	// evenly. Only near idle it has to burn by itself again, with all its luck. This lends step() other
+	// numbers instead of changing it, because then Gunkride's sound would round differently.
+	const float share = std::clamp((wanted.rpm - idle) / (redline - idle), 0.0f, 1.0f);
+	const float cut = coast > 0 ? std::clamp((share - 0.04f) / 0.12f, 0.0f, 1.0f) * std::clamp(1 - gas / 0.08f, 0.0f, 1.0f) : 0.0f;
+	shut += (cut - shut) * std::min(dt / 0.12f, 1.0f);
+	const float lent_rough = rough_off, lent_missed = missed_off, fed = 1 - coast * shut;
+	rough_off += (std::min(rough_off, rough) - rough_off) * shut;
+	missed_off *= 1 - shut;
+	for (Cylinder &c : cylinders)
+		c.strength *= fed;
 	step(wanted, air, to.shared);
+	rough_off = lent_rough;
+	missed_off = lent_missed;
+	for (Cylinder &c : cylinders)
+		c.strength /= fed;
 	float now = 0, now_in = 0, area = 0;
 	flowing(now, now_in);
 	to.exhaust = (now - before) * rate / (4 * PI);
