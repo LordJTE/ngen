@@ -16,7 +16,9 @@ turns that into its sound, its torque and power, and the numbers a car game need
 
 ## Get it
 
-Everything is under [Releases](../../releases/latest). Nothing has to be installed.
+**[Play it in the browser](https://lordjte.github.io/ngen/)**, on a phone or a computer.
+
+Everything else is under [Releases](../../releases/latest). Nothing has to be installed.
 
 | | Download | Then |
 |---|---|---|
