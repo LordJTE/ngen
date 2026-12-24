@@ -58,9 +58,11 @@ float RealVoice::noise() {
 bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	const RealMix kept = mix;
 	const bool kept_recorded = recorded;
+	const float kept_recordings = recordings;
 	*this = RealVoice();
 	mix = kept;
 	recorded = kept_recorded;
+	recordings = kept_recordings;
 	rate = new_rate;
 	if (!gas.load(make_real_recipe(spec), rate))
 		return false;
@@ -195,10 +197,17 @@ float RealVoice::sample(const live::Controls &asked) {
 	// --- Put together. In the seat the exhaust is behind a wall, and the engine in front.
 	float behind = pulses + torn;
 	if (recorded) {
-		const float rung = pipe.pass(behind, pipe_loud);
+		if (heard < 0)
+			heard = recordings;
+		heard += (recordings - heard) * part_of(8, rate);
+		if (std::fabs(recordings - heard) < 1e-4f)
+			heard = recordings;
+		const float ringing[2] = { heard * pipe_loud[0], heard * pipe_loud[1] };
+		const float rung = pipe.pass(behind, ringing);
 		std::swap(behind, pipe_wait[pipe_at]);
 		pipe_at = (pipe_at + 1) % pipe_wait.size();
-		behind = 0.88f * behind + rung;
+		// The engine itself is always equally late, or two of it would weaken each other in between.
+		behind = (1 - 0.12f * heard) * behind + rung;
 	}
 	const float muffled = seat_dull.pass(behind, part_of(480, rate));
 	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
@@ -209,10 +218,13 @@ float RealVoice::sample(const live::Controls &asked) {
 	if (recorded) {
 		// --- The street, about as loud as it was recorded: any louder, and it chops up falling revs. In the
 		// seat it is the cabin that rings.
-		const float loud_place[2] = { mix.street * 1.2f * (1 - 0.8f * wanted.seat), mix.street * 0.45f * wanted.seat };
+		const float street = heard * mix.street;
+		const float loud_place[2] = { street * 1.2f * (1 - 0.8f * wanted.seat), street * 0.45f * wanted.seat };
 		sound = dry + place.pass(dry, loud_place);
 		// The recordings have no low notes. Those come back from the ground as one with the engine.
-		sound += 0.35f * ground[0].pass(dry, part_of(250, rate));
+		sound += heard * 0.35f * street_ground.pass(dry, part_of(250, rate));
+		// The made up echoes always listen, so that they are there when they are asked for.
+		sound += (1 - heard) * mix.room * made_up_room(dry, wanted.seat);
 	} else {
 		sound = dry + mix.room * made_up_room(dry, wanted.seat);
 	}

@@ -60,6 +60,14 @@ static void extras(esim_handle_t *sim) {
     loud = drive(sim, &c, 1);
     esim_get_telemetry(sim, &after);
     check(loud > 0.01f && loud <= 1 && !after.broken && after.cylinder_count == 4, "the realistic sound");
+    check(esim_set_sound(sim, ESIM_SOUND_RECORDED) && !esim_set_sound(sim, (esim_sound_t)3), "real recordings, and no fourth sound");
+    for (i = 0; i <= 4; i++) {
+        esim_set_recordings(sim, i / 4.0f);
+        loud = drive(sim, &c, 0.4f);
+        esim_get_telemetry(sim, &after);
+        check(loud > 0.01f && loud <= 1 && !after.broken, "some of the recordings");
+    }
+    check(esim_set_sound(sim, ESIM_SOUND_REALISTIC), "and back");
     c.throttle = 0.3f;
     drive(sim, &c, 2);
     esim_get_telemetry(sim, &before);
@@ -75,6 +83,37 @@ static void extras(esim_handle_t *sim) {
     check(esim_get_gear(sim) == 2, "it says its gear");
 }
 
+/* The turbo is a layer of its own: off, nothing changes, and an engine without one never hears it. */
+static float turbo_heard(const char *name, float loudness) {
+    esim_handle_t *with = esim_create(RATE), *without = esim_create(RATE);
+    esim_controls_t c;
+    float a[800], b[800], most = 0;
+    int i, k;
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.ignition_on = 1;
+    c.gear = 3;
+    c.car_speed_mps = 30;
+    esim_load_preset(with, name);
+    esim_load_preset(without, name);
+    esim_set_turbo_sound(with, loudness);
+    esim_set_turbo_sound(without, 0);
+    for (i = 0; i < 240; i++) {
+        c.throttle = i < 180 ? 1.0f : 0.0f;
+        esim_set_controls(with, &c);
+        esim_set_controls(without, &c);
+        esim_step_physics(with, 1 / 60.0f);
+        esim_step_physics(without, 1 / 60.0f);
+        esim_render_audio(with, a, RATE / 60);
+        esim_render_audio(without, b, RATE / 60);
+        for (k = 0; k < RATE / 60; k++)
+            most = fabsf(a[k] - b[k]) > most ? fabsf(a[k] - b[k]) : most;
+    }
+    esim_destroy(with);
+    esim_destroy(without);
+    return most;
+}
+
 int main(void) {
     esim_handle_t *sim = esim_create(RATE);
     esim_controls_t c;
@@ -84,6 +123,9 @@ int main(void) {
     float pressure[256], velocity[256], loud;
 
     check(sim != NULL, "create");
+    loud = turbo_heard("mitsubishi_lancer_evo", 0.6f);
+    check(loud > 0.01f && loud < 0.5f, "the turbo is heard");
+    check(turbo_heard("mitsubishi_lancer_evo", 0) == 0 && turbo_heard("nissan_primera", 1) == 0, "and leaves the engine alone");
     check(esim_create(0) == NULL, "no sample rate gives no handle");
     check(!esim_load_preset(sim, "no_such_engine"), "an unknown preset is refused");
     check(!esim_load_json(sim, "{ not json"), "broken JSON is refused");

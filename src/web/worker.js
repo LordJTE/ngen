@@ -80,6 +80,8 @@ const jobs = {
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
 	sound: m => text('ngen_sound', ['number'], [m.sound]),
+	turbo(m) { core._ngen_turbo(m.share); },
+	recordings(m) { core._ngen_recordings(m.share); },
 	rate(m) { rate = m.rate; },
 	speaker(m) {
 		port = m.port;

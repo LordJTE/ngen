@@ -437,7 +437,8 @@ double CarEngine::step_core(double gas, double external_load, double car_speed, 
 void CarEngine::push_air(double throttle, double car_speed, double delta) {
 	turbo.step(air, exhaust_c, throttle, std::max(boost, 1.0), antilag_active, delta);
 	if (turbo.vented > 0) {
-		vent_flash = turbo.vented;
+		vent_flash = vented_share = turbo.vented;
+		vents++;
 		vent_chatters = turbo.chatters;
 	}
 	if (turbo.has_turbo)
@@ -612,6 +613,7 @@ void Powertrain::carry_on(const Powertrain &old) {
 	e.stalled = was.stalled, e.cranking = was.cranking, e.manifold_kpa = was.manifold_kpa;
 	e.coolant_c = was.coolant_c, e.oil_c = was.oil_c, e.exhaust_c = was.exhaust_c, e.intercooler = was.intercooler;
 	e.turbo.spin = was.turbo.spin, e.turbo.pressure = was.turbo.pressure, e.turbo.boost_bar = was.turbo.boost_bar;
+	e.vents = was.vents;
 	gearbox = old.gearbox;
 	gearbox.drive = e.drive;
 	clutch = old.clutch;

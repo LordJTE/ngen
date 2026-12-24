@@ -24,6 +24,7 @@ set(NGEN_CORE_SOURCES
     src/core/live_core.cpp
     src/core/real_voice.cpp
     src/core/recordings.cpp
+    src/core/turbo_sound.cpp
     src/core/topology.cpp
     src/core/presets.cpp
     src/core/drivetrain.cpp

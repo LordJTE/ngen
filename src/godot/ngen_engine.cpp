@@ -53,7 +53,9 @@ void NgenEngine::_ready() {
 	const float rate = std::clamp(float(AudioServer::get_singleton()->get_mix_rate()), 16000.0f, 192000.0f);
 	sim = NgenSim(esim_create(rate), esim_destroy);
 	ERR_FAIL_COND_MSG(!sim, "Ngen: can't start");
-	esim_set_sound(sim.get(), realistic ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+	set_recordings(recordings);
+	set_turbo_sound(turbo_sound);
+	set_sound(sound);
 	set_preset(preset);
 	Ref<NgenStream> stream;
 	stream.instantiate();
@@ -120,10 +122,22 @@ void NgenEngine::set_preset(const String &name) {
 		ERR_FAIL_COND_MSG(!esim_load_preset(sim.get(), name.utf8().get_data()), "Ngen: there is no engine called " + name);
 }
 
-void NgenEngine::set_realistic(bool on) {
-	realistic = on;
+void NgenEngine::set_sound(int which) {
+	sound = std::clamp(which, 0, 2);
 	if (sim)
-		esim_set_sound(sim.get(), on ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+		esim_set_sound(sim.get(), esim_sound_t(sound));
+}
+
+void NgenEngine::set_recordings(double share) {
+	recordings = std::clamp(share, 0.0, 1.0);
+	if (sim)
+		esim_set_recordings(sim.get(), float(recordings));
+}
+
+void NgenEngine::set_turbo_sound(double loudness) {
+	turbo_sound = std::clamp(loudness, 0.0, 1.0);
+	if (sim)
+		esim_set_turbo_sound(sim.get(), float(turbo_sound));
 }
 
 bool NgenEngine::load_json(const String &json) {
@@ -218,7 +232,9 @@ void NgenEngine::_bind_methods() {
 #define NGEN_SHARE(NAME) NGEN_BIND(NAME, Variant::FLOAT, #NAME, PROPERTY_HINT_RANGE, "0,1,0.01")
 	ADD_GROUP("Engine", "");
 	NGEN_BIND(preset, Variant::STRING, "preset", PROPERTY_HINT_ENUM, names)
-	NGEN_BIND(realistic, Variant::BOOL, "realistic")
+	NGEN_BIND(sound, Variant::INT, "sound", PROPERTY_HINT_ENUM, "Gunkride,Realistic,Real recordings")
+	NGEN_SHARE(recordings)
+	NGEN_SHARE(turbo_sound)
 	NGEN_BIND(drives_vehicle, Variant::BOOL, "drives_vehicle")
 	ADD_GROUP("Driver", "");
 	NGEN_SHARE(throttle)

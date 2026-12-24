@@ -49,7 +49,15 @@ func _ready() -> void:
 		if preset == engine.preset:
 			$Screen/Engines.select($Screen/Engines.item_count - 1)
 	$Screen/Engines.item_selected.connect(func(i: int) -> void: use($Screen/Engines.get_item_metadata(i)))
-	$Screen/Realistic.toggled.connect(func(on: bool) -> void: engine.realistic = on)
+	for title: String in ["Gunkride's sound", "Realistic sound", "With real recordings"]:
+		$Screen/Sounds.add_item(title)
+	$Screen/Sounds.select(engine.sound)
+	$Screen/Sounds.item_selected.connect(func(i: int) -> void:
+		engine.sound = i
+		$Screen/Recordings.visible = i == 2)
+	$Screen/Recordings.visible = engine.sound == 2
+	$Screen/Recordings.value = engine.recordings
+	$Screen/Recordings.value_changed.connect(func(share: float) -> void: engine.recordings = share)
 	use(engine.preset)
 
 

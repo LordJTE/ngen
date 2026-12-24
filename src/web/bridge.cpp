@@ -17,6 +17,7 @@
 #include "core/simple_car.hpp"
 #include "core/sound_feed.hpp"
 #include "core/topology.hpp"
+#include "core/turbo_sound.hpp"
 #include "core/voice.hpp"
 
 using nlohmann::json;
@@ -30,7 +31,8 @@ struct World {
 	std::unique_ptr<ngen::Voice> sound;
 	ngen::Sound which = ngen::Sound::Gunkride;
 	live::Controls now;
-	float loud = 1;
+	float loud = 1, recordings = 1, turbo_loud = ngen::TurboSound::USUAL;
+	ngen::TurboSound turbo;
 	// The one before a change of its parts, which fades out under the new one.
 	std::unique_ptr<ngen::Voice> leaving;
 	live::Controls leaving_now;
@@ -189,6 +191,12 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 	});
 }
 
+// How loud the turbo is beside the engine, 0 to 1.
+EMSCRIPTEN_KEEPALIVE void ngen_turbo(float loud) { world.turbo_loud = std::clamp(loud, 0.0f, 1.0f); }
+
+// How much of the recordings is heard in sound 2.
+EMSCRIPTEN_KEEPALIVE void ngen_recordings(float share) { world.recordings = std::clamp(share, 0.0f, 1.0f); }
+
 // 0 sounds like Gunkride, 1 more like a real car, and 2 is that one played through recordings of a real
 // pipe and street. The one fades into the other.
 EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int which) {
@@ -235,6 +243,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	const int count = int(world.left);
 	world.left -= count;
 	samples.resize(size_t(count));
+	world.sound->set_recordings(world.recordings);
 	world.sound->towards(world.now, ngen::controls_from(engine, world.seat), samples.data(), count, world.loud);
 	if (world.leaving) {
 		static std::vector<float> under;
@@ -248,6 +257,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 		if (world.leaving_part <= 0)
 			world.leaving.reset();
 	}
+	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count);
 	if (world.sound->broken()) {
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		try {

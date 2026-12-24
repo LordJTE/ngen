@@ -1,0 +1,43 @@
+// The turbo, beside the engine: the whistle of its shaft, the air that it lets out when the gas closes, and
+// the flutter of a turbo without a valve for that. It hears nothing of the engine and never changes it.
+#pragma once
+#include <cstdint>
+
+#include "drivetrain.hpp"
+
+namespace ngen {
+
+// What the drivetrain says about it, 120 times a second.
+struct TurboState {
+	float spin = 0;        // 1 is what full pressure needs.
+	float full_hz = 0;     // How often the shaft turns in a second then.
+	float bar = 0;         // The most pressure that it makes, 0 without a turbo.
+	float gas = 0, seat = 0;
+	uint32_t vents = 0;    // Goes up each time it lets air out.
+	float vented = 0;      // How much of the pressure there was then.
+	bool chatters = false;
+};
+TurboState turbo_state_from(const CarEngine &engine, float seat);
+
+class TurboSound {
+public:
+	static constexpr float USUAL = 0.6f;
+	// Adds it to what the engine plays. Loud goes from 0 to 1.
+	void add(const TurboState &wanted, float loud, float rate, float *out, int count);
+
+private:
+	// Lets through what is around one pitch.
+	struct Band {
+		float a = 0, b = 0;
+		float pass(float in, float hz, float narrow, float rate);
+	};
+	uint64_t luck = 0x2545F4914F6CDD1Dull;
+	float spin = 0, seat = 0, loud_now = 0, turn = 0, drift = 0;
+	float left = 0, open = 0, beat = 0, pace = 1; // Of the air that is still to come out.
+	bool chatters = false;
+	uint32_t vents = 0;
+	Band rush, air, throat;
+	float noise(); // -1 to 1.
+};
+
+} // namespace ngen

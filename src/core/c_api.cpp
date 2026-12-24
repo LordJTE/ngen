@@ -20,15 +20,33 @@
 #include "parallel.hpp"
 #include "sound_feed.hpp"
 #include "topology.hpp"
+#include "turbo_sound.hpp"
 #include "voice.hpp"
 
 namespace {
 
 // What the audio thread has to know, without a lock.
 struct Wishes {
-	std::atomic<float> rpm{ 900 }, gas{ 0 }, seat{ 0 }, boost_bar{ 0 }, warmth{ 0.8f }, condition{ 1 }, misfire{ 0 };
+	std::atomic<float> rpm{ 900 }, gas{ 0 }, seat{ 0 }, recordings{ 1 }, boost_bar{ 0 }, warmth{ 0.8f }, condition{ 1 }, misfire{ 0 };
 	std::atomic<bool> spark{ true }, running{ true }, cranking{ false }, antilag{ false };
 
+	std::atomic<float> turbo_loud{ ngen::TurboSound::USUAL }, spin{ 0 }, full_hz{ 0 }, bar{ 0 }, vented{ 0 };
+	std::atomic<bool> chatters{ false };
+	std::atomic<uint32_t> vents{ 0 };
+
+	void set(const ngen::CarEngine &engine, float its_seat) {
+		set(ngen::controls_from(engine, its_seat));
+		const ngen::TurboState t = ngen::turbo_state_from(engine, its_seat);
+		spin = t.spin, full_hz = t.full_hz, bar = t.bar, vented = t.vented, chatters = t.chatters;
+		vents = t.vents; // Last, because this one says that there is something new.
+	}
+	ngen::TurboState turbo() const {
+		ngen::TurboState t;
+		t.vents = vents;
+		t.spin = spin, t.full_hz = full_hz, t.bar = bar, t.vented = vented, t.chatters = chatters;
+		t.gas = gas, t.seat = seat;
+		return t;
+	}
 	void set(const live::Controls &c) {
 		rpm = c.rpm, gas = c.gas, seat = c.seat, boost_bar = c.boost_bar;
 		warmth = c.warmth, condition = c.condition, misfire = c.misfire;
@@ -66,7 +84,8 @@ struct esim_handle {
 	ngen::TorqueMode mode = ngen::TorqueMode::Cfd;
 	esim_controls_t controls{};
 	double time_left = 0;
-	bool loaded = false, realistic = false;
+	bool loaded = false;
+	ngen::Sound sound = ngen::Sound::Gunkride;
 
 	// --- The audio thread's side
 	std::unique_ptr<ngen::Voice> playing;
@@ -77,6 +96,7 @@ struct esim_handle {
 	live::Controls leaving_now;
 	float leaving_loud = 1, leaving_part = 0;
 	live::TelemetrySnapshot heard;
+	ngen::TurboSound turbo;
 
 	// --- What changes hands
 	Wishes wishes;
@@ -104,10 +124,10 @@ struct esim_handle {
 	// A fresh live engine for the audio thread, which picks it up at its next block.
 	bool send_engine() {
 		auto fresh = std::make_unique<ngen::Voice>();
-		if (!fresh->load(spec, rate, realistic ? ngen::Sound::Real : ngen::Sound::Gunkride)) {
-			// Parts that are too wild for the realistic sound may still work in the other one.
+		if (!fresh->load(spec, rate, sound)) {
+			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
 			fresh = std::make_unique<ngen::Voice>();
-			if (!realistic || !fresh->load(spec, rate, ngen::Sound::Gunkride))
+			if (sound == ngen::Sound::Gunkride || !fresh->load(spec, rate, ngen::Sound::Gunkride))
 				return false;
 		}
 		{
@@ -146,7 +166,7 @@ struct esim_handle {
 			train.carry_on(was);
 		else
 			time_left = 0;
-		wishes.set(ngen::controls_from(train.engine, controls.seat_blend));
+		wishes.set(train.engine, controls.seat_blend);
 		{
 			std::lock_guard<std::mutex> inside(curve_door);
 			has_curve = false;
@@ -210,7 +230,7 @@ struct esim_handle {
 			time_left -= ngen::STEP_S;
 			train.step(in);
 		}
-		wishes.set(ngen::controls_from(engine, controls.seat_blend));
+		wishes.set(engine, controls.seat_blend);
 	}
 
 	void render(float *out, int frames) {
@@ -232,6 +252,7 @@ struct esim_handle {
 			std::fill(out, out + frames, 0.0f);
 			return;
 		}
+		playing->set_recordings(wishes.recordings);
 		playing->towards(now, wishes.get(), out, frames, loud);
 		for (int done = 0; done < frames && leaving && leaving_part > 0;) {
 			float under[256];
@@ -243,6 +264,7 @@ struct esim_handle {
 			}
 			done += count;
 		}
+		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames);
 		if (playing->broken())
 			broken = true;
 		playing->gas().snapshot(heard);
@@ -327,16 +349,26 @@ uint32_t esim_get_json(esim_handle_t *ctx, char *out_utf8, uint32_t size) {
 }
 
 int esim_set_sound(esim_handle_t *ctx, esim_sound_t sound) {
-	const bool realistic = sound == ESIM_SOUND_REALISTIC;
-	if (!ctx)
+	if (!ctx || sound < ESIM_SOUND_GAME || sound > ESIM_SOUND_RECORDED)
 		return 0;
-	if (ctx->realistic == realistic)
+	const ngen::Sound before = ctx->sound, wanted = ngen::Sound(sound);
+	if (before == wanted)
 		return 1;
-	ctx->realistic = realistic;
+	ctx->sound = wanted;
 	if (!ctx->loaded || safely([&] { return ctx->send_engine(); }))
 		return 1;
-	ctx->realistic = !realistic;
+	ctx->sound = before;
 	return 0;
+}
+
+void esim_set_recordings(esim_handle_t *ctx, float share) {
+	if (ctx)
+		ctx->wishes.recordings = number(share, 0, 1);
+}
+
+void esim_set_turbo_sound(esim_handle_t *ctx, float loudness) {
+	if (ctx)
+		ctx->wishes.turbo_loud = number(loudness, 0, 1);
 }
 
 uint32_t esim_preset_count(void) {
@@ -419,7 +451,7 @@ void esim_reset_state(esim_handle_t *ctx, int cold_start) {
 	else
 		ctx->train.engine.settle();
 	ctx->time_left = 0;
-	ctx->wishes.set(ngen::controls_from(ctx->train.engine, ctx->controls.seat_blend));
+	ctx->wishes.set(ctx->train.engine, ctx->controls.seat_blend);
 	if (ctx->loaded)
 		safely([&] { return ctx->send_engine(); });
 }

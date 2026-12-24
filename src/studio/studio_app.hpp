@@ -31,7 +31,7 @@ public:
 	void pretend(double gas_, double brake_) { fake_gas = gas_, fake_brake = brake_; }
 	void choose(const std::string &name);
 	void set_part(size_t which, double value);
-	void set_realistic(bool on);
+	void set_sound(int which);
 	void show_plot(int which) { ask_plot = which; }
 	const esim_telemetry_t &telemetry() const { return now; }
 	double speed() const { return car.speed; }
@@ -68,7 +68,9 @@ private:
 		std::vector<float> rpm, nm, hp;
 	} measured, original;
 
-	bool realistic = true, inside = false, automatic = true, ignition = true, antilag = true;
+	int sound = ESIM_SOUND_REALISTIC;
+	float recordings = 1, turbo = 0.6f;
+	bool inside = false, automatic = true, ignition = true, antilag = true;
 	int hand_gear = 1;
 	bool backwards = false, mouse_hand = false;
 	double gas = 0, brake = 0, mouse_gas = 0, mouse_brake = 0, fake_gas = -1, fake_brake = -1;

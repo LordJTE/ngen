@@ -85,6 +85,10 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 		await wait(1500);
 		check(await page.evaluate(name => document.getElementById('warn').hidden && document.getElementById('sound').textContent.endsWith(': ' + name), name) && await look(0) > 1000, `goes on with the ${name} sound`);
 	}
+	await page.click('#tab-tune');
+	await page.evaluate(() => { const s = document.getElementById('recordings'); s.value = 0.4; s.dispatchEvent(new Event('input', { bubbles: true })); });
+	await wait(400);
+	check(await page.evaluate(() => document.querySelector('label[for=recordings] b').textContent == '40%' && document.getElementById('warn').hidden) && await look(0) > 1000, 'mixes in less of the recordings');
 	await page.click('#key');
 	await wait(3500);
 	check(await look(10) == 1, 'the key stops it');

@@ -1,0 +1,98 @@
+#include "turbo_sound.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ngen {
+
+static constexpr float PI = 3.14159265f;
+
+TurboState turbo_state_from(const CarEngine &engine, float seat) {
+	TurboState s;
+	if (!engine.turbo.has_turbo)
+		return s;
+	s.spin = float(engine.turbo.spin);
+	s.full_hz = float(engine.turbo.full_shaft_rpm / 60);
+	s.bar = float(engine.turbo.max_boost_bar);
+	s.gas = float(engine.opened);
+	s.seat = seat;
+	s.vents = engine.vents;
+	s.vented = float(engine.vented_share);
+	s.chatters = engine.vent_chatters;
+	return s;
+}
+
+float TurboSound::noise() {
+	luck ^= luck << 13;
+	luck ^= luck >> 7;
+	luck ^= luck << 17;
+	return float(int64_t(luck)) / 9.2233720e18f;
+}
+
+// As loud at every pitch and every width.
+float TurboSound::Band::pass(float in, float hz, float narrow, float rate) {
+	hz = std::min(hz, 0.4f * rate);
+	const float g = std::tan(PI * hz / rate), k = 1 / narrow;
+	const float middle = (a + g * (in - b)) / (1 + g * (g + k));
+	const float low = b + g * middle;
+	a = 2 * middle - a, b = 2 * low - b;
+	return middle * k * std::sqrt(narrow * rate / hz) * 1.38f;
+}
+
+void TurboSound::add(const TurboState &wanted, float loud, float rate, float *out, int count) {
+	if (wanted.vents > vents && wanted.vented > 0.2f) {
+		left = std::min(wanted.vented, 1.2f);
+		chatters = wanted.chatters;
+		open = beat = 0;
+		pace = 1 + 0.12f * noise(); // No two of them are alike.
+	}
+	vents = wanted.vents;
+	if (wanted.bar <= 0 && left < 1e-3f && spin < 1e-3f)
+		return;
+	const float quick = 1 - std::exp(-2 * PI * 12 / rate), slow = 1 - std::exp(-2 * PI * 3 / rate);
+	const float size = std::sqrt(std::clamp(wanted.bar, 0.4f, 2.0f));
+	// The pipes behind a big turbo hold more air, and on the gas the engine takes what is left of it.
+	const float empties = (chatters ? 0.34f : 0.15f) * size / (1 + 6 * std::max(0.0f, wanted.gas - 0.2f));
+	const float fades = std::exp(-1 / (empties * rate));
+	for (int i = 0; i < count; i++) {
+		spin += (wanted.spin - spin) * quick;
+		seat += (wanted.seat - seat) * quick;
+		loud_now += (loud - loud_now) * quick;
+		const float strength = loud_now * size * (1 + 0.7f * seat);
+
+		// --- The shaft is never balanced perfectly, so it hums once a turn. The blades are far above what
+		// can be heard, but the air rushes through them.
+		drift += (noise() - drift) * slow;
+		const float hz = std::max(wanted.full_hz, 1.0f) * spin * (1 + 0.25f * drift);
+		turn += std::min(hz / rate, 0.45f);
+		turn -= std::floor(turn);
+		const float push = spin * spin * std::min(spin, 1.1f);
+		const float hiss = noise();
+		float sound = push * 0.026f * (std::sin(2 * PI * turn) + 0.18f * std::sin(4 * PI * turn));
+		sound += push * 0.009f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
+
+		// --- The air that has to go somewhere when the throttle closes.
+		if (left > 1e-3f) {
+			left *= fades;
+			open += (1 - open) * std::min(1.0f, 220 / rate);
+			if (chatters) {
+				// It goes back through the wheel in puffs, slower and slower as the pressure falls.
+				beat += pace * (11 + 13 * left) / rate;
+				beat -= std::floor(beat);
+				const float puff = std::min(beat / 0.07f, 1.0f) * std::exp(-4.5f * beat) * std::min((1 - beat) / 0.05f, 1.0f);
+				const float hot = std::sqrt(left) * open * puff;
+				sound += 0.13f * hot * air.pass(hiss, pace * (420 + 700 * left + 800 * puff), 1.5f, rate);
+				sound += 0.09f * hot * throat.pass(noise(), pace * 260, 2.2f, rate);
+			} else {
+				// A valve lets it out in one sigh that gets lower.
+				sound += 0.085f * left * open * air.pass(hiss, pace * (520 + 1500 * left), 0.9f, rate);
+				sound += 0.035f * left * open * throat.pass(noise(), pace * 330, 1.2f, rate);
+			}
+		}
+		out[i] = std::clamp(out[i] + strength * sound, -1.0f, 1.0f);
+	}
+	if (left <= 1e-3f)
+		left = 0;
+}
+
+} // namespace ngen

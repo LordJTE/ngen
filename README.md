@@ -7,7 +7,7 @@ turns that into its sound, its torque and power, and the numbers a car game need
 |---|---|---|---|
 | ![Rev counter, pistons and pedals](docs/drive.png) | ![The moving parts in 3D](docs/engine.png) | ![Torque and power curves](docs/dyno.png) | ![Sliders for the parts](docs/tune.png) |
 
-- **Sound from the gas itself.** No recordings: change the exhaust and it sounds different.
+- **Sound from the gas itself.** No recordings of engines: change the exhaust and it sounds different.
 - **See it move.** The crankshaft, rods, pistons, valves and cams in 3D and slow motion, with each engine's own sizes, layout and timing.
 - **A dyno.** Twelve engines fitted to the published torque and power of the real car, and two made up.
 - **Parts that matter.** Boost, compression, cams, intake length, exhaust and silencer, with the trade-offs of a real engine: long cams give up torque low down for power at the top, and too much compression with boost makes it knock.
@@ -31,7 +31,8 @@ Everything else is under [Releases](../../releases/latest). Nothing has to be in
 ![Ngen Studio](docs/studio.png)
 
 Arrows or WASD are the pedals, E and Q change gear, F switches the automatic, space is the handbrake, and R changes
-between the realistic sound and that of the game Gunkride. A gamepad works too. On a phone, press the gas high up
+between the realistic sound, that of the game Gunkride, and the realistic one played through a real pipe and street
+with a slider for how much. A gamepad works too. On a phone, press the gas high up
 for more of it.
 
 Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.

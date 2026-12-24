@@ -120,6 +120,9 @@ public:
 	double misfire_rate = 0, air = 0, opened = 0, throttle_pos = 0, last_shaft_torque = 0;
 	double pop_flash = 0, vent_flash = 0;
 	bool vent_chatters = false;
+	// Goes up each time the turbo lets its air out, and how much of the pressure that was.
+	unsigned vents = 0;
+	double vented_share = 0;
 
 private:
 	double step_core(double gas, double external_load, double car_speed, bool allow_crank, double delta, bool locked = false);

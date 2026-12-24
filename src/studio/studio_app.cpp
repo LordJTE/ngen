@@ -81,7 +81,9 @@ bool StudioApp::start(bool silent, std::string &why) {
 	if (!silent)
 		load_saved();
 	audio.volume = volume;
-	esim_set_sound(sim, realistic ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+	esim_set_recordings(sim, recordings);
+	esim_set_turbo_sound(sim, turbo);
+	set_sound(sound);
 	const std::vector<double> kept = values;
 	choose(name);
 	if (kept.size() == values.size() && kept != values) {
@@ -121,10 +123,11 @@ void StudioApp::set_part(size_t which, double value) {
 	tune();
 }
 
-void StudioApp::set_realistic(bool on) {
-	realistic = on;
-	if (!esim_set_sound(sim, on ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME)) {
-		realistic = false;
+void StudioApp::set_sound(int which) {
+	sound = std::clamp(which, 0, 2);
+	if (!esim_set_sound(sim, esim_sound_t(sound))) {
+		sound = ESIM_SOUND_GAME;
+		esim_set_sound(sim, ESIM_SOUND_GAME);
 		trouble = "This engine can't play the realistic sound.";
 	}
 }
@@ -180,7 +183,7 @@ void StudioApp::event(const SDL_Event &event) {
 			case SDL_SCANCODE_F: automatic = !automatic; break;
 			case SDL_SCANCODE_I: ignition = !ignition; break;
 			case SDL_SCANCODE_C: inside = !inside; break;
-			case SDL_SCANCODE_R: set_realistic(!realistic); break;
+			case SDL_SCANCODE_R: set_sound((sound + 1) % 3); break;
 			default: break;
 		}
 }
@@ -233,7 +236,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "parts", values }, { "realistic", realistic }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -254,7 +257,10 @@ void StudioApp::load_saved() {
 		for (size_t i = 0; i < values.size(); i++)
 			if (all[i].fits(known))
 				values[i] = std::clamp(values[i], all[i].low, all[i].high);
-		realistic = saved.value("realistic", realistic);
+		// It used to be a switch with two sides.
+		sound = std::clamp(saved.value("sound", int(saved.value("realistic", true))), 0, 2);
+		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
+		turbo = std::clamp(saved.value("turbo", turbo), 0.0f, 1.0f);
 		inside = saved.value("inside", inside);
 		automatic = saved.value("automatic", automatic);
 		volume = std::clamp(saved.value("volume", volume), 0.0f, 1.0f);
@@ -360,13 +366,23 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 	ImGui::PushTextWrapPos();
 	ImGui::TextDisabled("%s", built.about.c_str());
 	ImGui::PopTextWrapPos();
-	bool real = realistic;
-	if (ImGui::Checkbox("Realistic sound", &real)) {
-		set_realistic(real);
-		save();
+	static const char *const SOUNDS[] = { "Gunkride's sound", "Realistic sound", "With real recordings" };
+	if (ImGui::BeginCombo("##which sound", SOUNDS[sound])) {
+		for (int i = 0; i < 3; i++)
+			if (ImGui::Selectable(SOUNDS[i], i == sound)) {
+				set_sound(i);
+				save();
+			}
+		ImGui::EndCombo();
 	}
-	ImGui::SetItemTooltip("Off sounds like the game Gunkride. The R key switches too.");
-	ImGui::SameLine();
+	ImGui::SetItemTooltip("The R key switches too. The third one plays the engine through a real pipe and street.");
+	if (sound == ESIM_SOUND_RECORDED) {
+		float share = recordings * 100;
+		if (slim_slider("Real recordings", "None sounds like the realistic sound.", share, 0, 100, "%.0f%%"))
+			esim_set_recordings(sim, recordings = share / 100);
+		if (ImGui::IsItemDeactivatedAfterEdit())
+			save();
+	}
 	if (ImGui::Checkbox("In the car", &inside))
 		save();
 	float loud = volume * 100;
@@ -374,6 +390,13 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 		audio.volume = volume = loud / 100;
 	if (ImGui::IsItemDeactivatedAfterEdit())
 		save();
+	if (built.turbo.boost_bar > 0) {
+		float share = turbo * 100;
+		if (slim_slider("Turbo sound", "Its whistle, and the air it lets out when you lift.", share, 0, 100, "%.0f%%"))
+			esim_set_turbo_sound(sim, turbo = share / 100);
+		if (ImGui::IsItemDeactivatedAfterEdit())
+			save();
+	}
 	ImGui::Separator();
 	bool changed = false;
 	for (size_t i = 0; i < sliders().size(); i++) {

@@ -33,6 +33,8 @@ namespace
 		decltype(&esim_get_telemetry) GetTelemetry = nullptr;
 		decltype(&esim_get_gear) GetGear = nullptr;
 		decltype(&esim_set_sound) SetSound = nullptr;
+		decltype(&esim_set_recordings) SetRecordings = nullptr;
+		decltype(&esim_set_turbo_sound) SetTurboSound = nullptr;
 		decltype(&esim_preset_count) PresetCount = nullptr;
 		decltype(&esim_preset_name) PresetName = nullptr;
 
@@ -57,7 +59,8 @@ namespace
 			return Module && Find(Create, TEXT("esim_create")) && Find(Destroy, TEXT("esim_destroy")) && Find(LoadPreset, TEXT("esim_load_preset"))
 				&& Find(LoadJson, TEXT("esim_load_json")) && Find(SetControls, TEXT("esim_set_controls")) && Find(StepPhysics, TEXT("esim_step_physics"))
 				&& Find(RenderAudio, TEXT("esim_render_audio")) && Find(GetTelemetry, TEXT("esim_get_telemetry"))
-				&& Find(GetGear, TEXT("esim_get_gear")) && Find(SetSound, TEXT("esim_set_sound"))
+				&& Find(GetGear, TEXT("esim_get_gear")) && Find(SetSound, TEXT("esim_set_sound")) && Find(SetRecordings, TEXT("esim_set_recordings"))
+				&& Find(SetTurboSound, TEXT("esim_set_turbo_sound"))
 				&& Find(PresetCount, TEXT("esim_preset_count")) && Find(PresetName, TEXT("esim_preset_name"));
 		}
 	};
@@ -92,8 +95,10 @@ void UNgenEngineComponent::BeginPlay()
 	Handle = Library->Create(float(Rate));
 	if (!Handle)
 		return;
-	bSoundsRealistic = bRealisticSound;
-	Library->SetSound(Handle, bSoundsRealistic ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+	PlayingSound = EngineSound;
+	Library->SetSound(Handle, esim_sound_t(PlayingSound));
+	Library->SetRecordings(Handle, Recordings);
+	Library->SetTurboSound(Handle, TurboSound);
 	if (LoadPreset(Preset))
 		Start();
 }
@@ -139,11 +144,13 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!Handle)
 		return;
-	if (bSoundsRealistic != bRealisticSound)
+	if (PlayingSound != EngineSound)
 	{
-		bSoundsRealistic = bRealisticSound;
-		Ngen()->SetSound(Handle, bSoundsRealistic ? ESIM_SOUND_REALISTIC : ESIM_SOUND_GAME);
+		PlayingSound = EngineSound;
+		Ngen()->SetSound(Handle, esim_sound_t(PlayingSound));
 	}
+	Ngen()->SetRecordings(Handle, Recordings);
+	Ngen()->SetTurboSound(Handle, TurboSound);
 	const AActor* Car = GetOwner();
 	if (bSpeedFromOwner && Car)
 		ForwardSpeedCmPerS = float(FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()));

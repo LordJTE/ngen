@@ -43,7 +43,7 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 #dyno .row button,#tune .row button{background:#fff;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
 #dyno .row button[aria-pressed=true]{background:var(--ink);color:#fff}
-#sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:2px 28px}
+#sliders,.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:2px 28px}
 label{display:grid;grid-template-columns:1fr auto}
 label b{font-weight:700}
 input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ground);touch-action:pan-y}
@@ -102,6 +102,7 @@ h1{display:none}
 <p class="note" id="how"></p>
 </section>
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
+<div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="sliders"></div>
 <div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
 <p class="note" id="tuned">Changes play right away. The dyno then measures the engine again.</p>
@@ -135,7 +136,7 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0 };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6 };
 const SOUNDS = ['Gunkride', 'realistic', 'real recordings'];
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
 // It used to be a switch with two sides.
@@ -249,6 +250,11 @@ function toggles() {
 	$('seat').setAttribute('aria-pressed', saved.seat);
 	$('sound').setAttribute('aria-pressed', saved.sound > 0);
 	$('sound').textContent = 'Sound: ' + SOUNDS[saved.sound];
+	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['recordings', saved.sound == 2]]) {
+		$(id).parentNode.hidden = !fits;
+		$(id).value = saved[id];
+		$(id).parentNode.querySelector('b').textContent = saved[id] > 0 ? Math.round(saved[id] * 100) + '%' : 'off';
+	}
 	$('down').textContent = saved.automatic ? 'R / N' : 'Down';
 	$('up').textContent = saved.automatic ? 'N / D' : 'Up';
 }
@@ -264,6 +270,8 @@ $('sound').onclick = async () => {
 	const { error } = await player.ask('sound', { sound: saved.sound });
 	if (error) { saved.sound = 0; save(); toggles(); await player.ask('sound', { sound: 0 }); trouble("This engine can't play the realistic sounds."); }
 };
+for (const id of ['turbo', 'recordings'])
+	$(id).oninput = e => { saved[id] = +e.target.value; save(); toggles(); player.ask(id, { share: saved[id] }); };
 $('key').onclick = () => {
 	const stopped = look && look[10];
 	key = !!stopped || !key;
@@ -370,7 +378,7 @@ async function use(edited) {
 	settled = points;
 	showDyno();
 }
-$('engine').onchange = e => { clearTimeout(later); curve = null; saved.name = e.target.value; save(); sliders(); use(false); };
+$('engine').onchange = e => { clearTimeout(later); curve = null; saved.name = e.target.value; save(); toggles(); sliders(); use(false); };
 
 // --- Dyno
 let busy = false;
@@ -693,6 +701,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	// The heaviest engine picks the rate, so that none of them stutters.
 	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
 	await player.ask('sound', { sound: saved.sound });
+	for (const id of ['turbo', 'recordings']) await player.ask(id, { share: saved[id] });
 	toggles();
 	sliders();
 	await use(false);

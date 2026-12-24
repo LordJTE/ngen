@@ -72,8 +72,12 @@ public:
 
 	void set_preset(const String &name);
 	String get_preset() const { return preset; }
-	void set_realistic(bool on);
-	bool get_realistic() const { return realistic; }
+	void set_sound(int which);
+	int get_sound() const { return sound; }
+	void set_turbo_sound(double loudness);
+	double get_turbo_sound() const { return turbo_sound; }
+	void set_recordings(double share);
+	double get_recordings() const { return recordings; }
 
 #define NGEN_WISH(TYPE, NAME, VALUE) \
 	TYPE NAME = VALUE; \
@@ -112,7 +116,8 @@ private:
 	NgenSim sim;
 	esim_telemetry_t now{};
 	String preset = "subaru_impreza_wrx";
-	bool realistic = true;
+	int sound = ESIM_SOUND_REALISTIC;
+	double recordings = 1, turbo_sound = 0.6;
 	int in_gear = 0;
 };
 

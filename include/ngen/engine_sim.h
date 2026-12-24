@@ -104,7 +104,9 @@ typedef struct esim_telemetry {
 
 typedef enum esim_sound {
     ESIM_SOUND_GAME = 0,       /* As in the game Gunkride */
-    ESIM_SOUND_REALISTIC = 1   /* Closer to a real car, for a little more work */
+    ESIM_SOUND_REALISTIC = 1,  /* Closer to a real car, for a little more work */
+    ESIM_SOUND_RECORDED = 2    /* That one, played through recordings of a real pipe and street. Credit
+                                  their makers when you share it, see CREDITS.md */
 } esim_sound_t;
 
 typedef struct esim_engine_info {
@@ -140,6 +142,12 @@ NGEN_API int esim_tune_json(esim_handle_t* ctx, const char* json_utf8);
 NGEN_API uint32_t esim_get_json(esim_handle_t* ctx, char* out_utf8, uint32_t size);
 /* Can be changed at any time, and fades over. */
 NGEN_API int esim_set_sound(esim_handle_t* ctx, esim_sound_t sound);
+/* How much of the recordings is heard in ESIM_SOUND_RECORDED, from 0 to 1 (the usual). At 0 it sounds
+   like the realistic one. Slides evenly, so it can follow a slider. */
+NGEN_API void esim_set_recordings(esim_handle_t* ctx, float share);
+/* How loud the turbo is beside the engine: its whistle, and the air it lets out. From 0 to 1, and usually
+   0.6. The sound of the engine itself stays the same. */
+NGEN_API void esim_set_turbo_sound(esim_handle_t* ctx, float loudness);
 NGEN_API void esim_set_torque_mode(esim_handle_t* ctx, esim_torque_mode_t mode);
 NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
 

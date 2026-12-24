@@ -17,6 +17,11 @@ struct Voice {
 	std::unique_ptr<live::Engine> old;
 	std::unique_ptr<RealVoice> real;
 
+	// How much of the recordings is heard in Recorded, 0 to 1. Costs nothing, so the audio thread may ask it.
+	void set_recordings(float share) {
+		if (real)
+			real->recordings = share;
+	}
 	bool load(const EngineSpec &spec, float rate, Sound which) {
 		if (which == Sound::Gunkride) {
 			old = std::make_unique<live::Engine>();

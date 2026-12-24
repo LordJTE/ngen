@@ -8,6 +8,14 @@
 
 struct esim_handle;
 
+UENUM(BlueprintType)
+enum class ENgenSound : uint8
+{
+	Gunkride,
+	Realistic,
+	RealRecordings UMETA(DisplayName = "With real recordings")
+};
+
 /**
  * A car engine. Put it on the car, set the pedals each tick, and give WheelTorqueNm to the driven
  * wheels. It plays its own sound from where it sits.
@@ -23,9 +31,15 @@ public:
 	/** One of the built in engines, such as subaru_impreza_wrx or nissan_laurel_c33. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ngen", meta = (GetOptions = "GetPresetNames"))
 	FString Preset = TEXT("subaru_impreza_wrx");
-	/** Closer to a real car, for a little more work. Off sounds like the game Gunkride. */
+	/** Real recordings plays the realistic one through a real pipe and street. Credit their makers, see the plugin's LICENSE. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen")
-	bool bRealisticSound = true;
+	ENgenSound EngineSound = ENgenSound::Realistic;
+	/** How much of the recordings is heard with that sound. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
+	float Recordings = 1;
+	/** How loud the turbo is beside the engine: its whistle, and the air it lets out. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
+	float TurboSound = 0.6f;
 
 	// --- What the driver does
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Input", meta = (ClampMin = 0, ClampMax = 1))
@@ -103,5 +117,5 @@ private:
 	// Held while a block is rendered, so that the engine can't be taken away under the audio thread.
 	FCriticalSection Door;
 	esim_handle* Handle = nullptr;
-	bool bSoundsRealistic = false;
+	ENgenSound PlayingSound = ENgenSound::Gunkride;
 };

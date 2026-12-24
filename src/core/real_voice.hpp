@@ -35,6 +35,8 @@ public:
 	RealMix mix;
 	// Plays the exhaust through recordings of real things instead of made up echoes. Set it before load().
 	bool recorded = false;
+	// How much of the recordings is heard then. 0 is as good as the made up echoes alone. May change at any time.
+	float recordings = 1;
 	float loudest = 0; // Before it is evened out, like Engine::loudest.
 	live::Engine gas;
 
@@ -65,6 +67,8 @@ private:
 	std::array<float, Convolver::LATE> pipe_wait{};
 	size_t pipe_at = 0;
 	float pipe_loud[2] = { 0, 0 };
+	float heard = -1; // Follows recordings without a click. Below 0 it has yet to start.
+	Low street_ground;
 	Low shake_slow, shake_slower, shake_in, loud_wave, hunt_slow, hunt_slower;
 	Low rush_low, rush_high, rush_dark, speed_mean, seat_dull, rumble, ground[2], band_low, band_high;
 	Power exhaust_power, speed_power, block_power, tick_power, out_power;

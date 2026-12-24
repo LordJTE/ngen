@@ -140,7 +140,7 @@ int main(int count, char **words) {
 					if (frame == 60) snap("idle"), app->pretend(1, 0);
 					if (frame == 260) snap("drive"), app->set_part(0, 1.5), app->set_part(2, 24), app->show_plot(1);
 					if (frame == 420) snap("tuned"), app->show_plot(0);
-					if (frame == 560) snap("dyno"), app->set_realistic(false), app->choose("red_bull_rb1"), app->show_plot(2);
+					if (frame == 560) snap("dyno"), app->set_sound(ESIM_SOUND_RECORDED), app->choose("red_bull_rb1"), app->show_plot(2);
 					if (frame == 700) {
 						snap("v10");
 						printf("frames: %.1f ms of work each, the slowest %.1f ms\n", total / (frame - 5) * 1000, slowest * 1000);

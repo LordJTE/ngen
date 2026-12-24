@@ -34,8 +34,11 @@ for (int32 Wheel : { 2, 3 })
 
 ## Good to know
 
-- **Realistic Sound** switches between the realistic sound and that of the game Gunkride, also while it plays.
+- **Engine Sound** picks the realistic sound, that of the game Gunkride, or the realistic one played through real
+  recordings. **Recordings** is how much of those is heard. Both can change while it plays. With the recordings, name
+  their makers in your game: they are in the plugin's `ThirdParty/ngen/LICENSE`.
 - `Rpm`, `CurrentGear`, `BoostBar` and `ExhaustFlash` are for the gauges and flames.
+- **Turbo Sound** is how loud the turbo whistles and lets its air out. 0 switches that off.
 - For the sound to come from the car, give the component attenuation settings like any other sound.
 - The simulation takes up to two thirds of a core, for the V10. Use it for the player's car, and recordings of
   `ngen_cli --wav` for the others.
