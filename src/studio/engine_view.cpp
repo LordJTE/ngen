@@ -20,7 +20,7 @@ namespace {
 	DO(PFNGLGETSHADERIVPROC, glGetShaderiv) DO(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) DO(PFNGLCREATEPROGRAMPROC, glCreateProgram) \
 	DO(PFNGLATTACHSHADERPROC, glAttachShader) DO(PFNGLLINKPROGRAMPROC, glLinkProgram) DO(PFNGLGETPROGRAMIVPROC, glGetProgramiv) \
 	DO(PFNGLDELETESHADERPROC, glDeleteShader) DO(PFNGLUSEPROGRAMPROC, glUseProgram) DO(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
-	DO(PFNGLUNIFORMMATRIX4FVPROC, glUniformMatrix4fv) DO(PFNGLUNIFORM3FVPROC, glUniform3fv) DO(PFNGLUNIFORM1FPROC, glUniform1f) \
+	DO(PFNGLUNIFORMMATRIX4FVPROC, glUniformMatrix4fv) DO(PFNGLUNIFORM3FVPROC, glUniform3fv) DO(PFNGLUNIFORM3FPROC, glUniform3f) DO(PFNGLUNIFORM1FPROC, glUniform1f) DO(PFNGLUNIFORM4FPROC, glUniform4f) \
 	DO(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) DO(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) DO(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) \
 	DO(PFNGLGENBUFFERSPROC, glGenBuffers) DO(PFNGLBINDBUFFERPROC, glBindBuffer) DO(PFNGLBUFFERDATAPROC, glBufferData) \
 	DO(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) DO(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
@@ -46,26 +46,6 @@ float lift(float deg, float opens, float closes) {
 	return since < open ? powf(std::max(sinf(PI * since / open), 0.0f), 1.3f) : 0;
 }
 
-// Banks are degrees from upright.
-struct Layout {
-	std::vector<float> banks{ 0 };
-	int (*bank)(int) = [](int) { return 0; };
-	bool four = true, side = false; // Valves in each cylinder, and whether they stand beside it.
-};
-Layout layout_of(const std::string &name) {
-	if (name == "subaru_impreza_wrx")
-		return { { -90, 90 }, [](int i) { return i % 2; } };
-	if (name == "lancia_stratos")
-		return { { 32.5f, -32.5f }, [](int i) { return int(i > 2); }, false };
-	if (name == "red_bull_rb1")
-		return { { 45, -45 }, [](int i) { return int(i > 4); } };
-	if (name == "boss")
-		return { { -45, 45 }, [](int i) { return i % 2; } };
-	Layout plain;
-	plain.four = name != "volvo_240_turbo" && name != "porsche_944" && name != "jeep_willys" && name != "gunk";
-	plain.side = name == "jeep_willys";
-	return plain;
-}
 
 const char *VERTEX = R"(#version 330 core
 layout(location=0) in vec3 at; layout(location=1) in vec3 normal;
@@ -75,7 +55,8 @@ void main() { vec4 w = model * vec4(at, 1.); p = w.xyz; n = transpose(inverse(ma
 // Metal that mirrors a workshop with two long lamps.
 const char *PIXEL = R"(#version 330 core
 in vec3 n, p; out vec4 result;
-uniform vec3 eye, colour, glow; uniform float rough, metal, glass;
+uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain;
+vec3 dice(vec3 c) { c = fract(c * vec3(.1031, .103, .0973)); c += dot(c, c.yxz + 33.33); return fract((c.xxy + c.yxx) * c.zyx); }
 vec3 room(vec3 d, float r) {
 	vec3 c = mix(vec3(.10, .055, .05), vec3(.42, .43, .46), smoothstep(-.5, .9, d.y));
 	float wide = mix(.05, .55, r);
@@ -83,19 +64,30 @@ vec3 room(vec3 d, float r) {
 	return c + lamp * smoothstep(-.1, .7, d.y) * mix(2.6, .75, r) * vec3(1., .97, .92);
 }
 void main() {
-	vec3 v = normalize(eye - p), m = normalize(n);
-	if (dot(m, v) < 0.) m = -m;
+	// Cut open, everything on the near side of a plane is gone, and one sees the inside of the rest.
+	float over = dot(cut.xyz, p) - cut.w;
+	if (over > 0.) discard;
+	vec3 v = normalize(eye - p), m = normalize(n), paint = colour;
+	if (grain > 0.) {
+		vec3 spot = p * 550.;
+		float fine = clamp(1.4 - length(fwidth(spot)), 0., 1.) * grain;
+		vec3 c = floor(spot), k = smoothstep(0., 1., spot - c), bump = vec3(0.);
+		for (int i = 0; i < 8; i++) { vec3 o = vec3(i & 1, i >> 1 & 1, i >> 2); vec3 w = mix(1. - k, k, o); bump += dice(c + o) * w.x * w.y * w.z; }
+		m = normalize(m + (bump - .5) * fine * .55);
+	}
+	if (dot(m, v) < 0.) { m = -m; if (cut.xyz != vec3(0.)) paint *= .3; }
+	if (cut.xyz != vec3(0.) && over > -.0022) paint = vec3(.95, .58, .03);
 	float f = pow(1. - clamp(dot(m, v), 0., 1.), 5.), lamp = max(dot(m, normalize(vec3(.35, .8, .5))), 0.);
 	if (glass > 0.) {
 		float rim = pow(1. - min(abs(dot(m, v)), 1.), 2.5);
-		vec3 c = room(reflect(-v, m), .15) * (.15 + rim) + colour * .1 + glow;
+		vec3 c = room(reflect(-v, m), .15) * (.15 + rim) + paint * .1 + glow;
 		float a = clamp(glass + rim * .5 + max(glow.r, glow.b), 0., .92);
 		result = vec4(pow(min(c, vec3(1.)), vec3(.4545)) * a, a);
 		return;
 	}
-	vec3 base = mix(vec3(.04), colour, metal);
+	vec3 base = mix(vec3(.04), paint, metal);
 	vec3 c = room(reflect(-v, m), rough) * (base + (1. - base) * f * (1. - rough * .7));
-	c += colour * (1. - metal * .75) * (lamp * .9 + .22) + glow;
+	c += paint * (1. - metal * .75) * (lamp * .9 + .22) + glow;
 	c = c / (1. + max(max(c.r, c.g), c.b) * .25);
 	result = vec4(pow(min(c, vec3(1.)), vec3(.4545)), 1.);
 })";
@@ -113,10 +105,12 @@ struct Cylinder {
 
 struct EngineView::Parts {
 	GLuint program = 0;
-	GLint model = 0, view = 0, eye = 0, colour = 0, glow = 0, rough = 0, metal = 0, glass = 0;
+	GLint model = 0, view = 0, eye = 0, colour = 0, glow = 0, rough = 0, metal = 0, glass = 0, grain = 0, cut = 0;
 	std::vector<Mesh> made;
 	Mesh cheek, pin, main, conrod, piston, grooves, wrist, liner, rim, gas, in, out, cup, coil, shaft, lobe_in, lobe_out, pulley, wheel;
-	Layout plan;
+	EngineLayout plan;
+	EngineBody body; // Its corners are only in the meshes.
+	std::vector<Mesh> around;
 	ValveSpec valves;
 	std::vector<Cylinder> cylinders;
 	float B = 0, R = 0, L = 0, wide = 0, web = 0, head = 0, skirt = 0, deck = 0, open = 0, tall = 0, base = 0, first = 0, last = 0, span = 1, up = 0, mid = 0;
@@ -159,10 +153,29 @@ struct EngineView::Parts {
 		glDrawArrays(GL_TRIANGLES, 0, m.count);
 	}
 	// Where a valve sits, with its stem along Y.
-	M4 seat(const M4 &bank, float x, int sign) const {
+	M4 seat(const M4 &bank, size_t which, float x, int sign) const {
 		if (plan.side) // Beside the cylinder they stand upside down and open upwards.
 			return bank * move(x, deck + B * .02f, B * .78f) * turn_x(PI);
-		return bank * move(x, deck + B * .03f, sign * B * (plan.four ? .2f : .24f)) * turn_x(sign * (plan.four ? .3f : .42f));
+		if (plan.single)
+			return bank * move(x, deck + B * .03f, 0);
+		const float s = float(sign) * plan.intake_side(which);
+		return bank * move(x, deck + B * .03f, s * B * (four() ? .2f : .24f)) * turn_x(s * (four() ? .3f : .42f));
+	}
+	bool four() const { return plan.valves == 4; }
+	// What is around the moving parts, whole or without the half that is towards the eye.
+	void draw_body(float crank, float yaw, bool open) const {
+		gl.glUniform1f(glass, 0);
+		gl.glUniform3f(glow, 0, 0, 0);
+		const float side = !body.cut_top && cosf(yaw) < 0 ? -1.0f : 1.0f;
+		for (size_t i = 0; i < around.size(); i++) {
+			const BodyPart &p = body.parts[i];
+			const bool whole = !open || p.turns != 0; // What turns is never cut.
+			whole ? gl.glUniform4f(cut, 0, 0, 0, 1) : gl.glUniform4f(cut, body.cut[0] * side, body.cut[1] * side, body.cut[2] * side, 0);
+			gl.glUniform1f(grain, p.grain);
+			part(around[i], move(0, p.y, p.z) * turn_x(-crank * p.turns * RAD), { { p.colour[0], p.colour[1], p.colour[2] }, p.rough, p.metal });
+		}
+		gl.glUniform1f(grain, 0);
+		gl.glUniform4f(cut, 0, 0, 0, 1);
 	}
 };
 
@@ -196,7 +209,7 @@ bool EngineView::start() {
 	auto place = [&](const char *name) { return gl.glGetUniformLocation(program, name); };
 	it->program = program;
 	it->model = place("model"), it->view = place("view"), it->eye = place("eye"), it->colour = place("colour");
-	it->glow = place("glow"), it->rough = place("rough"), it->metal = place("metal"), it->glass = place("glass");
+	it->glow = place("glow"), it->rough = place("rough"), it->metal = place("metal"), it->glass = place("glass"), it->grain = place("grain"), it->cut = place("cut");
 	return true;
 }
 
@@ -207,12 +220,16 @@ void EngineView::build(const EngineSpec &spec) {
 	e.clear();
 	trace.fill(1e5f);
 	heard.fill(false);
-	e.plan = layout_of(spec.name);
-	if (spec.block.vee >= 0) {
-		const float half = float(spec.block.vee) / 2;
-		e.plan = {};
-		if (half > 0)
-			e.plan = { { -half, half }, [](int i) { return i % 2; } };
+	e.body = make_body(spec);
+	e.plan = e.body.layout;
+	e.around.clear();
+	for (BodyPart &p : e.body.parts) {
+		Shape shape;
+		shape.reserve(p.corners.size() / 6);
+		for (size_t i = 0; i < p.corners.size(); i += 6)
+			shape.push_back({ { p.corners[i], p.corners[i + 1], p.corners[i + 2] }, { p.corners[i + 3], p.corners[i + 4], p.corners[i + 5] } });
+		e.around.push_back(e.mesh(shape));
+		p.corners = {};
 	}
 	e.valves = spec.valves;
 	e.rotary.reset();
@@ -242,7 +259,7 @@ void EngineView::build(const EngineSpec &spec) {
 	float low = 1e9f, high = -1e9f;
 	for (int i = 0; i < count; i++) {
 		Cylinder &c = e.cylinders[size_t(i)];
-		c.bank = e.plan.bank(i);
+		c.bank = e.plan.bank[size_t(i)];
 		c.tilt = e.plan.banks[size_t(c.bank)] * RAD;
 		c.x = places[c.bank]++ * pitch + (e.vee ? (c.bank ? 1 : -1) * (wide / 2 + web * .12f) : 0);
 		low = std::min(low, c.x), high = std::max(high, c.x);
@@ -304,8 +321,8 @@ void EngineView::build(const EngineSpec &spec) {
 	e.liner = e.mesh(lathe({ { B * .502f, 0 }, { B * .502f, 1 } }, 56));
 	e.rim = e.mesh(ring(B * .502f, B * .545f, B * .03f));
 	e.gas = e.mesh(lathe({ { 0, 0 }, { B * .488f, 0 }, { B * .488f, 1 }, { 0, 1 } }, 40));
-	e.in = e.mesh(valve(B * (e.plan.four ? .178f : .235f)));
-	e.out = e.mesh(valve(B * (e.plan.four ? .152f : .2f)));
+	e.in = e.mesh(valve(B * (e.four() ? .178f : .235f)));
+	e.out = e.mesh(valve(B * (e.four() ? .152f : .2f)));
 	e.cup = e.mesh(lathe({ { 0, tall + B * .012f }, { B * .13f, tall + B * .012f }, { B * .13f, tall - B * .05f }, { B * .105f, tall - B * .05f }, { B * .105f, tall - B * .01f }, { 0, tall - B * .01f } }, 26));
 	e.coil = e.mesh(spring(B * .095f, B * .013f, 5));
 	e.shaft = e.mesh(along(rod(B * .1f, 1, 24), 1));
@@ -335,6 +352,8 @@ void EngineView::build(const EngineSpec &spec) {
 	e.up = (upwards - wheel_r) / 2;
 	e.mid = (e.first + e.last) / 2 - B * .06f;
 }
+
+double EngineView::best_turn() const { return it->body.turn; }
 
 void EngineView::learn(const esim_cyl_telemetry_t *cylinders, unsigned count) {
 	for (unsigned i = 0; i < count; i++) {
@@ -377,13 +396,21 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	glDisable(GL_BLEND);
 	glDisable(GL_CULL_FACE);
 	gl.glUseProgram(e.program);
+	const bool dressed = !e.around.empty() && shown != Inside;
+	const std::array<float, 3> &lo = e.body.low, &hi = e.body.high;
+	const float around = hypotf(hypotf(hi[0] - lo[0], hi[1] - lo[1]), hi[2] - lo[2]) * .84f;
+	const V3 middle = dressed ? V3{ (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2 } : V3{ e.mid, e.up, 0 };
 	// Far enough to see all of it, in a tall picture as well as in a wide one.
-	const float zoom = 3.2f, a = float(width) / height, distance = e.span * zoom * .5f * std::clamp(1 / a, 1.0f, 1.7f) / float(zoom_in), f = zoom * std::min(1.0f, a), n = distance * .05f, z = distance * 4;
+	const float zoom = 3.2f, a = float(width) / height, distance = (dressed ? around : e.span) * zoom * .5f * std::clamp(1 / a, 1.0f, 1.7f) / float(zoom_in), f = zoom * std::min(1.0f, a), n = distance * .05f, z = distance * 4;
 	const M4 lens{ { f / a, 0, 0, 0, 0, f, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0 } };
 	const float yaw = float(turn), pitch = float(tilt);
-	const V3 from{ e.mid + distance * cosf(pitch) * sinf(yaw), distance * sinf(pitch) + e.up, distance * cosf(pitch) * cosf(yaw) };
-	gl.glUniformMatrix4fv(e.view, 1, GL_FALSE, (lens * move(0, 0, -distance) * turn_x(pitch) * turn_y(-yaw) * move(-e.mid, -e.up, 0)).v);
+	const V3 from{ middle.x + distance * cosf(pitch) * sinf(yaw), distance * sinf(pitch) + middle.y, middle.z + distance * cosf(pitch) * cosf(yaw) };
+	gl.glUniformMatrix4fv(e.view, 1, GL_FALSE, (lens * move(0, 0, -distance) * turn_x(pitch) * turn_y(-yaw) * move(-middle.x, -middle.y, -middle.z)).v);
 	gl.glUniform3fv(e.eye, 1, &from.x);
+	gl.glUniform1f(e.grain, 0);
+	gl.glUniform4f(e.cut, 0, 0, 0, 1);
+	if (dressed)
+		e.draw_body(float(crank), yaw, shown == Cut);
 
 	const float B = e.B, R = e.R, L = e.L, deck = e.deck, half = (e.wide + e.web) / 2;
 	struct Soft {
@@ -413,9 +440,12 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	}
 	const M4 main = turn_x(-float(crank) * RAD);
 	if (!e.rotary) {
-	e.part(e.wheel, move(e.last + B * .12f, 0, 0) * main, STEEL);
-	e.part(e.pulley, move(e.first - B * .2f, 0, 0) * main, IRON);
+	e.part(e.wheel, move(e.last + B * .12f, 0, 0) * main * size(1, e.body.wheel, e.body.wheel), STEEL);
+	e.part(e.pulley, move(dressed ? e.body.pulley_x : e.first - B * .2f, 0, 0) * main * size(1, e.body.pulley, e.body.pulley), IRON);
+	const bool inside = shown != Whole || !dressed;
 	for (const Cylinder &c : e.cylinders) {
+		if (!inside)
+			break;
 		const float deg = float(fmod(crank - c.at + 720, 720)), t = deg * RAD;
 		// All of this is upright, and then leans over with its bank.
 		const M4 bank = move(c.x, 0, 0) * turn_x(c.tilt), throws = bank * turn_x(-t);
@@ -432,8 +462,8 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 		const float ins = lift(deg, float(e.valves.intake_opens), float(e.valves.intake_closes)), outs = lift(deg, float(e.valves.exhaust_opens), float(e.valves.exhaust_closes));
 		for (int sign : { 1, -1 }) {
 			const float opened = (sign > 0 ? ins : outs) * e.open;
-			for (int k = 0; k < (e.plan.four ? 2 : 1); k++) {
-				const M4 seat = e.seat(bank, e.plan.side ? sign * .27f * B : e.plan.four ? (k ? .2f : -.2f) * B : 0, sign), valve = seat * move(0, -opened, 0);
+			for (int k = 0; k < (e.four() ? 2 : 1); k++) {
+				const M4 seat = e.seat(bank, size_t(c.bank), (e.plan.side ? sign * .27f : e.plan.single ? sign * .25f : e.four() ? (k ? .2f : -.2f) : 0) * B, sign), valve = seat * move(0, -opened, 0);
 				e.part(sign > 0 ? e.in : e.out, valve, sign > 0 ? INLET : OUTLET);
 				e.part(e.cup, valve, STEEL);
 				const float low = B * .42f, top = e.tall - B * .03f - opened;
@@ -457,11 +487,12 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	// The bearings and the camshafts go all the way through.
 	const float length = e.last - e.first;
 	const int bearings = int(e.cylinders.size()) / (e.vee ? 2 : 1);
-	for (int i = 0; i <= bearings; i++)
+	for (int i = 0; inside && i <= bearings; i++)
 		e.part(e.main, move(e.first + length * i / bearings, 0, 0) * main * size(B * .2f, 1, 1), STEEL);
-	for (size_t b = 0; b < e.plan.banks.size(); b++)
+	for (size_t b = 0; inside && b < e.plan.banks.size(); b++)
 		for (int sign : { 1, -1 })
-			e.part(e.shaft, e.seat(turn_x(e.plan.banks[b] * RAD), 0, sign) * move(0, e.tall + B * .012f + e.base, 0) * turn_x(-float(crank) * RAD / 2) * size(length, 1, 1), CAM);
+			if (sign > 0 || !(e.plan.single || e.plan.side))
+				e.part(e.shaft, e.seat(turn_x(e.plan.banks[b] * RAD), b, 0, sign) * move(0, e.tall + B * .012f + e.base, 0) * turn_x(-float(crank) * RAD / 2) * size(length, 1, 1), CAM);
 
 	}
 

@@ -174,6 +174,7 @@ void StudioApp::take(const EngineSpec &spec, bool keep_going) {
 	dirty = false;
 	trouble.clear();
 	view.build(built);
+	view.turn = view.best_turn(), view.tilt = 0.42, view.zoom_in = 1;
 	read_dyno();
 	original = measured;
 }
@@ -298,7 +299,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -332,6 +333,7 @@ void StudioApp::load_saved() {
 		automatic = saved.value("automatic", automatic);
 		volume = std::clamp(saved.value("volume", volume), 0.0f, 1.0f);
 		pace = std::clamp(saved.value("pace", pace), 0.0f, 1.0f);
+		view.shown = std::clamp(saved.value("view", view.shown), 0, 2);
 	} catch (const nlohmann::json::exception &) {
 		values.clear();
 	}
@@ -397,13 +399,30 @@ void StudioApp::frame(double seconds) {
 	ImGui::PushStyleColor(ImGuiCol_Text, FACE);
 	ImGui::TextUnformatted(text);
 	ImGui::PopStyleColor();
+	// All of the engine, without its near half, or only what moves.
+	const char *shown[] = { "Whole", "Cut open", "Moving parts" };
+	const float buttons = 236;
 	ImGui::SameLine(170);
-	ImGui::SetNextItemWidth(w - 170);
+	ImGui::SetNextItemWidth(std::max(40.0f, w - 170 - buttons - 12));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { 0, 2 });
 	ImGui::SliderFloat("##pace", &pace, 0, 1, "", ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp);
 	ImGui::PopStyleVar();
 	if (ImGui::IsItemDeactivatedAfterEdit())
 		save();
+	for (int i = 0; i < 3; i++) {
+		ImGui::SameLine(i ? 0 : std::max(222.0f, w - buttons), i ? 4 : 0);
+		const bool on = view.shown == i;
+		if (on) {
+			ImGui::PushStyleColor(ImGuiCol_Button, FACE);
+			ImGui::PushStyleColor(ImGuiCol_Text, INK);
+		}
+		if (ImGui::Button(shown[i])) {
+			view.shown = i;
+			save();
+		}
+		if (on)
+			ImGui::PopStyleColor(2);
+	}
 	ImGui::End();
 	ImGui::PopStyleVar();
 	const ImGuiIO &io = ImGui::GetIO();

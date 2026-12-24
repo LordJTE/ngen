@@ -3,12 +3,8 @@
 //
 // A real engine turns many times between two pictures, so this has its own, slower crank. What glows
 // in the cylinders is the pressure that the gas sums gave at the same degree of the crank.
-const LAYOUTS = {
-	// Banks are degrees from upright, and bank says which one each cylinder is in.
-	subaru_impreza_wrx: { banks: [-90, 90], bank: i => i % 2 }, lancia_stratos: { banks: [32.5, -32.5], bank: i => +(i > 2), valves: 2 },
-	red_bull_rb1: { banks: [45, -45], bank: i => +(i > 4) }, boss: { banks: [-45, 45], bank: i => i % 2 },
-	volvo_240_turbo: { valves: 2 }, porsche_944: { valves: 2 }, jeep_willys: { valves: 2, side: true }, gunk: { valves: 2 },
-};
+//
+// What is around them, and how the cylinders stand, comes from src/core/engine_body.cpp.
 function engine3d(canvas) {
 	const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
 	if (!gl) return null;
@@ -38,7 +34,8 @@ uniform mat4 model, view; out vec3 n, p;
 void main() { vec4 w = model * vec4(at, 1.); p = w.xyz; n = transpose(inverse(mat3(model))) * normal; gl_Position = view * w; }`));
 	gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
 in vec3 n, p; out vec4 result;
-uniform vec3 eye, colour, glow; uniform float rough, metal, glass;
+uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain;
+vec3 dice(vec3 c) { c = fract(c * vec3(.1031, .103, .0973)); c += dot(c, c.yxz + 33.33); return fract((c.xxy + c.yxx) * c.zyx); }
 vec3 room(vec3 d, float r) {
 	vec3 c = mix(vec3(.10, .055, .05), vec3(.42, .43, .46), smoothstep(-.5, .9, d.y));
 	float wide = mix(.05, .55, r);
@@ -46,25 +43,36 @@ vec3 room(vec3 d, float r) {
 	return c + lamp * smoothstep(-.1, .7, d.y) * mix(2.6, .75, r) * vec3(1., .97, .92);
 }
 void main() {
-	vec3 v = normalize(eye - p), m = normalize(n);
-	if (dot(m, v) < 0.) m = -m;
+	// Cut open, everything on the near side of a plane is gone, and one sees the inside of the rest.
+	float over = dot(cut.xyz, p) - cut.w;
+	if (over > 0.) discard;
+	vec3 v = normalize(eye - p), m = normalize(n), paint = colour;
+	if (grain > 0.) {
+		vec3 spot = p * 550.;
+		float fine = clamp(1.4 - length(fwidth(spot)), 0., 1.) * grain;
+		vec3 c = floor(spot), k = smoothstep(0., 1., spot - c), bump = vec3(0.);
+		for (int i = 0; i < 8; i++) { vec3 o = vec3(i & 1, i >> 1 & 1, i >> 2); vec3 w = mix(1. - k, k, o); bump += dice(c + o) * w.x * w.y * w.z; }
+		m = normalize(m + (bump - .5) * fine * .55);
+	}
+	if (dot(m, v) < 0.) { m = -m; if (cut.xyz != vec3(0.)) paint *= .3; }
+	if (cut.xyz != vec3(0.) && over > -.0022) paint = vec3(.95, .58, .03);
 	float f = pow(1. - max(dot(m, v), 0.), 5.), lamp = max(dot(m, normalize(vec3(.35, .8, .5))), 0.);
 	if (glass > 0.) {
 		float rim = pow(1. - abs(dot(m, v)), 2.5);
-		vec3 c = room(reflect(-v, m), .15) * (.15 + rim) + colour * .1 + glow;
+		vec3 c = room(reflect(-v, m), .15) * (.15 + rim) + paint * .1 + glow;
 		float a = clamp(glass + rim * .5 + max(glow.r, glow.b), 0., .92);
 		result = vec4(pow(min(c, vec3(1.)), vec3(.4545)) * a, a);
 		return;
 	}
-	vec3 base = mix(vec3(.04), colour, metal);
+	vec3 base = mix(vec3(.04), paint, metal);
 	vec3 c = room(reflect(-v, m), rough) * (base + (1. - base) * f * (1. - rough * .7));
-	c += colour * (1. - metal * .75) * (lamp * .9 + .22) + glow;
+	c += paint * (1. - metal * .75) * (lamp * .9 + .22) + glow;
 	c = c / (1. + max(max(c.r, c.g), c.b) * .25);
 	result = vec4(pow(min(c, vec3(1.)), vec3(.4545)), 1.);
 }`));
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-	const at = Object.fromEntries(['model', 'view', 'eye', 'colour', 'glow', 'rough', 'metal', 'glass'].map(n => [n, gl.getUniformLocation(program, n)]));
+	const at = Object.fromEntries(['model', 'view', 'eye', 'colour', 'glow', 'rough', 'metal', 'glass', 'grain', 'cut'].map(n => [n, gl.getUniformLocation(program, n)]));
 
 	// --- Shapes. Each is a list of corners with the way they face: x y z, nx ny nz.
 	const tri = (o, a, b, c) => o.push(...a, ...b, ...c);
@@ -139,15 +147,16 @@ void main() {
 
 	let e = null, crank = 0, slow = 1 / 20;
 	const trace = new Float32Array(180); // Pressure for every 4 degrees.
-	function build(spec, name) {
+	function build(spec, body) {
 		for (const m of made) { gl.deleteVertexArray(m.box); gl.deleteBuffer(m.data); }
 		made = [];
 		trace.fill(1e5);
 		if (spec.block.rotors > 0) {
 			e = rotary3d(spec.block, spec.valves, { mesh, part, all, move, size, turnX, slab, along, rod, ring, lathe, put, looks: LOOKS });
+			dress(body);
 			return;
 		}
-		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = { banks: [0], bank: () => 0, valves: 4, ...LAYOUTS[name], ...(b.vee > 0 ? { banks: [-b.vee / 2, b.vee / 2], bank: i => i % 2 } : {}) };
+		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = body.layout;
 		const count = b.fires.length, V = plan.banks.length > 1, wide = V ? B * .2 : B * .28, pitch = V ? B * 1.18 : B * 1.14, web = B * .11;
 		const pinR = max(B * .24, R * .35), mainR = B * .29, head = B * .34, skirt = B * .3; // Of the piston, above and below its pin.
 		const at = [];
@@ -155,7 +164,7 @@ void main() {
 		b.fires.forEach((c, i) => { at[c] = now; now += b.gaps?.length ? b.gaps[i] : 720 / count; });
 		const places = [0, 0], deck = R + L + head + B * .012, open = B * .115;
 		const cylinders = at.map((when, i) => {
-			const bank = plan.bank(i), k = places[bank]++;
+			const bank = plan.bank[i], k = places[bank]++;
 			return { at: when, bank, tilt: plan.banks[bank] * RAD, x: k * pitch + (V ? (bank ? 1 : -1) * (wide / 2 + web * .12) : 0) };
 		});
 		const middle = (max(...cylinders.map(c => c.x)) + min(...cylinders.map(c => c.x))) / 2;
@@ -200,11 +209,56 @@ void main() {
 		for (let i = 0; i < 3; i++) pulley.push(...put(along(rod(B * .07, B * .34, 6), B * .34), all(turnX(2 * PI * i / 3), move(0, B * .32, 0))));
 		m.gear = mesh(pulley);
 		const high = plan.side ? deck : deck + long + base * 2, reach = max(...plan.banks.map(a => abs(sin(a * RAD)))) * high, tall = max(...plan.banks.map(a => cos(a * RAD))) * high;
-		e = { mid: (first + last) / 2 - B * .06, B, S, R, L, V, wide, web, mainR, pinR, head, deck, open, long, base, cylinders, first, last, m, v, plan, four, span: max(last - first + B * .9, 1.1 * (tall + wheelR), reach * 1.5 + B), up: (tall - wheelR) / 2, skirt, count };
+		e = { mid: (first + last) / 2 - B * .06, B, S, R, L, V, wide, web, mainR, pinR, head, deck, open, long, base, cylinders, first, last, m, v, plan, four, span: max(last - first + B * .9, 1.1 * (tall + wheelR), reach * 1.5 + B), up: (tall - wheelR) / 2, skirt, count, sizes: body };
+		// Where the valves of one side stand, before the bank leans. In a V the intake is on the inside.
+		e.seat = (bank, sign) => {
+			const s = (V ? plan.banks[bank] > 0 : plan.mirrored) ? -sign : sign;
+			return plan.single ? move(0, deck + B * .03, 0) : all(move(0, deck + B * .03, s * B * (four ? .2 : .24)), turnX(s * (four ? .3 : .42)));
+		};
+		dress(body);
+	}
+	// Another engine is first seen from its best side. The same one with other parts stays as it is.
+	function show(spec, body) {
+		if (known != spec.name) { eye.turn = body.turn; eye.tilt = .42; eye.near = 1; }
+		known = spec.name;
+		build(spec, body);
+	}
+
+	// What is around the moving parts. One long list of corners, and which of them have which paint.
+	let around = null;
+	function dress(body) {
+		if (!body.parts.length) { around = null; return; }
+		const m = mesh(body.corners);
+		// The eight corners of its box say how far away one has to be.
+		const middle = [0, 1, 2].map(i => (body.low[i] + body.high[i]) / 2), wide = [0, 1, 2].map(i => body.high[i] - body.low[i]);
+		around = { m, body, middle, span: Math.hypot(...wide) * .76 };
+	}
+	function drawn(how) {
+		if (!around || how == 'inside') return;
+		gl.bindVertexArray(around.m.box);
+		gl.uniform3fv(at.glow, [0, 0, 0]);
+		gl.uniform1f(at.glass, 0);
+		let open = null; // What turns is never cut.
+		if (how == 'cut') {
+			const { cut, cut_top } = around.body, side = !cut_top && cos(eye.turn) < 0 ? -1 : 1;
+			open = [...cut.map(v => v * side), 0];
+		}
+		for (const p of around.body.parts) {
+			gl.uniformMatrix4fv(at.model, false, p.turns ? all(move(0, p.y, p.z), turnX(-crank * p.turns * RAD)) : move(0, p.y, p.z));
+			gl.uniform4fv(at.cut, open && !p.turns ? open : [0, 0, 0, 1]);
+			gl.uniform3fv(at.colour, p.colour);
+			gl.uniform1f(at.rough, p.rough);
+			gl.uniform1f(at.metal, p.metal);
+			gl.uniform1f(at.grain, p.grain);
+			gl.drawArrays(gl.TRIANGLES, p.first, p.count);
+		}
+		gl.uniform1f(at.grain, 0);
+		gl.uniform4f(at.cut, 0, 0, 0, 1);
 	}
 
 	// --- Drawing
-	const eye = { turn: .55, tilt: .22, near: 1 };
+	let known = null; // The engine that one looks at.
+	const eye = { turn: .55, tilt: .42, near: 1, how: 'whole' }; // How: whole, cut (open) or inside (only the moving parts).
 	function part(m, model, look, glow = null, glass = 0) {
 		const [colour, rough, metal] = look;
 		gl.uniformMatrix4fv(at.model, false, model);
@@ -237,14 +291,17 @@ void main() {
 		gl.disable(gl.BLEND);
 		gl.useProgram(program);
 		// Far enough to see all of it, in a tall picture as well as in a wide one.
-		const zoom = 3.2, far = e.span * zoom * .62 * max(1, min(1.7, h / w)) / eye.near, f = zoom, a = w / h, n = far * .05, z = far * 4;
+		const zoom = 3.2, how = around ? eye.how : 'inside', dressed = how != 'inside';
+		const [midX, midY, midZ] = dressed ? around.middle : [e.mid, e.up, 0], far = (dressed ? around.span : e.span) * zoom * .62 * max(1, min(1.7, h / w)) / eye.near, f = zoom, a = w / h, n = far * .05, z = far * 4;
 		const lens = new Float32Array([f / a * min(1, a) , 0, 0, 0, 0, f * min(1, a), 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]);
-		const from = [e.mid + far * cos(eye.tilt) * sin(eye.turn), far * sin(eye.tilt) + e.up, far * cos(eye.tilt) * cos(eye.turn)];
-		gl.uniformMatrix4fv(at.view, false, all(lens, move(0, 0, -far), turnX(eye.tilt), turnY(-eye.turn), move(-e.mid, -e.up, 0)));
+		const from = [midX + far * cos(eye.tilt) * sin(eye.turn), far * sin(eye.tilt) + midY, midZ + far * cos(eye.tilt) * cos(eye.turn)];
+		gl.uniformMatrix4fv(at.view, false, all(lens, move(0, 0, -far), turnX(eye.tilt), turnY(-eye.turn), move(-midX, -midY, -midZ)));
 		gl.uniform3fv(at.eye, from);
+		gl.uniform4f(at.cut, 0, 0, 0, 1);
+		drawn(how);
 		const soft = [];
 		if (e.draw) e.draw(crank, pressure, soft);
-		else pistons(soft);
+		else pistons(soft, how);
 		// See-through things last, from far to near.
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -253,11 +310,13 @@ void main() {
 		for (const s of soft.sort((a, b) => away(a) - away(b))) part(s.m, s.model, s.look, s.glow, s.glass);
 		gl.depthMask(true);
 	}
-	function pistons(soft) {
-		const { m, B, R, L, deck } = e, X = LOOKS, half = (e.wide + e.web) / 2;
+	function pistons(soft, how) {
+		const { m, B, R, L, deck } = e, X = LOOKS, half = (e.wide + e.web) / 2, dressed = how != 'inside';
 		const main = turnX(-crank * RAD);
-		part(m.wheel, all(move(e.last + B * .12, 0, 0), main), X.steel);
-		part(m.gear, all(move(e.first - B * .2, 0, 0), main), X.iron);
+		const { pulley, wheel } = e.sizes;
+		part(m.wheel, all(move(e.last + B * .12, 0, 0), main, size(1, wheel, wheel)), X.steel);
+		part(m.gear, all(move(dressed ? around.body.pulley_x : e.first - B * .2, 0, 0), main, size(1, pulley, pulley)), X.iron);
+		if (how == 'whole') return;
 		e.cylinders.forEach((c, i) => {
 			const deg = ((crank - c.at) % 720 + 720) % 720, t = deg * RAD;
 			// All of this is upright, and then leans over with its bank.
@@ -272,9 +331,9 @@ void main() {
 			part(m.wrist, all(piston), X.steel);
 			const ins = lift(deg, e.v.intake_opens, e.v.intake_closes), outs = lift(deg, e.v.exhaust_opens, e.v.exhaust_closes);
 			for (const [kind, sign, up] of [['in', 1, ins], ['out', -1, outs]]) {
-				for (const x of e.four ? [-.2, .2] : [0]) {
+				for (const x of e.four ? [-.2, .2] : [e.plan.single ? sign * .25 : 0]) {
 					// Beside the cylinder they stand upside down and open upwards.
-					const seat = e.plan.side ? all(bank, move((sign * .27) * B, deck + B * .02, B * .78), turnX(PI)) : all(bank, move(x * B, deck + B * .03, sign * B * (e.four ? .2 : .24)), turnX(sign * (e.four ? .3 : .42)));
+					const seat = e.plan.side ? all(bank, move((sign * .27) * B, deck + B * .02, B * .78), turnX(PI)) : all(bank, move(x * B, 0, 0), e.seat(c.bank, sign));
 					const v = all(seat, move(0, -up * e.open, 0));
 					part(m[kind], v, kind == 'in' ? X.inlet : X.outlet);
 					part(m.cup, v, X.steel);
@@ -299,8 +358,8 @@ void main() {
 		for (let x = e.first; x <= e.last + .001; x += long / (e.V ? e.count / 2 : e.count)) part(m.main, all(move(x, 0, 0), main, size(B * .2, 1, 1)), X.steel);
 		e.plan.banks.forEach((tilt, bank) => {
 			const some = e.cylinders.find(c => c.bank == bank), deg = crank - some.at;
-			for (const sign of [1, -1]) {
-				const lean = turnX(tilt * RAD), seat = e.plan.side ? all(lean, move(0, deck + B * .02, B * .78), turnX(PI)) : all(lean, move(0, deck + B * .03, sign * B * (e.four ? .2 : .24)), turnX(sign * (e.four ? .3 : .42)));
+			for (const sign of e.plan.single || e.plan.side ? [1] : [1, -1]) {
+				const lean = turnX(tilt * RAD), seat = e.plan.side ? all(lean, move(0, deck + B * .02, B * .78), turnX(PI)) : all(lean, e.seat(bank, sign));
 				part(m.shaft, all(move((e.first + e.last) / 2, 0, 0), seat, move(0, e.long + B * .012 + e.base, 0), turnX(-deg * RAD / 2), size(long, 1, 1)), X.cam);
 			}
 		});
@@ -320,5 +379,5 @@ void main() {
 	});
 	for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, ev => fingers.delete(ev.pointerId));
 	canvas.addEventListener('wheel', ev => { ev.preventDefault(); eye.near = min(4, max(.6, eye.near * Math.exp(-ev.deltaY * .001))); }, { passive: false });
-	return { build, frame, learn, eye, get crank() { return crank; }, set crank(v) { crank = v; }, set slow(v) { slow = v; } };
+	return { build: show, frame, learn, eye, get crank() { return crank; }, set crank(v) { crank = v; }, set slow(v) { slow = v; } };
 }

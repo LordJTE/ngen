@@ -27,6 +27,8 @@
 
 - `RealVoice` (`real_voice.*`) is a second, more realistic sound beside `sample()`. It takes the raw sources from `Engine::listen()` and a recipe of its own (`make_real_recipe`). Tune realism there, from the engine's own parts and never for one engine alone. With `recorded` it plays the simulated exhaust through short recordings of a real pipe, street and car cabin (`recordings.*`, sources in `CREDITS.md`). Only add recordings whose license allows sharing them.
 
+- `engine_body.*` builds the outside of every engine as plain triangles, for the web page (`ngen_body`) and Studio alike. Units are bores, X is along the crank, +Z is the intake side. A preset without its own function there gets a plain outside made from its parts. Nothing copied from photos or badges goes in the repository.
+
 ### 3. Exact Physics & Unit Conventions (Do Not Mix Up)
 - **Two `omega` conventions exist in the original Gunkride code:**
   - `live_core.cpp`: `omega` is **deg/s** (`rpm * 6.0f`). Rename/document clearly as `omega_deg_s`.
