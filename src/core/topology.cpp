@@ -409,8 +409,8 @@ namespace {
 // Loudness at steady revs and full gas: before it was evened out, and of what comes out.
 struct Heard { double engine = 0, out = 0; };
 
-Heard hear(const std::string &recipe, double rpm) {
-	constexpr int RATE = 48000;
+Heard hear(const std::string &recipe, double rpm, bool quick) {
+	const int RATE = quick ? 24000 : 48000;
 	live::Engine engine;
 	Heard heard;
 	if (!engine.load(recipe, RATE))
@@ -418,40 +418,40 @@ Heard hear(const std::string &recipe, double rpm) {
 	live::Controls wanted;
 	wanted.rpm = float(rpm);
 	wanted.gas = 1;
-	std::vector<float> sound(RATE * 16 / 10);
+	std::vector<float> sound(size_t(RATE * (quick ? 9 : 16) / 10));
 	engine.play(wanted, sound.data(), int(sound.size()));
 	if (engine.broken)
 		return heard;
 	const double keep = 1 / (1 + 2 * 3.14159265358979 * 350 / RATE);
 	double high = 0, last = 0, power = 0;
-	for (size_t i = RATE / 2; i < sound.size(); i++) {
+	for (size_t i = size_t(RATE / 2); i < sound.size(); i++) {
 		high = keep * (high + sound[i] - last);
 		last = sound[i];
 		power += high * high;
 	}
 	heard.engine = engine.loudest;
-	heard.out = std::sqrt(power / (sound.size() - RATE / 2));
+	heard.out = std::sqrt(power / (sound.size() - size_t(RATE / 2)));
 	return heard;
 }
 
 } // namespace
 
-bool calibrate(EngineSpec &spec) {
+bool calibrate(EngineSpec &spec, bool quick) {
 	if (!spec.raw_recipe.empty())
 		return true; // Its loudness is part of the text.
 	// recipes.py makes the live engine as loud as Gunkride's recorded loops, and the presets have what
 	// that gave. A new engine has no loops, so this makes it about as loud as those. The leveller in the live engine gives 0.17 at
 	// its loudest and less at lower revs. A higher goal than this would drive it into its soft clipper.
 	constexpr double GOAL = 0.10;
-	constexpr int STEPS = 7;
+	const int STEPS = quick ? 3 : 7;
 	EngineSpec test = spec;
 	test.voice.pops = 0;
 	test.voice.top = test.voice.trim = 1;
 	auto listen = [&] {
 		const std::string recipe = make_recipe(test);
-		std::vector<Heard> heard(STEPS);
+		std::vector<Heard> heard(size_t(STEPS), Heard{});
 		parallel_for(STEPS, [&](int i) {
-			heard[i] = hear(recipe, spec.idle_rpm * std::pow(spec.redline_rpm / spec.idle_rpm, i / (STEPS - 1.0)));
+			heard[size_t(i)] = hear(recipe, spec.idle_rpm * std::pow(spec.redline_rpm / spec.idle_rpm, quick ? 0.35 + 0.3 * i : i / (STEPS - 1.0)), quick);
 		});
 		return heard;
 	};
@@ -465,13 +465,15 @@ bool calibrate(EngineSpec &spec) {
 	const std::vector<Heard> heard = listen();
 	double sum = 0;
 	int count = 0;
-	for (int i = 1; i < STEPS; i += 2, count++) {
+	for (int i = quick ? 0 : 1; i < STEPS; i += quick ? 1 : 2, count++) {
 		if (!(heard[i].out > 0))
 			return false;
 		sum += std::log(GOAL / heard[i].out);
 	}
-	spec.voice.top = top;
-	spec.voice.trim = std::exp(sum / count);
+	// So short and dull a listen misses about this much.
+	const double missed = quick ? 1.35 : 1;
+	spec.voice.top = top * missed;
+	spec.voice.trim = std::exp(sum / count) * missed;
 	return true;
 }
 

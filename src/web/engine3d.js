@@ -143,7 +143,7 @@ void main() {
 		for (const m of made) { gl.deleteVertexArray(m.box); gl.deleteBuffer(m.data); }
 		made = [];
 		trace.fill(1e5);
-		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = { banks: [0], bank: () => 0, valves: 4, ...LAYOUTS[name] };
+		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = { banks: [0], bank: () => 0, valves: 4, ...LAYOUTS[name], ...(b.vee > 0 ? { banks: [-b.vee / 2, b.vee / 2], bank: i => i % 2 } : {}) };
 		const count = b.fires.length, V = plan.banks.length > 1, wide = V ? B * .2 : B * .28, pitch = V ? B * 1.18 : B * 1.14, web = B * .11;
 		const pinR = max(B * .24, R * .35), mainR = B * .29, head = B * .34, skirt = B * .3; // Of the piston, above and below its pin.
 		const at = [];
