@@ -36,6 +36,11 @@ between the realistic sound, that of the game Gunkride, and the realistic one pl
 with a slider for how much. A gamepad works too. On a phone, press the gas high up
 for more of it.
 
+**Build your own engine:** pick *Your own engine* at the top of the list, or the *Build* tab. Choose the shape, the
+number of cylinders, bore, stroke, revs, turbo or trumpets, and the length of every kind of pipe. It plays a moment
+later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
+`ngen_cli` can load. The *Health* tab breaks things, and the plots on the right show the pressure waves in the pipes.
+
 Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.
 
 ## Use it in a game

@@ -26,6 +26,7 @@ set(NGEN_CORE_SOURCES
     src/core/recordings.cpp
     src/core/turbo_sound.cpp
     src/core/topology.cpp
+    src/core/engine_plan.cpp
     src/core/presets.cpp
     src/core/drivetrain.cpp
     src/core/cfd_dyno.cpp
@@ -141,6 +142,12 @@ if(NGEN_BUILD_TESTS)
     add_test(NAME example COMMAND ngen_minimal_c_host subaru_impreza_wrx ${CMAKE_CURRENT_BINARY_DIR}/example.wav)
     if(NGEN_BUILD_CLI)
         add_test(NAME presets COMMAND ngen_cli --check)
+        # Engines of one's own, from small to strange.
+        add_test(NAME plan_twin COMMAND ngen_cli --plan [[{"shape":"v60","cylinders":2,"bore_mm":100,"stroke_mm":110,"redline_rpm":5500}]] --sound real --wav plan_twin.wav)
+        add_test(NAME plan_v8 COMMAND ngen_cli --plan [[{"shape":"v90","cylinders":8,"bore_mm":101,"stroke_mm":88,"redline_rpm":6500}]] --wav plan_v8.wav)
+        add_test(NAME plan_flat_turbo COMMAND ngen_cli --plan [[{"shape":"flat","cylinders":6,"breathing":"turbo","boost_bar":2,"uneven":1}]] --sound recorded --wav plan_flat.wav)
+        add_test(NAME plan_wrong COMMAND ngen_cli --plan [[{"shape":]])
+        set_tests_properties(plan_wrong PROPERTIES WILL_FAIL ON)
         add_test(NAME presets_real COMMAND ngen_cli --sound real --check)
         add_test(NAME presets_recorded COMMAND ngen_cli --sound recorded --check)
         find_package(Python3 COMPONENTS Interpreter QUIET)

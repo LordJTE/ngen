@@ -20,6 +20,9 @@ struct BlockSpec {
 	double rod_ratio = 1.6; // Length of the conrod as a share of the stroke.
 	double compression = 9.0;
 	bool diesel = false;
+	// Degrees between two rows of cylinders, which take turns from the left. Only for looks: 0 is one row,
+	// and below that the name of the engine says it.
+	double vee = -1;
 };
 
 struct ValveSpec {

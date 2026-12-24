@@ -308,6 +308,12 @@ void EngineView::build(const EngineSpec &spec) {
 	trace.fill(1e5f);
 	heard.fill(false);
 	e.plan = layout_of(spec.name);
+	if (spec.block.vee >= 0) {
+		const float half = float(spec.block.vee) / 2;
+		e.plan = {};
+		if (half > 0)
+			e.plan = { { -half, half }, [](int i) { return i % 2; } };
+	}
 	e.valves = spec.valves;
 	const float B = e.B = float(spec.block.bore), R = e.R = float(spec.block.stroke) / 2, L = e.L = float(spec.block.stroke * spec.block.rod_ratio);
 	const int count = spec.cylinders();

@@ -482,7 +482,7 @@ using json = nlohmann::json;
 NLOHMANN_JSON_SERIALIZE_ENUM(IntakeKind, { { IntakeKind::Turbo, "turbo" }, { IntakeKind::Airbox, "airbox" }, { IntakeKind::Trumpets, "trumpets" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(ExhaustPart::Kind, { { ExhaustPart::Volume, "volume" }, { ExhaustPart::Primary, "primary" }, { ExhaustPart::Pipe, "pipe" }, { ExhaustPart::Gap, "gap" }, { ExhaustPart::Tail, "tail" }, { ExhaustPart::Open, "open" } })
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel, vee)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_closes, exhaust_opens, exhaust_closes, intake_cm2, exhaust_cm2)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm)
