@@ -20,10 +20,16 @@ struct BlockSpec {
 	double rod_ratio = 1.6; // Length of the conrod as a share of the stroke.
 	double compression = 9.0;
 	bool diesel = false;
+	// Above 0 it is a rotary with so many rotors, and every side of a rotor counts as a cylinder: 0 to 2 are
+	// the first rotor's. Bore and stroke are then of a piston as big as that side, see set_rotors().
+	int rotors = 0;
+	double rotor_radius = 0, eccentricity = 0, rotor_width = 0;
+	void set_rotors(int count, double radius, double off_centre, double width);
 };
 
 struct ValveSpec {
-	// 0 is the firing top dead centre, 360 the overlap.
+	// 0 is the firing top dead centre, 360 the overlap. A rotary has ports instead, and its shaft turns one
+	// and a half degrees for each of these.
 	double intake_opens = 342, intake_closes = 588, exhaust_opens = 128, exhaust_closes = 380;
 	double intake_cm2 = 8.0, exhaust_cm2 = 6.5;
 };
@@ -127,7 +133,10 @@ struct EngineSpec {
 	std::string raw_recipe;
 
 	int cylinders() const { return int(block.fires.size()); }
-	double litres() const;
+	double litres() const;       // What it pumps in two turns of the shaft, like any four stroke.
+	double sold_litres() const;  // What it says on the car: a rotary counts only one side of each rotor.
+	// Turns of the crank in the gas sums for one of the real shaft.
+	double turns() const { return block.rotors > 0 ? 2.0 / 3 : 1; }
 };
 
 // The names of all built in engines, and one of them. False when there is none with that name.

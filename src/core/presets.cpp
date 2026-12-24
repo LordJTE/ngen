@@ -431,12 +431,54 @@ EngineSpec boss() {
 	return b.done(3.45168, 0.862, 0, 9.776);
 }
 
+// Not from Gunkride. The first turbo of the second generation, 1987 and 1988: its port timing, compression
+// and boost are from Mazda's training manual for it, and the gears from its data sheet.
+EngineSpec fc() {
+	Builder b("mazda_rx7_fc", "1.3 turbo rotary: two rotors, no pistons or valves, and a bang every half turn of the shaft");
+	b.block(0, 0, 8.5, { 0, 3, 1, 4, 2, 5 });
+	b.e.block.set_rotors(2, 0.105, 0.015, 0.080);
+	b.e.block.strength = { 1.02, 0.96, 1.03, 0.98, 1.04, 0.95 };
+	b.turbo(0.45, 1800, 3300);
+	b.revs(750, 7000);
+	// In turns of its shaft: the intake opens 32 degrees after the top and closes 50 after the bottom, the
+	// exhaust opens 75 before the bottom and closes 48 after the top. How wide the ports are is an estimate.
+	b.e.valves = { 360 + 32 / 1.5, 540 + 50 / 1.5, 180 - 75 / 1.5, 360 + 48 / 1.5, 10.0, 9.0 };
+	b.e.voice.rough = 0.06, b.e.voice.rough_off = 0.2, b.e.voice.missed_off = 0.12, b.e.voice.rattle = 0.5, b.e.voice.rasp = 0.2;
+	b.e.voice.valve_noise = 0;
+	b.turbo_intake();
+	b.e.intake.runner_cm2 = 13, b.e.intake.runner_m = 0.35;
+	// Each rotor has one exhaust port and its own way into the turbo.
+	b.vol("port_front", 0.08);
+	b.vol("port_back", 0.08);
+	for (int side = 0; side < 6; side++)
+		b.primary(side, 0.08, 11.0, side < 3 ? "port_front" : "port_back");
+	b.vol("front", 0.2);
+	b.vol("back", 0.2);
+	b.pipe(0.16, 13.0, "port_front", "front");
+	b.pipe(0.16, 13.0, "port_back", "back");
+	b.vol("down", 0.6, WARM);
+	b.gap("front", "down", 4.8);
+	b.gap("back", "down", 4.8);
+	b.gap("front", "back", 1.5);
+	// One pipe to the back of the car, and there a silencer on each side.
+	b.vol("split", 0.5, WARM);
+	b.pipe(2.3, 30.0, "down", "split");
+	b.tail("split", 20.0, 0.45, 0.40, 0.25, 30, 2.0);
+	b.tail("split", 20.0, 0.50, 0.40, 0.25, 30, 2.0);
+	// The drivetrain's own numbers are an estimate, except for the gears.
+	b.drive(750, 4800, 20, 0.15, 380, 2700, 0.7, 1.05);
+	b.shaft(3300, 0.36, 4.4e-5, 110000, 0.05, false, false);
+	b.e.drive.wheel_radius_m = 0.316, b.e.drive.reverse_ratio = 14.3;
+	b.car(248, { 14.28, 8.26, 5.70, 4.10, 3.12 }, 7000, 6700, 4300);
+	return b.done(0, 1, 0.6, 0);
+}
+
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
 		{ "lancia_delta_integrale", dealta }, { "volvo_240_turbo", bolbo }, { "nissan_primera", primavera }, { "nissan_laurel_c33", floral },
 		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
 		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
-		{ "gunk", gunk }, { "boss", boss },
+		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc },
 	};
 	return presets;
 }
@@ -496,6 +538,7 @@ const char *preset_title(const std::string &name) {
 		{ "porsche_944", "Porsche 944, 2.5" },
 		{ "red_bull_rb1", "Red Bull RB1, 3.0 V10" },
 		{ "jeep_willys", "Jeep Willys, 2.2 side valve" },
+		{ "mazda_rx7_fc", "Mazda RX-7 FC, 1.3 turbo rotary" },
 		{ "gunk", "Gunk, a wreck" },
 		{ "boss", "Boss, truck diesel" },
 	};
@@ -504,7 +547,7 @@ const char *preset_title(const std::string &name) {
 }
 
 double car_mass_kg(const std::string &name) {
-	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 } };
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 } };
 	const auto found = heavy.find(name);
 	return found == heavy.end() ? 1250 : found->second;
 }

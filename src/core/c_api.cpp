@@ -395,7 +395,7 @@ int esim_get_engine_info(esim_handle_t *ctx, esim_engine_info_t *out_info) {
 		esim_engine_info_t info{};
 		info.idle_rpm = float(drive.idle_rpm);
 		info.redline_rpm = float(drive.max_rpm);
-		info.litres = float(spec.litres());
+		info.litres = float(spec.sold_litres());
 		info.max_boost_bar = float(spec.turbo.boost_bar);
 		info.car_mass_kg = float(ngen::car_mass_kg(spec.name));
 		info.wheel_radius_m = float(drive.wheel_radius_m);

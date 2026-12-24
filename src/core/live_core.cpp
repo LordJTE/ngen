@@ -193,6 +193,8 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			s >> bore >> stroke >> rod >> ratio >> diesel;
 		else if (word == "valves")
 			s >> ivo >> ivc >> evo >> evc >> intake >> exhaust;
+		else if (word == "turns")
+			s >> turns;
 		else if (word == "snap")
 			s >> snap;
 		else if (word == "coast")
@@ -256,8 +258,9 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			mouths.push_back(o);
 		}
 	}
-	if (cylinders.empty() || volumes.empty() || mouths.empty())
+	if (cylinders.empty() || volumes.empty() || mouths.empty() || !(turns > 0))
 		return false;
+	idle *= turns, redline *= turns, boost_from *= turns, boost_full *= turns;
 	for (const Pipe &q : pipes)
 		for (int side = 0; side < 2; side++) {
 			const size_t most = q.kind[side] == 'v' ? volumes.size() : q.kind[side] == 'o' ? mouths.size() : cylinders.size();
@@ -611,7 +614,9 @@ float Engine::sample(const Controls &wanted) {
 	return tanhf(low_out2 * even * 1.05f) / 1.05f * fade_in;
 }
 
-void Engine::play(const Controls &wanted, float *out, int count) {
+void Engine::play(const Controls &asked, float *out, int count) {
+	Controls wanted = asked;
+	wanted.rpm *= turns;
 	for (int i = 0; i < count; i++) {
 		out[i] = broken ? 0.0f : sample(wanted);
 		if (!std::isfinite(out[i])) {
@@ -622,7 +627,9 @@ void Engine::play(const Controls &wanted, float *out, int count) {
 }
 
 // Every number that sample() makes stays out of this, so that one always sounds the same.
-void Engine::listen(const Controls &wanted, Sources &to) {
+void Engine::listen(const Controls &asked, Sources &to) {
+	Controls wanted = asked;
+	wanted.rpm *= turns;
 	if (breathes_in.size() != mouths.size()) {
 		// The air of an intake is cold, that of an exhaust is not.
 		breathes_in.assign(mouths.size(), 0);
@@ -667,7 +674,7 @@ void Engine::listen(const Controls &wanted, Sources &to) {
 	to.click = click;
 	click = 0;
 	to.starter = wanted.cranking && !wanted.running ? sinf(2 * PI * starter) : 0;
-	to.omega = omega;
+	to.omega = omega / turns;
 	to.gas = gas;
 	if (!std::isfinite(to.exhaust) || !std::isfinite(to.intake) || !std::isfinite(to.shared)) {
 		broken = true;
@@ -686,9 +693,9 @@ void TelemetrySnapshot::reserve() {
 
 void Engine::snapshot(TelemetrySnapshot &to) const {
 	to.crank_deg = float(fmod(angle, 720.0));
-	to.omega_deg_s = omega;
+	to.omega_deg_s = omega / turns;
 	to.gas = gas;
-	to.torque_nm = torque_mean;
+	to.torque_nm = torque_mean * turns;
 	to.loudness = loudest;
 	to.bangs = bangs;
 	to.broken = broken;
@@ -742,6 +749,7 @@ Probe Engine::probe() const {
 		out.torque_nm += (y.p - P0) * piston * (crank * sa + crank * crank * sa * ca / root);
 		out.peak_pa = std::max(out.peak_pa, y.p);
 	}
+	out.torque_nm *= turns; // The same work over more turns of the shaft.
 	// What went through the valves in the last step still stands in the ends of the pipes.
 	for (const Pipe &q : pipes)
 		for (int side = 0; side < 2; side++) {
