@@ -78,6 +78,8 @@ struct VoiceSpec {
 	double pops = 0;             // How often it bangs in the exhaust off the gas.
 	// Evens out the loudness. A top of 0 still has to be worked out, see calibrate().
 	double top = 0, trim = 1;
+	// The same for the realistic voice: its loudness at full gas. 0 still has to be worked out.
+	double real_top = 0;
 };
 
 // How the dyno's copy of the engine differs from the one that makes the sound. The live engine is tuned
@@ -139,6 +141,9 @@ std::string make_recipe(const EngineSpec &spec);
 
 // The same for the dyno: corrected as spec.dyno says, and without luck, which would shake the curve.
 std::string make_dyno_recipe(const EngineSpec &spec);
+
+// And for the realistic voice: it breathes like the dyno's copy, but keeps its luck and its pops.
+std::string make_real_recipe(const EngineSpec &spec);
 
 // Reads what the drivetrain has to know out of a recipe that somebody else wrote.
 bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &why);

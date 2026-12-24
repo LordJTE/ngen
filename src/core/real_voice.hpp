@@ -1,0 +1,71 @@
+// A second way to listen to the live engine, made to sound less like a computer.
+//
+// The gas is the same as in live::Engine, but nothing here goes through Engine::sample(), which has to
+// sound like Gunkride. Measured there, a steady engine is almost a pure repeating tone up to 2000 Hz
+// with hardly anything above it. Outside, no two bangs are alike: the hot, torn gas makes every
+// pulse come a little early or late, it hisses while it rushes out, and the sound comes back from things.
+#pragma once
+#include <array>
+#include <vector>
+
+#include "live_core.h"
+#include "topology.hpp"
+
+namespace ngen {
+
+// How much there is of everything. The usual numbers are for listening from some metres away.
+struct RealMix {
+	float shake = 1;      // Pulses that come early or late, and stronger or weaker.
+	float torn = 1;       // The rush of the gas behind the pipe.
+	float steep = 1;      // Loud waves that pile up into a front.
+	float metal = 1;      // The block and the valves.
+	float room = 1;       // What the ground and the things around throw back.
+	float hunting = 1;    // Revs that never stand quite still.
+};
+
+class RealVoice {
+public:
+	// False when it can't be played. A spec without real_top gets a rough loudness, see calibrate_real().
+	bool load(const EngineSpec &spec, float rate);
+	void play(const live::Controls &wanted, float *out, int count);
+	bool broken = false;
+	RealMix mix;
+	float loudest = 0; // Before it is evened out, like Engine::loudest.
+	live::Engine gas;
+
+private:
+	struct Low { // One gentle low pass.
+		float now = 0;
+		float pass(float in, float part) { return now += part * (in - now); }
+	};
+	// How strong something has been lately.
+	struct Power {
+		float now = 0;
+		float of(float in, float part) { return now += part * (in * in - now); }
+	};
+	struct Echo {
+		std::vector<float> line;
+		size_t at = 0;
+		Low dull;
+	};
+
+	float rate = 48000, top = 1, metal = 0.3f, valve_noise = 0.07f;
+	uint64_t luck = 0x9E3779B97F4A7C15ull;
+	std::vector<float> exhaust_line, intake_line, ground_line;
+	size_t line_at = 0, ground_at = 0;
+	live::Bells block, ticks;
+	std::vector<live::Bells> own;
+	std::array<Echo, 8> echoes;
+	Low shake_slow, shake_slower, shake_in, loud_wave, hunt_slow, hunt_slower;
+	Low rush_low, rush_high, rush_dark, speed_mean, seat_dull, rumble, ground[2], band_low, band_high;
+	Power exhaust_power, speed_power, block_power, tick_power, out_power;
+	float ear_last = 0, ear_high = 0, last_in = 0, last_mid = 0, dc1 = 0, dc2 = 0, fade = 0;
+
+	float noise(); // Evenly spread, -1 to 1.
+	float sample(const live::Controls &wanted);
+};
+
+// Runs the voice to find voice.real_top. About a second of work for one core.
+bool calibrate_real(EngineSpec &spec);
+
+} // namespace ngen

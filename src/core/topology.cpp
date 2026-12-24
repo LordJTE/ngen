@@ -174,8 +174,14 @@ std::string make_recipe(const EngineSpec &e) {
 }
 
 // Works on the text, so that it does the same to a recipe that somebody else wrote.
-std::string make_dyno_recipe(const EngineSpec &spec) {
-	const DynoSpec &d = spec.dyno;
+static std::string corrected(const EngineSpec &spec, bool lucky) {
+	DynoSpec d = spec.dyno;
+	if (lucky) {
+		// Some engines needed more than any real one has to get their power on the dyno. That is fine for
+		// a number, but the ear hears it as hiss.
+		d.flow = std::min(d.flow, 2.0);
+		d.heat = std::min(d.heat, 1.0);
+	}
 	std::string out;
 	std::istringstream lines(make_recipe(spec));
 	std::string line;
@@ -199,8 +205,17 @@ std::string make_dyno_recipe(const EngineSpec &spec) {
 			words[2] = text_of(number(2) + d.intake_later);
 			scale(5, d.flow);
 			scale(6, d.flow);
+			if (lucky) {
+				// Bigger valves than these don't fit in the head, and would empty the cylinder in one step.
+				const double piston = 3.14159265 / 4 * spec.block.bore * spec.block.bore * 1e4;
+				words[5] = text_of(std::min(number(5), 0.30 * piston));
+				words[6] = text_of(std::min(number(6), 0.23 * piston));
+			}
 		} else if (words[0] == "cyl" && words.size() >= 3) {
 			scale(2, d.heat);
+		} else if (lucky && words[0] == "vol" && words.size() >= 2 && number(1) < 0.3) {
+			// Joints are as wide as the pipes that meet there. Too tight for them, the gas sums run wild.
+			scale(1, d.flow);
 		} else if (words[0] == "pipe" && words.size() >= 3) {
 			scale(2, d.flow);
 		} else if (words[0] == "gap" && words.size() >= 5) {
@@ -208,14 +223,22 @@ std::string make_dyno_recipe(const EngineSpec &spec) {
 			if (words[3] == words[4])
 				scale(3, d.flow);
 			scale(4, d.flow);
-		} else if (words[0] == "luck" || words[0] == "pops") {
+		} else if (!lucky && (words[0] == "luck" || words[0] == "pops")) {
 			continue;
 		}
 		for (size_t i = 0; i < words.size(); i++)
 			out += (i ? " " : "") + words[i];
 		out += '\n';
 	}
-	return out + "luck 0 0 0\npops 0 -1\n";
+	return lucky ? out : out + "luck 0 0 0\npops 0 -1\n";
+}
+
+std::string make_dyno_recipe(const EngineSpec &spec) {
+	return corrected(spec, false);
+}
+
+std::string make_real_recipe(const EngineSpec &spec) {
+	return corrected(spec, true) + "snap 3\n";
 }
 
 // --- Checks ------------------------------------------------------------------------------------
@@ -463,7 +486,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_closes, exhaust_opens, exhaust_closes, intake_cm2, exhaust_cm2)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim, real_top)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, boost_full_rpm)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DriveSpec, idle_rpm, max_rpm, peak_torque_nm, engine_braking_nm, valve_flow, cam_peak_rpm, cam_overlap, inertia, stall_rpm, converter_stall_rpm, boost_full_rpm, boost_share, shaft_inertia, shaft_rpm, taper, turbo_chatters, antilag, hard_limiter, lies_along, pop_chance, cooling, clutch_nm, ratios, reverse_ratio, wheel_radius_m, shift_up_rpm, shift_down_rpm, shift_time_s)
 
