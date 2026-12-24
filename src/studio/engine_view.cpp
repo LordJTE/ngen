@@ -158,7 +158,7 @@ struct EngineView::Parts {
 			return bank * move(x, deck + B * .02f, B * .78f) * turn_x(PI);
 		if (plan.single)
 			return bank * move(x, deck + B * .03f, 0);
-		const float s = float(sign) * (vee ? plan.intake_side(which) : 1);
+		const float s = float(sign) * plan.intake_side(which);
 		return bank * move(x, deck + B * .03f, s * B * (four() ? .2f : .24f)) * turn_x(s * (four() ? .3f : .42f));
 	}
 	bool four() const { return plan.valves == 4; }
@@ -353,6 +353,8 @@ void EngineView::build(const EngineSpec &spec) {
 	e.mid = (e.first + e.last) / 2 - B * .06f;
 }
 
+double EngineView::best_turn() const { return it->body.turn; }
+
 void EngineView::learn(const esim_cyl_telemetry_t *cylinders, unsigned count) {
 	for (unsigned i = 0; i < count; i++) {
 		const size_t at = size_t(std::max(cylinders[i].crank_deg, 0.0f) / 4) % 180;
@@ -396,7 +398,7 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	gl.glUseProgram(e.program);
 	const bool dressed = !e.around.empty() && shown != Inside;
 	const std::array<float, 3> &lo = e.body.low, &hi = e.body.high;
-	const float around = hypotf(hypotf(hi[0] - lo[0], hi[1] - lo[1]), hi[2] - lo[2]) * .7f;
+	const float around = hypotf(hypotf(hi[0] - lo[0], hi[1] - lo[1]), hi[2] - lo[2]) * .84f;
 	const V3 middle = dressed ? V3{ (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2 } : V3{ e.mid, e.up, 0 };
 	// Far enough to see all of it, in a tall picture as well as in a wide one.
 	const float zoom = 3.2f, a = float(width) / height, distance = (dressed ? around : e.span) * zoom * .5f * std::clamp(1 / a, 1.0f, 1.7f) / float(zoom_in), f = zoom * std::min(1.0f, a), n = distance * .05f, z = distance * 4;

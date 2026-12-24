@@ -51,6 +51,12 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	check(was !== false && was !== await crank(), 'the 3D engine turns');
 	check(await page.evaluate(() => { const c = document.getElementById('parts3d'), g = c.getContext('webgl2'); return g.getError() == 0 && c.width > 300; }), 'and draws without errors');
 	await page.screenshot({ path: shots + '/engine.png' });
+	for (const how of ['cut', 'inside', 'whole']) {
+		await page.click(`[data-how=${how}]`);
+		await wait(400);
+		check(await page.evaluate(how => window.ngen.model.eye.how == how && document.getElementById('parts3d').getContext('webgl2').getError() == 0, how), `shows the engine ${how}`);
+		await page.screenshot({ path: `${shots}/engine_${how}.png` });
+	}
 	await page.click('#tab-dyno');
 	await wait(400);
 	await page.screenshot({ path: shots + '/dyno.png' });

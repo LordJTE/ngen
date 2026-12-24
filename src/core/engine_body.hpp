@@ -17,8 +17,9 @@ struct EngineLayout {
 	int valves = 4;                // In each cylinder.
 	bool single = false;           // One camshaft above a row of upright valves.
 	bool side = false;             // The valves stand upside down beside the cylinder.
+	bool mirrored = false;         // Of one row: its intake is on -Z, which is the right when it lies along the car.
 	// The side of a bank that its intake is on, 1 for +Z before it leans. In a V that is the inside.
-	float intake_side(size_t which) const { return banks.size() > 1 && banks[which] > 0 ? -1.0f : 1.0f; }
+	float intake_side(size_t which) const { return banks.size() > 1 ? (banks[which] > 0 ? -1.0f : 1.0f) : mirrored ? -1.0f : 1.0f; }
 };
 EngineLayout layout_of(const EngineSpec &spec);
 
@@ -39,6 +40,7 @@ struct EngineBody {
 	bool cut_top = false;
 	float pulley_x = 0;                     // Where the crank's own pulley goes.
 	float pulley = 1, wheel = 1;            // How big that and the flywheel are, next to the usual ones.
+	float turn = 0.55f;                     // Where it looks best from: 0 is from +Z, and half a turn from -Z.
 	std::array<float, 3> low{}, high{};     // The box around all of it.
 };
 EngineBody make_body(const EngineSpec &spec);

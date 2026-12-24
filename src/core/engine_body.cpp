@@ -37,6 +37,8 @@ EngineLayout layout_of(const EngineSpec &spec) {
 		o.bank.assign(size_t(count), 0);
 	if (name == "volvo_240_turbo" || name == "porsche_944" || name == "gunk")
 		o.valves = 2, o.single = true;
+	for (const char *each : { "lancia_delta_integrale", "nissan_primera", "nissan_laurel_c33", "mitsubishi_lancer_evo", "toyota_celica_gt_four", "toyota_mr2_turbo" })
+		o.mirrored = o.mirrored || name == each;
 	// These two lean towards their exhaust.
 	if (name == "volvo_240_turbo")
 		o.banks = { -15 };
@@ -88,7 +90,7 @@ struct Paint {
 constexpr Paint CAST{ .60f, .61f, .63f, .55f, .85f, .5f }, DARK_CAST{ .33f, .34f, .36f, .6f, .8f, .5f }, IRON{ .10f, .10f, .105f, .75f, .4f, .6f }, STEEL{ .56f, .57f, .6f, .3f, 1, 0 },
 	BOLT{ .5f, .48f, .42f, .35f, 1, 0 }, HOT_IRON{ .24f, .155f, .11f, .8f, .45f, .8f }, HOT_STEEL{ .52f, .42f, .33f, .35f, 1, .1f }, SHIELD{ .55f, .55f, .54f, .45f, 1, .3f },
 	RUBBER{ .018f, .018f, .02f, .7f, 0, .15f }, PLASTIC{ .03f, .03f, .034f, .55f, 0, .25f }, CRACKLE{ .025f, .025f, .028f, .6f, 0, 1 }, ALLOY{ .83f, .84f, .86f, .3f, 1, 0 },
-	BRASS{ .72f, .52f, .24f, .35f, 1, 0 }, WHITE{ .8f, .8f, .78f, .5f, 0, 0 }, RED{ .55f, .02f, .02f, .4f, 0, 0 };
+	HOLLOW{ .008f, .008f, .009f, .95f, 0, 0 }, BRASS{ .72f, .52f, .24f, .35f, 1, 0 }, WHITE{ .8f, .8f, .78f, .5f, 0, 0 }, RED{ .55f, .02f, .02f, .4f, 0, 0 };
 
 // --- Shapes
 void tri(Shape &o, const Corner &a, const Corner &b, const Corner &c) { o.insert(o.end(), { a, b, c }); }
@@ -307,6 +309,12 @@ struct Maker {
 	}
 	void bolt(V3 at, V3 out, float r = .05f, const Paint &p = BOLT) { can(p, at - out * .02f, at + out * (r * 1.2f), r, r * .2f, 6); }
 	void pipe(const Paint &p, std::vector<Knot> way, int sides = 14) {
+		// A wide one is dark inside, where its end is in the open.
+		for (const auto &[end, next] : { std::pair{ way.front(), way[1] }, std::pair{ way.back(), way[way.size() - 2] } })
+			if (end.r > .15f) {
+				const V3 out = unit(end.at - next.at);
+				turned(HOLLOW, end.at - out * .01f, end.at + out, { { end.r * .84f, 0 }, { end.r * .84f, .016f }, { 0, .013f } }, 20);
+			}
 		for (Knot &k : way)
 			k = { k.at * B, k.r * B };
 		add(hose(way, sides), p);
@@ -321,6 +329,8 @@ struct Maker {
 	void text(const Paint &p, const std::string &say, V3 middle, V3 right, V3 up, float tall, float bold = .15f) {
 		const float unit_ = tall / 6, wide = unit_ * (6 * float(say.size()) - 2);
 		const V3 out = cross(right, up);
+		if (body.layout.mirrored) // The letters stay readable.
+			right = right * -1;
 		for (size_t i = 0; i < say.size(); i++) {
 			const V3 corner = middle + right * (unit_ * 6 * float(i) - wide / 2) - up * (tall / 2);
 			V3 before{};
@@ -545,13 +555,13 @@ struct Maker {
 			pipe(p, { { { px, y + .08f, z }, .04f }, { { px + (cap.x > px ? .15f : -.15f), y + bow, z + (cap.z - z) * .1f }, .04f }, { { (px + cap.x) / 2, y + bow + .02f, z + (cap.z - z) * .35f + .05f * float(i) - .1f }, .04f }, { cap + V3{ 0, .05f * float(i) - .08f, .04f * float(i) - .06f }, .04f } }, 8);
 		}
 	}
-	void distributor(V3 at_, V3 way) {
+	void distributor(V3 at_, V3 way, const Paint &cap = PLASTIC) {
 		can(CAST, at_, at_ + way * .3f, .22f);
-		can(PLASTIC, at_ + way * .3f, at_ + way * .62f, .27f, .06f);
+		can(cap, at_ + way * .3f, at_ + way * .62f, .27f, .06f);
 		for (int i = 0; i < 4; i++) {
 			const Place q = towards(at_, at_ + way);
 			const V3 off = q.x * (cosf(PI / 2 * i) * .15f) + q.z * (sinf(PI / 2 * i) * .15f);
-			can(PLASTIC, at_ + way * .6f + off, at_ + way * .75f + off, .05f, .01f, 10);
+			can(cap, at_ + way * .6f + off, at_ + way * .75f + off, .05f, .01f, 10);
 		}
 	}
 
@@ -768,7 +778,8 @@ void red_block(Maker &m) {
 	constexpr Paint blue{ .02f, .05f, .22f, .4f, 0, 0 };
 	m.filter(blue, m.from() + 1.5f, .2f, -1);
 	// Its distributor stands on the block, and the fuel distributor feeds four thin pipes.
-	m.distributor({ m.to() - .9f, m.d() - .5f, .6f }, unit({ .3f, .7f, .6f }));
+	m.distributor({ m.to() - .9f, m.d() - .5f, .6f }, unit({ .3f, .7f, .6f }), RED);
+	m.box(RED, m.from() - .27f, m.from() - .22f, m.d() + .75f, m.d() + .95f, -.2f, .2f, .02f, .005f); // The badge on the belt's cover
 	m.can(CAST, { m.to() + .2f, m.d() + .5f, 1.9f }, { m.to() + .2f, m.d() + .85f, 1.9f }, .4f, .05f);
 	m.can(IRON, { m.to() + .2f, m.d() + .85f, 1.9f }, { m.to() + .2f, m.d() + 1.2f, 1.9f }, .24f, .04f);
 	for (size_t i = 0; i < m.count(); i++)
@@ -795,23 +806,42 @@ void primera(Maker &m) {
 }
 
 void laurel(Maker &m) {
-	constexpr Paint silver{ .55f, .56f, .58f, .4f, .6f, .3f };
+	constexpr Paint champagne{ .60f, .52f, .38f, .45f, .55f, .3f };
 	m.block(IRON, IRON, .55f);
 	m.head(CAST);
 	m.timing(PLASTIC);
-	m.twin_cover(silver, PLASTIC);
-	const float top = m.cam_y() + .33f;
-	m.box(silver, m.from() + .3f, m.to() - .3f, m.d() + 1.2f, top - .03f, -.25f, .25f, .05f, .03f);
-	m.text(RED, "NISSAN", { -1.3f, top - .03f, 0 }, X, BACK, .3f);
-	m.text(RED, "RB20DE", { 1.3f, top - .03f, 0 }, X, BACK, .3f);
-	m.oil_cap(PLASTIC, m.from() + .6f, top, .55f);
+	m.twin_cover(champagne, PLASTIC);
+	const float top = m.cam_y() + .33f, y = m.d();
+	// The coils are under a black lid with a silver plate on it.
+	m.box(CRACKLE, m.from() + .15f, m.to() - .15f, y + 1.2f, top + .01f, -.27f, .27f, .06f, .04f);
+	m.box(ALLOY, -2.25f, 1.1f, top, top + .035f, -.19f, .19f, .015f, .01f);
+	m.text(PLASTIC, "NISSAN", { -1.45f, top + .035f, 0 }, X, BACK, .26f, .18f);
+	m.text(PLASTIC, "TWIN CAM 24", { .22f, top + .035f, 0 }, X, BACK, .15f, .16f);
+	m.oil_cap(PLASTIC, m.from() + .5f, top, .55f);
 	m.belts(1);
-	m.plenum(CAST, 1, { .95f, 1.75f, .4f, .2f, .15f, .42f, -1 });
-	const Maker::Turbo t{ { -.6f, m.d() + .05f, -1.6f }, .42f, -1, -1, PI, true };
-	m.cast_manifold(HOT_IRON, -1, t.at + V3{ .34f, .4f, .1f });
+	// The box of the intake has a bulge for each pipe, and the air comes in from across the engine.
+	const float py = y + 1.05f, pz = 1.75f;
+	for (size_t i = 0; i < m.count(); i++) {
+		const float x = m.at(i);
+		m.box(CAST, x - .33f, x + .33f, y + .15f, y + .75f, .68f, .81f, .1f, .02f);
+		m.pipe(CAST, { { { x, y + .45f, .74f }, .22f }, { { x, y + .45f, 1.2f }, .22f }, { { x, y + .6f, 1.75f }, .24f }, { { x, py, 1.95f }, .3f } }, 18);
+		m.can(CAST, { x, py - .1f, pz + .3f }, { x, py + .42f, pz - .3f }, .5f, .16f, 28);
+		m.can(PLASTIC, { x, y + .7f, .95f }, { x, y + 1.0f, 1.05f }, .07f, .02f, 12);
+	}
+	m.box(CAST, m.at(0) - .45f, m.at(m.count() - 1) + .45f, py - .2f, py + .42f, pz - .42f, pz + .4f, .2f, .12f);
+	const float tx = m.at(4), ty = py + .45f;
+	m.can(CAST, { tx, ty, pz - .1f }, { tx, ty + .05f, pz - .6f }, .36f);
+	m.can(ALLOY, { tx, ty + .05f, pz - .6f }, { tx, ty + .1f, pz - .9f }, .3f);
+	m.clamp({ tx, top + .42f, .62f }, { 0, -.05f, 1 }, .27f);
+	m.pipe(ALLOY, { { { tx, top + .42f, .55f }, .27f }, { { tx - .05f, top + .45f, 0 }, .27f }, { { tx - .3f, top + .42f, -.7f }, .27f }, { { tx - 1.1f, top + .2f, -1.35f }, .27f }, { { tx - 2.2f, top - .3f, -1.75f }, .27f } }, 20);
+	const Maker::Turbo t{ { .3f, y - .1f, -1.65f }, .42f, -1, -1, PI, true };
+	m.cast_manifold(HOT_IRON, -1, t.at + V3{ .34f, .5f, .1f });
 	m.turbo(t);
 	m.filter(PLASTIC, .3f, .3f, 1);
-	fan(m, m.d() * .62f, -.1f, 1.6f, 7, 1.5f, PLASTIC);
+	fan(m, y * .62f, -.1f, 1.6f, 7, 1.5f, PLASTIC);
+	// At the front the sensor on the end of a camshaft.
+	m.can(CAST, { m.from() - .24f, m.cam_y(), -.55f }, { m.from() - .5f, m.cam_y(), -.55f }, .3f, .04f);
+	m.can(ALLOY, { m.from() - .5f, m.cam_y(), -.55f }, { m.from() - .56f, m.cam_y(), -.55f }, .2f, .02f);
 }
 
 void impreza(Maker &m) {
@@ -863,21 +893,36 @@ void impreza(Maker &m) {
 }
 
 void evo(Maker &m) {
-	constexpr Paint red{ .58f, .02f, .015f, .4f, 0, .7f };
+	constexpr Paint red{ .58f, .012f, .012f, .35f, 0, .15f };
 	m.block(IRON, IRON);
 	m.head(CAST);
 	m.timing(PLASTIC);
-	m.twin_cover(red, red, .3f);
-	const float top = m.cam_y() + .33f;
-	m.box(DARK_CAST, m.from() + .4f, m.to() - .4f, m.d() + 1.2f, top - .06f, -.25f, .25f, .05f, .03f);
-	m.text(ALLOY, "MITSUBISHI", { 0, top - .06f, 0 }, X, BACK, .28f);
-	m.oil_cap(PLASTIC, m.from() + .6f, top, .55f);
+	const float y = m.d(), top = y + 1.52f, h = .86f, f = m.from() + .03f, t = m.to() - .03f;
+	// One cover with a steep side, and a ribbed lid over the plugs.
+	m.slab(red, { { y + .94f, -h }, { top - .3f, -h + .04f }, { top - .02f, -.42f }, { top, -.36f }, { top, .36f }, { top - .02f, .42f }, { top - .3f, h - .04f }, { y + .94f, h } }, f, t, .06f, { y + 1, 0 });
+	m.box(red, f - .03f, t + .03f, y + .93f, y + 1.0f, -h - .05f, h + .05f, .02f, .01f);
+	for (int i = 0; i < 6; i++)
+		for (float s : { -1.0f, 1.0f })
+			m.bolt({ f + .1f + (t - f - .2f) * i / 5, y + 1.0f, s * (h + .02f) }, { 0, 1, 0 }, .04f);
+	m.box(CRACKLE, f + .2f, t - .1f, top - .04f, top + .06f, -.34f, .34f, .05f, .03f);
+	for (int i = 0; i < 30; i++) {
+		const float x = f + .3f + (t - f - .5f) * i / 29;
+		m.box(CRACKLE, x - .025f, x + .025f, top + .04f, top + .085f, -.3f, x > -1.45f && x < 1.45f ? -.17f : .3f, .015f, .01f);
+	}
+	m.text(ALLOY, "MITSUBISHI", { 0, top + .06f, .06f }, X * -1, { 0, 0, 1 }, .27f, .18f);
+	const V3 up = unit(V3{ 0, .28f, .4f });
+	m.text(WHITE, "DOHC 16 VALVE", { -.1f, top - .165f, -.63f }, X * -1, up, .2f, .16f);
+	m.oil_cap(PLASTIC, m.from() + .45f, top - .05f, .6f);
 	m.belts(1);
 	m.plenum(CAST, 1, { .85f, 1.8f, .42f, .24f, .15f, .42f, 1 });
-	const Maker::Turbo t{ { -.1f, m.d() - .1f, -1.65f }, .5f, -1, -1, PI, false };
-	m.cast_manifold(HOT_IRON, -1, t.at + V3{ .34f, .45f, .1f }, .38f, .21f);
-	m.turbo(t);
-	m.filter(PLASTIC, m.from() + 1.3f, .1f, -1);
+	// The turbo hangs under the manifold, and a black sheet covers the hot side.
+	const Maker::Turbo u{ { .05f, y - .55f, -1.55f }, .5f, -1, 1, PI, false };
+	m.cast_manifold(HOT_IRON, -1, u.at + V3{ -.34f, .55f, .1f }, .38f, .21f);
+	m.turbo(u);
+	m.slab(PLASTIC, { { y + .62f, -.9f }, { y + .6f, -1.35f }, { y + .4f, -1.62f }, { y - .02f, -1.72f }, { y - .04f, -1.68f }, { y + .36f, -1.56f }, { y + .54f, -1.32f }, { y + .56f, -.9f } }, m.at(0) - .15f, m.at(3) + .1f, .01f, { y + .48f, -1.45f });
+	for (float x : { -1.2f, 0.0f, 1.2f })
+		m.can(BOLT, { x, y + .5f, -1.5f }, { x, y + .56f, -1.56f }, .1f, .02f, 12);
+	m.filter(PLASTIC, 1.3f, .1f, -1);
 }
 
 void toyota(Maker &m, const Paint &cover) {
@@ -892,7 +937,7 @@ void toyota(Maker &m, const Paint &cover) {
 	m.leads(RUBBER, { m.to() + .7f, m.cam_y(), .55f }, m.d() + 1.3f);
 }
 void celica(Maker &m) {
-	toyota(m, DARK_CAST);
+	toyota(m, { .5f, .025f, .02f, .5f, 0, .3f });
 	m.plenum(CAST, 1, { .8f, 1.75f, .4f, .24f, .15f, .42f, 1 });
 	const Maker::Turbo t{ { 0, m.d() - .2f, -1.65f }, .46f, -1, -1, 0, true };
 	m.cast_manifold(HOT_IRON, -1, t.at + V3{ .34f, .45f, .1f });
@@ -918,23 +963,30 @@ void mr2(Maker &m) {
 }
 
 void transaxle(Maker &m) {
+	m.body.turn = 3.7f;
 	m.block(CAST, CAST);
 	m.head(CAST);
 	m.timing(PLASTIC, -.35f, .5f);
-	m.slim_cover(CAST, .5f);
-	const float top = m.cam_y() + .36f;
+	m.slim_cover(DARK_CAST, .52f);
+	const float top = m.cam_y() + .36f, y = m.d();
+	m.text(ALLOY, "PORSCHE", { .1f, top, 0 }, X * -1, { 0, 0, 1 }, .5f, .17f);
+	for (int i = 0; i < 6; i++)
+		for (float s : { -1.0f, 1.0f })
+			m.can(ALLOY, { m.from() + .35f + (m.to() - m.from() - .7f) * i / 5, top - .12f, s * .42f }, { m.from() + .35f + (m.to() - m.from() - .7f) * i / 5, top + .02f, s * .42f }, .07f, .02f, 12);
 	m.belts(-1, .6f, 1.2f);
-	// Four fat pipes swing over the engine from one box.
-	const float y = m.d();
+	// Four fat pipes swing up beside the cover and down into a box on the left.
 	for (size_t i = 0; i < m.count(); i++) {
 		const float x = m.at(i);
 		m.box(CAST, x - .33f, x + .33f, y + .15f, y + .75f, .66f, .82f, .1f, .02f);
-		m.pipe(CAST, { { { x, y + .45f, .74f }, .25f }, { { x, y + .6f, 1.25f }, .26f }, { { x * .97f, y + 1.15f, 1.6f }, .27f }, { { x * .92f, y + 1.75f, 1.25f }, .28f }, { { x * .85f, top + .3f, .6f }, .29f }, { { x * .8f, top + .32f, .1f }, .3f } }, 20);
+		m.pipe(CAST, { { { x, y + .45f, .74f }, .25f }, { { x, y + .75f, 1.0f }, .26f }, { { x * .97f, y + 1.45f, 1.1f }, .27f }, { { x * .9f - .05f, y + 1.85f, 1.6f }, .28f }, { { x * .8f - .15f, y + 1.55f, 2.2f }, .29f }, { { x * .72f - .25f, y + .8f, 2.45f }, .3f } }, 20);
 	}
-	m.can(CAST, { -1.75f, top + .32f, 0 }, { 1.6f, top + .32f, 0 }, .38f, .12f, 32);
-	m.can(ALLOY, { -1.75f, top + .32f, 0 }, { -2.1f, top + .32f, 0 }, .3f);
-	m.clamp({ -2.2f, top + .32f, 0 }, X, .3f);
-	m.text(CAST, "PORSCHE", { 0, top + .7f, 0 }, X, BACK, .26f);
+	m.can(CAST, { -1.75f, y + .75f, 2.45f }, { 1.35f, y + .75f, 2.45f }, .42f, .14f, 32);
+	m.can(ALLOY, { -1.75f, y + .75f, 2.45f }, { -2.1f, y + .75f, 2.45f }, .32f);
+	m.clamp({ -2.2f, y + .75f, 2.45f }, X, .3f);
+	for (int i = 0; i < 7; i++) // Folds of the rubber pipe before it.
+		m.can(RUBBER, { -2.42f - .11f * i, y + .75f, 2.45f }, { -2.5f - .11f * i, y + .75f, 2.45f }, .38f, .03f, 24);
+	m.can(RUBBER, { -2.3f, y + .75f, 2.45f }, { -3.2f, y + .75f, 2.45f }, .33f);
+	m.leads(RUBBER, { m.from() - .9f, m.cam_y() - .1f, .1f }, y + 1.0f, .62f);
 	m.headers(HOT_STEEL, -1, .19f, { { -.35f, y - 1.2f, -1.35f }, { .35f, y - 1.2f, -1.35f } }, { 1.4f, -.7f, -1.2f });
 	m.filter(PLASTIC, m.from() + .9f, .5f, -1);
 	m.distributor({ m.from() - .26f, m.cam_y(), 0 }, X * -1);
@@ -1000,9 +1052,17 @@ void formula(Maker &m) {
 		bank_block(m, metal);
 		m.head(metal, .9f);
 		m.timing(metal, -.3f, .4f, .16f);
-		m.broad_cover(carbon, 1.5f);
+		// A round cover over each camshaft with bands around it, and a plate of carbon between them.
+		m.twin_cover(ALLOY, carbon, .3f, .25f);
 		const float y = m.d();
-		m.text(ALLOY, "COSWORTH", { 0, y + 1.5f, 0 }, X * -s, { 0, 0, s }, .36f);
+		m.box(carbon, m.from() + .12f, m.to() - .12f, y + 1.1f, y + 1.36f, -.3f, .3f, .04f, .03f);
+		m.text(WHITE, "COSWORTH", { 0, y + 1.36f, 0 }, X * -s, { 0, 0, s }, .34f, .17f);
+		for (size_t i = 0; i <= m.count(); i++)
+			for (float k : { -1.0f, 1.0f }) {
+				const float x = m.from() + .15f + (m.to() - m.from() - .3f) * i / m.count(), z = k * m.cam_z(), c = m.cam_y() + .05f;
+				m.can(metal, { x - .05f, c, z }, { x + .05f, c, z }, .315f, .01f, 32);
+				m.bolt({ x, c + .3f, z }, { 0, 1, 0 }, .06f);
+			}
 		// Five into one, sweeping up at the back.
 		const float o = -s;
 		const V3 join{ m.to() + .35f, y - .15f, o * 1.55f };
@@ -1328,6 +1388,8 @@ EngineBody make_body(const EngineSpec &spec) {
 	else {
 		m.here = leaning(m.body.layout.banks[0] * RAD);
 		m.body.cut = { 0, m.here.z.y, m.here.z.z };
+		if (m.body.layout.mirrored)
+			m.here.z = m.here.z * -1;
 		(found == all.end() ? plain : found->second)(m);
 	}
 	m.body.low = { 1e9f, 1e9f, 1e9f }, m.body.high = { -1e9f, -1e9f, -1e9f };

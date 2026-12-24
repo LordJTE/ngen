@@ -174,6 +174,7 @@ void StudioApp::take(const EngineSpec &spec, bool keep_going) {
 	dirty = false;
 	trouble.clear();
 	view.build(built);
+	view.turn = view.best_turn(), view.tilt = 0.42, view.zoom_in = 1;
 	read_dyno();
 	original = measured;
 }

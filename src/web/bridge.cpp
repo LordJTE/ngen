@@ -173,9 +173,9 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_body(const char *spec) {
 				{ "first", corners.size() / 6 }, { "count", p.corners.size() / 6 } });
 			corners.insert(corners.end(), p.corners.begin(), p.corners.end());
 		}
-		return json{ { "layout", { { "banks", l.banks }, { "bank", l.bank }, { "valves", l.valves }, { "single", l.single }, { "side", l.side } } },
+		return json{ { "layout", { { "banks", l.banks }, { "bank", l.bank }, { "valves", l.valves }, { "single", l.single }, { "side", l.side }, { "mirrored", l.mirrored } } },
 			{ "parts", parts }, { "numbers", corners.size() }, { "cut", body.cut }, { "cut_top", body.cut_top }, { "pulley_x", body.pulley_x }, { "pulley", body.pulley }, { "wheel", body.wheel },
-			{ "low", body.low }, { "high", body.high } }.dump();
+			{ "turn", body.turn }, { "low", body.low }, { "high", body.high } }.dump();
 	});
 }
 EMSCRIPTEN_KEEPALIVE const float *ngen_corners() { return corners.data(); }

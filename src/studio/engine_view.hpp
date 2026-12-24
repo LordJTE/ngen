@@ -17,6 +17,7 @@ public:
 	~EngineView();
 	bool start(); // Once there is a context. False when it can't draw.
 	void build(const EngineSpec &spec);
+	double best_turn() const; // The side that this engine looks best from.
 	// Takes the pressures of this moment, from which a whole cycle builds up.
 	void learn(const esim_cyl_telemetry_t *cylinders, unsigned count);
 	// In pixels, from the lower left corner of the window.

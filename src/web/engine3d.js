@@ -212,10 +212,16 @@ void main() {
 		e = { mid: (first + last) / 2 - B * .06, B, S, R, L, V, wide, web, mainR, pinR, head, deck, open, long, base, cylinders, first, last, m, v, plan, four, span: max(last - first + B * .9, 1.1 * (tall + wheelR), reach * 1.5 + B), up: (tall - wheelR) / 2, skirt, count, sizes: body };
 		// Where the valves of one side stand, before the bank leans. In a V the intake is on the inside.
 		e.seat = (bank, sign) => {
-			const s = V && plan.banks[bank] > 0 ? -sign : sign;
+			const s = (V ? plan.banks[bank] > 0 : plan.mirrored) ? -sign : sign;
 			return plan.single ? move(0, deck + B * .03, 0) : all(move(0, deck + B * .03, s * B * (four ? .2 : .24)), turnX(s * (four ? .3 : .42)));
 		};
 		dress(body);
+	}
+	// Another engine is first seen from its best side. The same one with other parts stays as it is.
+	function show(spec, body) {
+		if (known != spec.name) { eye.turn = body.turn; eye.tilt = .42; eye.near = 1; }
+		known = spec.name;
+		build(spec, body);
 	}
 
 	// What is around the moving parts. One long list of corners, and which of them have which paint.
@@ -225,7 +231,7 @@ void main() {
 		const m = mesh(body.corners);
 		// The eight corners of its box say how far away one has to be.
 		const middle = [0, 1, 2].map(i => (body.low[i] + body.high[i]) / 2), wide = [0, 1, 2].map(i => body.high[i] - body.low[i]);
-		around = { m, body, middle, span: Math.hypot(...wide) * .7 };
+		around = { m, body, middle, span: Math.hypot(...wide) * .76 };
 	}
 	function drawn(how) {
 		if (!around || how == 'inside') return;
@@ -251,6 +257,7 @@ void main() {
 	}
 
 	// --- Drawing
+	let known = null; // The engine that one looks at.
 	const eye = { turn: .55, tilt: .42, near: 1, how: 'whole' }; // How: whole, cut (open) or inside (only the moving parts).
 	function part(m, model, look, glow = null, glass = 0) {
 		const [colour, rough, metal] = look;
@@ -372,5 +379,5 @@ void main() {
 	});
 	for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, ev => fingers.delete(ev.pointerId));
 	canvas.addEventListener('wheel', ev => { ev.preventDefault(); eye.near = min(4, max(.6, eye.near * Math.exp(-ev.deltaY * .001))); }, { passive: false });
-	return { build, frame, learn, eye, get crank() { return crank; }, set crank(v) { crank = v; }, set slow(v) { slow = v; } };
+	return { build: show, frame, learn, eye, get crank() { return crank; }, set crank(v) { crank = v; }, set slow(v) { slow = v; } };
 }

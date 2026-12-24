@@ -13,6 +13,9 @@ const rate = +(process.argv[3] || 48000);
 	for (const spec of text('ngen_presets')) {
 		const engine = text('ngen_load', ['string', 'string', 'number', 'number', 'number'], [JSON.stringify(spec), '', rate, 1300, 0]);
 		check(!engine.error, spec.name + ' ' + engine.error);
+		const body = text('ngen_body', ['string'], [JSON.stringify(spec)]), first = core._ngen_corners() >> 2;
+		check(!body.error && body.parts.length > 5 && body.numbers == 6 * body.parts.reduce((sum, p) => sum + p.count, 0), `${spec.name} has an outside`);
+		check(core.HEAPF32.subarray(first, first + body.numbers).every(v => Math.abs(v) < 5), `${spec.name} has an outside of its own size`);
 		let loud = 0, power = 0, count = 0, bad = 0, most = 0;
 		const play = seconds => {
 			for (let i = 0; i < seconds * 120; i++) {
