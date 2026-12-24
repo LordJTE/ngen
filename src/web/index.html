@@ -112,6 +112,9 @@ h1{display:none}
 <script type="text/plain" id="speaker">{{SPEAKER}}</script>
 <script type="application/json" id="curves">{{CURVES}}</script>
 <script>
+{{PARTS}}
+</script>
+<script>
 {
 const $ = id => document.getElementById(id);
 const TITLES = { lancia_delta_integrale: 'Lancia Delta Integrale, 2.0 turbo', volvo_240_turbo: 'Volvo 240 Turbo, 2.1', nissan_primera: 'Nissan Primera, 2.0', nissan_laurel_c33: 'Nissan Laurel C33, 2.0 turbo six', subaru_impreza_wrx: 'Subaru Impreza WRX, 2.0 turbo', mitsubishi_lancer_evo: 'Mitsubishi Lancer Evo, 2.0 turbo', lancia_stratos: 'Lancia Stratos, 2.4 V6', toyota_celica_gt_four: 'Toyota Celica GT-Four, 2.0 turbo', toyota_mr2_turbo: 'Toyota MR2 Turbo, 2.0', porsche_944: 'Porsche 944, 2.5', red_bull_rb1: 'Red Bull RB1, 3.0 V10', jeep_willys: 'Jeep Willys, 2.2 side valve', gunk: 'Gunk, a wreck', boss: 'Boss, truck diesel' };
@@ -262,15 +265,7 @@ addEventListener('keyup', e => { if (KEYS[e.key]) press(KEYS[e.key][0], 0); });
 addEventListener('blur', () => { press('gas', 0); press('brake', 0); });
 
 // --- Tuning. Each part changes a copy of the engine as it was built.
-const PARTS = [
-	{ id: 'boost', name: 'Boost', min: 0.2, max: 2, step: 0.05, of: s => s.turbo.boost_bar, show: v => v.toFixed(2) + ' bar', fits: s => s.turbo.boost_bar > 0, put: (s, v) => { s.turbo.boost_bar = v; } },
-	{ id: 'squeeze', name: 'Compression', min: 6, max: 14, step: 0.1, of: s => s.block.compression, show: v => v.toFixed(1) + ' : 1', fits: s => !s.block.diesel, put: (s, v) => { s.block.compression = v; } },
-	{ id: 'cam', name: 'Cams open longer', min: -30, max: 40, step: 2, of: () => 0, show: v => (v > 0 ? '+' : '') + v + '°', put: (s, v) => { s.valves.intake_opens -= v / 2; s.valves.intake_closes += v / 2; s.valves.exhaust_opens -= v / 2; s.valves.exhaust_closes += v / 2; } },
-	{ id: 'runner', name: 'Intake length', min: 0.5, max: 2, step: 0.05, of: () => 1, show: v => Math.round(100 * v) + '%', put: (s, v) => { s.intake.runner_m *= v; } },
-	{ id: 'width', name: 'Exhaust area', min: 0.6, max: 1.8, step: 0.05, of: () => 1, show: v => Math.round(100 * v) + '%', put: (s, v) => { for (const p of s.exhaust) p.cm2 *= v; } },
-	{ id: 'wool', name: 'Silencer', min: 0, max: 1.5, step: 0.05, of: () => 1, show: v => v ? Math.round(100 * v) + '%' : 'none', fits: s => s.exhaust.some(p => p.kind == 'tail'), put: (s, v) => { for (const p of s.exhaust) if (p.kind == 'tail') p.wool = Math.max(0.01, p.wool * v); } },
-	{ id: 'pops', name: 'Pops and bangs', min: 0, max: 1, step: 0.05, of: s => s.voice.pops, show: v => v ? Math.round(100 * v) + '%' : 'none', fits: s => !s.block.diesel, put: (s, v) => { s.voice.pops = v; s.drive.pop_chance = v; } },
-];
+let later = 0;
 const parts = () => PARTS.filter(p => !p.fits || p.fits(presets[saved.name]));
 const tune = () => saved.tunes[saved.name] ??= {};
 function build() {
@@ -285,15 +280,16 @@ function sliders() {
 	}).join('');
 	for (const p of parts()) {
 		const input = $('part-' + p.id);
-		input.oninput = () => { input.previousElementSibling.textContent = p.show(+input.value); };
-		input.onchange = () => {
+		input.oninput = () => {
+			input.previousElementSibling.textContent = p.show(+input.value);
 			tune()[p.id] = +input.value;
-			save();
-			use(true);
+			// While it still moves, a few times a second is enough.
+			clearTimeout(later);
+			later = setTimeout(() => { save(); use(true); }, 160);
 		};
 	}
 }
-$('reset').onclick = () => { saved.tunes[saved.name] = {}; save(); sliders(); use(true); };
+$('reset').onclick = () => { saved.tunes[saved.name] = {}; save(); clearTimeout(later); sliders(); use(true); };
 $('copy').onclick = async () => {
 	let fine = true;
 	try { await navigator.clipboard.writeText(JSON.stringify(spec, null, 2)); } catch { fine = false; }
@@ -302,16 +298,16 @@ $('copy').onclick = async () => {
 const changed = () => Object.keys(tune()).length > 0;
 
 // --- Changing engines
-let turn = 0;
+let turn = 0, settled = null;
 async function use(edited) {
 	const mine = ++turn;
 	const wanted = build();
-	const before = points;
+	const last = curve ?? curves[saved.name];
 	measurer?.fire();
 	measurer = null;
 	curve = changed() ? null : curves[saved.name];
-	// While the dyno works, it drives with what the last one measured of the engine as built.
-	const answer = await player.ask('load', { spec: wanted, curve: curve ?? curves[saved.name], mass: MASS[saved.name] ?? 1250 });
+	// While the dyno works, it drives with what the last one measured.
+	const answer = await player.ask('load', { spec: wanted, curve: curve ?? (edited ? last : curves[saved.name]), mass: MASS[saved.name] ?? 1250, keep: edited });
 	if (mine != turn) return;
 	if (answer.engine.error) {
 		$('tuned').textContent = "That can't be built: " + answer.engine.error;
@@ -320,10 +316,12 @@ async function use(edited) {
 	spec = wanted;
 	engine = answer.engine;
 	points = engine.dyno;
-	if (!edited) gear = 0;
-	ghost = edited ? before : null;
-	key = true;
-	starter = false;
+	ghost = edited ? settled : null;
+	if (!edited) {
+		gear = 0;
+		key = true;
+		starter = false;
+	}
 	drive();
 	$('tuned').textContent = 'Changes play right away. The dyno then measures the engine again.';
 	if (!curve) {
@@ -339,13 +337,14 @@ async function use(edited) {
 			curve = found.curve;
 			points = (await player.ask('curve', { curve })).dyno;
 			$('tuned').textContent = 'Measured: ' + best() + '.';
-		} else $('tuned').textContent = "The dyno couldn't measure this one, so it drives like the standard engine.";
+		} else $('tuned').textContent = "The dyno couldn't measure this one, so it drives with the last curve.";
 		if (mine != turn) return;
 	}
 	busy = false;
+	settled = points;
 	showDyno();
 }
-$('engine').onchange = e => { saved.name = e.target.value; save(); sliders(); use(false); };
+$('engine').onchange = e => { clearTimeout(later); curve = null; saved.name = e.target.value; save(); sliders(); use(false); };
 
 // --- Dyno
 let busy = false;
@@ -355,7 +354,7 @@ function showDyno() {
 	if (!points.length) return;
 	const t = top(points, 1), p = top(points, 2);
 	$('peaks').innerHTML = `<div><b>${Math.round(t[1])} Nm</b><span>at ${Math.round(t[0])} rpm</span></div><div><b>${Math.round(p[2])} hp</b><span>at ${Math.round(p[0])} rpm</span></div>`;
-	$('how').textContent = busy ? 'Measuring the new engine. Until then this is the standard one.' : preset ? 'The curve that Gunkride drives with, up to its own rev limit.' : ghost ? 'Worked out from the gas in the cylinders. Dashed is before the last change.' : 'Worked out from the gas in the cylinders and pipes, at full gas.';
+	$('how').textContent = busy ? 'Measuring the new engine. Until then this is the last one.' : preset ? 'The curve that Gunkride drives with, up to its own rev limit.' : ghost ? 'Worked out from the gas in the cylinders. Dashed is before the last change.' : 'Worked out from the gas in the cylinders and pipes, at full gas.';
 	graph();
 }
 for (const [id, value] of [['real', false], ['game', true]]) $(id).onclick = async () => {

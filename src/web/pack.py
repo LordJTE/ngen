@@ -19,6 +19,7 @@ core, curves, out = sys.argv[1:]
 page = read(os.path.join(here, "index.html"))
 parts = {
     "CORE": read(core),
+    "PARTS": read(os.path.join(here, "parts.js")),
     "WORKER": read(os.path.join(here, "worker.js")),
     "SPEAKER": read(os.path.join(here, "speaker.js")),
     "CURVES": json.dumps(json.loads(read(curves)), separators=(",", ":")),

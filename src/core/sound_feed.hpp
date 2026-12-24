@@ -26,8 +26,18 @@ inline live::Controls controls_from(const CarEngine &engine, float seat) {
 	return c;
 }
 
+// How much of it to let through. An engine that stands still makes no sound, but the live engine evens
+// out the loudness, and would turn up the last hiss of the gas until it sounds like a radio.
+inline float loudness_for(const live::Controls &c) {
+	if (c.running || c.cranking)
+		return 1;
+	const float share = std::clamp((c.rpm - 40) / 260, 0.0f, 1.0f);
+	return share * share * (3 - 2 * share);
+}
+
 // Moves evenly from what it did to what is wanted, in steps of 32 samples like Gunkride's ahead.cpp.
-inline void play_towards(live::Engine &engine, live::Controls &now, const live::Controls &wanted, float *out, int frames) {
+// Loud belongs to the engine and starts at 1.
+inline void play_towards(live::Engine &engine, live::Controls &now, const live::Controls &wanted, float *out, int frames, float &loud) {
 	const float rpm = now.rpm, gas = now.gas, boost = now.boost_bar, seat = now.seat;
 	now = wanted;
 	now.rpm = rpm, now.gas = gas, now.boost_bar = boost, now.seat = seat;
@@ -38,7 +48,16 @@ inline void play_towards(live::Engine &engine, live::Controls &now, const live::
 		now.gas += (wanted.gas - now.gas) * part;
 		now.boost_bar += (wanted.boost_bar - now.boost_bar) * part;
 		now.seat += (wanted.seat - now.seat) * part;
+		const float before = loudness_for(now);
 		engine.play(now, out + done, next);
+		if (loud != 1 || before != 1)
+			for (int i = done; i < done + next; i++) {
+				// Over about 20 ms, so that a start or a stall never clicks.
+				loud += (before - loud) * 0.001f;
+				out[i] *= loud;
+			}
+		if (before == 1 && loud > 0.999f)
+			loud = 1;
 		done += next;
 	}
 }

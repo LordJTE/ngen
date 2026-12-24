@@ -29,6 +29,11 @@ struct World {
 	ngen::Powertrain train;
 	std::unique_ptr<live::Engine> sound;
 	live::Controls now;
+	float loud = 1;
+	// The one before a change of its parts, which fades out under the new one.
+	std::unique_ptr<live::Engine> leaving;
+	live::Controls leaving_now;
+	float leaving_loud = 1, leaving_part = 0;
 	live::TelemetrySnapshot gas;
 	ngen::DriverInput driver;
 	ngen::TorqueMode mode = ngen::TorqueMode::Cfd;
@@ -79,10 +84,18 @@ ngen::CfdCurve curve_from(const json &from) {
 	return curve;
 }
 
-void start_sound() {
+void start_sound(bool blend = false) {
 	auto fresh = std::make_unique<live::Engine>();
 	if (!fresh->load(ngen::make_recipe(world.spec), float(world.rate)))
 		throw std::runtime_error("the live engine refuses this one");
+	if (blend && world.sound) {
+		world.leaving = std::move(world.sound);
+		world.leaving_now = world.now;
+		world.leaving_loud = world.loud;
+		world.leaving_part = 1;
+	} else {
+		world.leaving.reset();
+	}
 	world.sound = std::move(fresh);
 	world.gas.reserve();
 	world.now = ngen::controls_from(world.train.engine, world.seat);
@@ -130,23 +143,38 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_presets() {
 }
 
 // The curve is what the dyno measured, or empty: then it drives with Gunkride's until there is one.
-EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, int rate, double mass) {
+// With keep it is the same engine with other parts, which goes on as fast and as hot as it was.
+EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, int rate, double mass, int keep) {
 	return safely([&] {
 		const ngen::EngineSpec wanted = read(spec);
 		const ngen::EngineSpec before = world.spec;
 		world.rate = rate;
 		world.spec = wanted;
+		const ngen::Powertrain old = world.train;
 		world.train = ngen::Powertrain(wanted);
 		world.train.set_mode(world.mode);
 		if (*curve)
 			world.train.engine.set_curve(curve_from(json::parse(curve)));
 		world.mass = mass;
 		world.grip = std::clamp(1300 / mass, 0.6, 1.4);
-		world.speed = world.left = 0;
+		if (keep) {
+			ngen::CarEngine &e = world.train.engine;
+			const ngen::CarEngine &was = old.engine;
+			e.omega_rad_s = was.omega_rad_s;
+			e.stalled = was.stalled, e.cranking = was.cranking, e.manifold_kpa = was.manifold_kpa;
+			e.coolant_c = was.coolant_c, e.oil_c = was.oil_c, e.exhaust_c = was.exhaust_c, e.intercooler = was.intercooler;
+			e.turbo.spin = was.turbo.spin, e.turbo.pressure = was.turbo.pressure, e.turbo.boost_bar = was.turbo.boost_bar;
+			world.train.gearbox = old.gearbox;
+			world.train.gearbox.drive = e.drive;
+			world.train.clutch = old.clutch;
+		} else {
+			world.speed = world.left = 0;
+		}
 		try {
-			start_sound();
+			start_sound(keep);
 		} catch (...) {
 			world.spec = before;
+			world.train = old;
 			throw;
 		}
 		const ngen::DriveSpec &d = world.train.engine.drive;
@@ -215,7 +243,19 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	const int count = int(world.left);
 	world.left -= count;
 	samples.resize(size_t(count));
-	ngen::play_towards(*world.sound, world.now, ngen::controls_from(engine, world.seat), samples.data(), count);
+	ngen::play_towards(*world.sound, world.now, ngen::controls_from(engine, world.seat), samples.data(), count, world.loud);
+	if (world.leaving) {
+		static std::vector<float> under;
+		under.resize(size_t(count));
+		ngen::play_towards(*world.leaving, world.leaving_now, ngen::controls_from(engine, world.seat), under.data(), count, world.leaving_loud);
+		for (int i = 0; i < count && world.leaving_part > 0; i++) {
+			world.leaving_part = std::max(0.0f, world.leaving_part - 4.0f / float(world.rate));
+			samples[size_t(i)] += under[size_t(i)] * world.leaving_part * (world.leaving->broken ? 0 : 1);
+			samples[size_t(i)] = std::clamp(samples[size_t(i)], -1.0f, 1.0f);
+		}
+		if (world.leaving_part <= 0)
+			world.leaving.reset();
+	}
 	if (world.sound->broken) {
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		try {

@@ -69,6 +69,7 @@ struct esim_handle {
 	// --- The audio thread's side
 	std::unique_ptr<live::Engine> playing;
 	live::Controls now;
+	float loud = 1;
 	live::TelemetrySnapshot heard;
 
 	// --- What changes hands
@@ -204,7 +205,7 @@ struct esim_handle {
 			std::fill(out, out + frames, 0.0f);
 			return;
 		}
-		ngen::play_towards(*playing, now, wishes.get(), out, frames);
+		ngen::play_towards(*playing, now, wishes.get(), out, frames, loud);
 		if (playing->broken)
 			broken = true;
 		playing->snapshot(heard);

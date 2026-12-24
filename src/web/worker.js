@@ -4,8 +4,8 @@ let core, call, port = null, rate = 48000, loaded = false;
 let ahead = 0, sent = 0, played = 0, timer = 0, frames = 0, busy = 0, made = 0;
 
 const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
-const load = (spec, curve, mass) => text('ngen_load', ['string', 'string', 'number', 'number'],
-	[JSON.stringify(spec), curve ? JSON.stringify(curve) : '', rate, mass]);
+const load = (spec, curve, mass, keep) => text('ngen_load', ['string', 'string', 'number', 'number', 'number'],
+	[JSON.stringify(spec), curve ? JSON.stringify(curve) : '', rate, mass, keep ? 1 : 0]);
 
 function fill() {
 	if (!loaded || !port) return;
@@ -41,7 +41,7 @@ function pick(spec) {
 		for (let i = 0; i < 12; i++) core._ngen_step();
 		const start = performance.now();
 		for (let i = 0; i < 36; i++) core._ngen_step();
-		if (performance.now() - start < 300 * 0.45) break;
+		if (performance.now() - start < 300 * 0.55) break;
 	}
 	return rate;
 }
@@ -50,7 +50,7 @@ const jobs = {
 	pick: m => ({ rate: pick(m.spec) }),
 	presets: () => ({ presets: text('ngen_presets') }),
 	load(m) {
-		const engine = load(m.spec, m.curve, m.mass);
+		const engine = load(m.spec, m.curve, m.mass, m.keep);
 		loaded = loaded || !engine.error;
 		if (loaded && !port) {
 			// Something to see behind the start button.
@@ -62,9 +62,11 @@ const jobs = {
 	async sweep(m) {
 		// In steps, so that the page and its sound get a turn in between where there are no workers.
 		const curve = { points: [] }, steps = 10;
+		let bad = 0;
 		for (let i = 0; i < steps; i++) {
 			const part = text('ngen_sweep', ['string', 'number', 'number'], [JSON.stringify(m.spec), i, steps]);
-			if (part.error) return part;
+			// One that went wrong leaves a gap, and the curve goes straight over it.
+			if (part.error) { if (++bad > 4) return part; continue; }
 			curve.boost = part.boost;
 			curve.points.push(...part.points);
 			await new Promise(done => setTimeout(done, 30));

@@ -8,9 +8,9 @@ const rate = +(process.argv[3] || 48000);
 	const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
 	let wrong = 0;
 	const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++; } };
-	check(text('ngen_load', ['string', 'string', 'number', 'number'], ['{ not json', '', rate, 1300]).error, 'broken JSON is refused');
+	check(text('ngen_load', ['string', 'string', 'number', 'number', 'number'], ['{ not json', '', rate, 1300, 0]).error, 'broken JSON is refused');
 	for (const spec of text('ngen_presets')) {
-		const engine = text('ngen_load', ['string', 'string', 'number', 'number'], [JSON.stringify(spec), '', rate, 1300]);
+		const engine = text('ngen_load', ['string', 'string', 'number', 'number', 'number'], [JSON.stringify(spec), '', rate, 1300, 0]);
 		check(!engine.error, spec.name + ' ' + engine.error);
 		let loud = 0, power = 0, count = 0, bad = 0, most = 0;
 		const play = seconds => {

@@ -12,7 +12,6 @@ namespace ngen {
 
 static constexpr double PI = 3.14159265358979323846;
 static constexpr double AIR_CONSTANT = 287.0;
-static constexpr int RATE = 48000;
 
 CfdPoint CfdCurve::at(double rpm) const {
 	if (points.empty())
@@ -44,7 +43,7 @@ struct Measured {
 	double peak_pa = 0;
 };
 
-Measured measure(const std::string &recipe, double rpm, bool open, double boost_bar, const SweepOptions &options) {
+Measured measure(const std::string &recipe, double rpm, bool open, double boost_bar, const SweepOptions &options, int RATE = 48000) {
 	Measured out;
 	live::Engine engine;
 	if (!engine.load(recipe, RATE))
@@ -112,7 +111,10 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 			measured[i].ok = true;
 			return;
 		}
-		measured[i] = measure(recipe, rpm_of(i / kinds), kind > 0, kind == 2 ? curve.boost_bar : 0, options);
+		// Very short pipes at very high revs can go wrong. Finer steps get most of those right.
+		for (int rate : { 48000, 96000 })
+			if (!measured[i].ok)
+				measured[i] = measure(recipe, rpm_of(i / kinds), kind > 0, kind == 2 ? curve.boost_bar : 0, options, rate);
 	});
 	const bool all = std::all_of(measured.begin(), measured.end(), [](const Measured &m) { return m.ok; });
 	if (!all || (options.cancel && *options.cancel))
@@ -176,7 +178,7 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 		test.dyno.flow = std::clamp(std::exp(x[0]), 1.0, 6.0);
 		test.dyno.heat = std::clamp(std::exp(x[1]), 0.4, 3.0);
 		test.dyno.overlap = std::clamp(x[2], 0.0, 1.0);
-		test.dyno.intake_later = std::clamp(x[3] * 50, -30.0, 60.0);
+		test.dyno.intake_later = std::clamp(x[3] * 50, -30.0, 20.0);
 		return test;
 	};
 	auto cost = [&](const Place &x) { return misses(apply(x), target); };
@@ -190,7 +192,7 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 	Place first{ std::log(usual.flow), std::log(usual.heat), usual.overlap, usual.intake_later / 50 };
 	double first_cost = cost(first);
 	for (int i = 0; i < 16; i++) {
-		const Place other{ std::log(i & 1 ? 4.0 : 1.7), std::log(i & 2 ? 1.5 : 0.9), i & 4 ? 0.5 : 0.1, i & 8 ? 0.7 : -0.3 };
+		const Place other{ std::log(i & 1 ? 4.0 : 1.7), std::log(i & 2 ? 1.5 : 0.9), i & 4 ? 0.5 : 0.1, i & 8 ? 0.3 : -0.3 };
 		const double other_cost = cost(other);
 		if (other_cost < first_cost) {
 			first = other;

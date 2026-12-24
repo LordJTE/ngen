@@ -123,6 +123,7 @@ static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mod
 	train.engine.omega_rad_s = 0;
 	constexpr double PULL_FROM = 2.4, PULL_S = 6, ON_LIMITER = 0.8, COAST = 3.5;
 	const double roller = std::max(DynoBench(train.engine).roller_for(PULL_S) - spec.drive.inertia, 0.0);
+	float loud = 1;
 	live::Controls now = controls_from(train.engine, seat);
 	double at = 0, limiter_at = -1, end = PULL_FROM + PULL_S * 4;
 	long written = 0;
@@ -145,7 +146,7 @@ static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mod
 		const long until = std::lround((at + STEP_S) * rate);
 		const size_t from = out.sound.size();
 		out.sound.resize(from + size_t(until - written));
-		play_towards(engine, now, controls_from(train.engine, seat), out.sound.data() + from, int(until - written));
+		play_towards(engine, now, controls_from(train.engine, seat), out.sound.data() + from, int(until - written), loud);
 		written = until;
 	}
 	out.busy = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() * rate / double(written);
