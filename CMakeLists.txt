@@ -28,6 +28,7 @@ set(NGEN_CORE_SOURCES
     src/core/topology.cpp
     src/core/engine_plan.cpp
     src/core/presets.cpp
+    src/core/engine_body.cpp
     src/core/drivetrain.cpp
     src/core/cfd_dyno.cpp
     src/core/c_api.cpp

@@ -5,9 +5,10 @@ turns that into its sound, its torque and power, and the numbers a car game need
 
 | Drive | Engine | Dyno | Tune |
 |---|---|---|---|
-| ![Rev counter, pistons and pedals](docs/drive.png) | ![The moving parts in 3D](docs/engine.png) | ![Torque and power curves](docs/dyno.png) | ![Sliders for the parts](docs/tune.png) |
+| ![Rev counter, pistons and pedals](docs/drive.png) | ![The engine in 3D](docs/engine.png) | ![Torque and power curves](docs/dyno.png) | ![Sliders for the parts](docs/tune.png) |
 
 - **Sound from the gas itself.** No recordings of engines: change the exhaust and it sounds different.
+- **Looks like the real engine.** The outside of each car's engine in 3D: whole, cut open, or only the moving parts.
 - **See it move.** The crankshaft, rods, pistons, valves and cams in 3D and slow motion, with each engine's own sizes, layout and timing.
 - **A dyno.** Thirteen engines fitted to the published torque and power of the real car, and two made up.
 - **Parts that matter.** Boost, compression, cams, intake length, exhaust and silencer, with the trade-offs of a real engine: long cams give up torque low down for power at the top, and too much compression with boost makes it knock.
@@ -95,7 +96,7 @@ runs live. It can't do everything:
 - The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. Its corrections were set by hand.
 - The RX-7's rotary has real rotary volumes, port timing and firing: six rooms, each firing once in three turns of the shaft. The three rooms of a rotor share its ports through a small chamber, how wide the ports are is an estimate, and the gas leaks past no seals. The flame burns as in a piston engine, from one place instead of two plugs.
 - Most engines have their peak power at higher revs than the real ones.
-- In 3D, sizes, layout and timing come from the simulated engine. The shapes of the parts are general ones, and the block is left out.
+- In 3D, sizes, layout and timing come from the simulated engine. The outsides are drawn by hand from photos and descriptions, and simplified. The shapes of the moving parts are general ones.
 
 The names of cars only say which engine each one is modelled after. Their makers have nothing to do with this.
 

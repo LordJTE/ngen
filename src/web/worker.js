@@ -77,6 +77,13 @@ const jobs = {
 		}
 		return { curve };
 	},
+	body(m) {
+		const body = text('ngen_body', ['string'], [JSON.stringify(m.spec)]);
+		if (body.error) return body;
+		const from = core._ngen_corners() >> 2;
+		body.corners = core.HEAPF32.slice(from, from + body.numbers);
+		return { body };
+	},
 	plan: m => text('ngen_plan', ['string'], [JSON.stringify(m.plan)]),
 	loudness: m => text('ngen_loudness', ['string'], [JSON.stringify(m.spec)]),
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
