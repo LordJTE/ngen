@@ -8,6 +8,7 @@
 #include <array>
 #include <vector>
 
+#include "convolver.hpp"
 #include "live_core.h"
 #include "topology.hpp"
 
@@ -21,6 +22,8 @@ struct RealMix {
 	float metal = 1;      // The block and the valves.
 	float room = 1;       // What the ground and the things around throw back.
 	float hunting = 1;    // Revs that never stand quite still.
+	// How much of the pipe and the street is a recording of a real one, see recordings.hpp.
+	float pipe = 1, street = 1;
 };
 
 class RealVoice {
@@ -30,6 +33,8 @@ public:
 	void play(const live::Controls &wanted, float *out, int count);
 	bool broken = false;
 	RealMix mix;
+	// Plays the exhaust through recordings of real things instead of made up echoes. Set it before load().
+	bool recorded = false;
 	float loudest = 0; // Before it is evened out, like Engine::loudest.
 	live::Engine gas;
 
@@ -56,12 +61,17 @@ private:
 	live::Bells block, ticks;
 	std::vector<live::Bells> own;
 	std::array<Echo, 8> echoes;
+	Convolver pipe, place;
+	std::array<float, Convolver::LATE> pipe_wait{};
+	size_t pipe_at = 0;
+	float pipe_loud[2] = { 0, 0 };
 	Low shake_slow, shake_slower, shake_in, loud_wave, hunt_slow, hunt_slower;
 	Low rush_low, rush_high, rush_dark, speed_mean, seat_dull, rumble, ground[2], band_low, band_high;
 	Power exhaust_power, speed_power, block_power, tick_power, out_power;
 	float ear_last = 0, ear_high = 0, last_in = 0, last_mid = 0, dc1 = 0, dc2 = 0, fade = 0;
 
 	float noise(); // Evenly spread, -1 to 1.
+	float made_up_room(float dry, float seat);
 	float sample(const live::Controls &wanted);
 };
 

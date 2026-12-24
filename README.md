@@ -88,4 +88,4 @@ The names of cars only say which engine each one is modelled after. Their makers
 
 A desktop studio with an engine builder is planned. The first engines and the drivetrain come from the game Gunkride.
 
-[MIT license](LICENSE)
+[MIT license](LICENSE). The four short recordings behind the third sound have their own, see [CREDITS.md](CREDITS.md).

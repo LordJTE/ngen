@@ -80,9 +80,11 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	check(await look(14) > 5, `the V10 drives off in first gear, ${(await look(14) * 3.6).toFixed(0)} km/h`);
 	await page.mouse.up();
 	check(await page.evaluate(() => document.getElementById('sound').getAttribute('aria-pressed')) == 'false', 'starts with the old sound');
-	await page.click('#sound');
-	await wait(1500);
-	check(await page.evaluate(() => document.getElementById('warn').hidden && document.getElementById('sound').getAttribute('aria-pressed') == 'true') && await look(0) > 1000, 'goes on with the realistic sound');
+	for (const name of ['realistic', 'real recordings']) {
+		await page.click('#sound');
+		await wait(1500);
+		check(await page.evaluate(name => document.getElementById('warn').hidden && document.getElementById('sound').textContent.endsWith(': ' + name), name) && await look(0) > 1000, `goes on with the ${name} sound`);
+	}
 	await page.click('#key');
 	await wait(3500);
 	check(await look(10) == 1, 'the key stops it');

@@ -24,17 +24,20 @@ namespace {
 
 constexpr double AIR_DRAG = 0.42, ROLLING = 0.013, GRAVITY = 9.81;
 
-// The same engine in one of its two sounds.
+enum class Sound { Gunkride, Real, Recorded };
+
+// The same engine in one of its sounds.
 struct Voice {
 	std::unique_ptr<live::Engine> old;
 	std::unique_ptr<ngen::RealVoice> real;
 
-	bool load(const ngen::EngineSpec &spec, float rate, bool realistic) {
-		if (!realistic) {
+	bool load(const ngen::EngineSpec &spec, float rate, Sound which) {
+		if (which == Sound::Gunkride) {
 			old = std::make_unique<live::Engine>();
 			return old->load(ngen::make_recipe(spec), rate);
 		}
 		real = std::make_unique<ngen::RealVoice>();
+		real->recorded = which == Sound::Recorded;
 		ngen::EngineSpec heard = spec;
 		return (heard.voice.real_top > 0 || ngen::calibrate_real(heard)) && real->load(heard, rate);
 	}
@@ -53,7 +56,7 @@ struct World {
 	ngen::EngineSpec spec;
 	ngen::Powertrain train;
 	std::unique_ptr<Voice> sound;
-	bool realistic = false;
+	Sound which = Sound::Gunkride;
 	live::Controls now;
 	float loud = 1;
 	// The one before a change of its parts, which fades out under the new one.
@@ -110,9 +113,9 @@ ngen::CfdCurve curve_from(const json &from) {
 	return curve;
 }
 
-void start_sound(bool blend = false, bool realistic = world.realistic) {
+void start_sound(bool blend = false, Sound which = world.which) {
 	auto fresh = std::make_unique<Voice>();
-	if (!fresh->load(world.spec, float(world.rate), realistic))
+	if (!fresh->load(world.spec, float(world.rate), which))
 		throw std::runtime_error("the live engine refuses this one");
 	if (blend && world.sound) {
 		world.leaving = std::move(world.sound);
@@ -240,19 +243,20 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 	});
 }
 
-// 0 sounds like Gunkride, 1 more like a real car. The one fades into the other.
-EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int realistic) {
+// 0 sounds like Gunkride, 1 more like a real car, and 2 is that one played through recordings of a real
+// pipe and street. The one fades into the other.
+EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int which) {
 	return safely([&] {
-		const bool before = world.realistic;
-		world.realistic = realistic != 0;
+		const Sound before = world.which;
+		world.which = Sound(std::clamp(which, 0, 2));
 		try {
-			if (world.sound && world.realistic != before)
+			if (world.sound && world.which != before)
 				start_sound(true);
 		} catch (...) {
-			world.realistic = before;
+			world.which = before;
 			throw;
 		}
-		return json{ { "real", world.realistic } }.dump();
+		return json{ { "sound", int(world.which) } }.dump();
 	});
 }
 
@@ -301,8 +305,8 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	if (world.sound->broken()) {
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		try {
-			// Parts that are too wild for the realistic sound may still work in the other one.
-			start_sound(false, false);
+			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
+			start_sound(false, Sound::Gunkride);
 		} catch (...) {
 			world.sound.reset();
 		}
