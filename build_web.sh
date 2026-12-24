@@ -14,3 +14,5 @@ cmake --build --preset web-release -j"$jobs"
 mkdir -p build/web
 ./build/linux-release/ngen_cli --export-curves build/web/curves.json
 python3 src/web/pack.py build/web-release/ngen_web.js build/web/curves.json build/web/ngen.html
+# The copy in the repository, for trying it without building anything.
+cp build/web/ngen.html ngen.html
