@@ -35,6 +35,7 @@ struct SweepOptions {
 	double settle_s = 0.45; // Until the gas in the pipes swings steadily.
 	int cycles = 6;         // How many whole cycles it measures.
 	bool closed = true;     // Also with the throttle closed. Without, closed_nm stays 0.
+	int only = -1;          // Measures just this one of the steps, to spread the work.
 	const std::atomic<bool> *cancel = nullptr; // Stops soon after this becomes true.
 };
 

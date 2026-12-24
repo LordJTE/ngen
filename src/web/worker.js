@@ -59,7 +59,19 @@ const jobs = {
 		}
 		return { engine };
 	},
-	sweep: m => ({ curve: text('ngen_sweep', ['string'], [JSON.stringify(m.spec)]) }),
+	async sweep(m) {
+		// In steps, so that the page and its sound get a turn in between where there are no workers.
+		const curve = { points: [] }, steps = 10;
+		for (let i = 0; i < steps; i++) {
+			const part = text('ngen_sweep', ['string', 'number', 'number'], [JSON.stringify(m.spec), i, steps]);
+			if (part.error) return part;
+			curve.boost = part.boost;
+			curve.points.push(...part.points);
+			await new Promise(done => setTimeout(done, 30));
+			if (stopped()) return { error: 'stopped' };
+		}
+		return { curve };
+	},
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
 	rate(m) { rate = m.rate; },
@@ -89,7 +101,7 @@ onmessage = async e => {
 	const { id, job, ...rest } = e.data;
 	let result;
 	try {
-		result = jobs[job](rest);
+		result = await jobs[job](rest);
 	} catch (error) {
 		result = { error: String(error) };
 	}

@@ -155,15 +155,16 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_load(const char *spec, const char *curve, 
 	});
 }
 
-// The dyno's own work. Slow, so a second worker with a copy of all this does it.
-EMSCRIPTEN_KEEPALIVE const char *ngen_sweep(const char *spec) {
+// The dyno's own work: one of its steps. Slow, so a second worker with a copy of all this does it.
+EMSCRIPTEN_KEEPALIVE const char *ngen_sweep(const char *spec, int step, int steps) {
 	return safely([&] {
 		ngen::SweepOptions quick;
-		quick.steps = 10;
+		quick.steps = steps;
+		quick.only = step;
 		quick.cycles = 3;
 		quick.settle_s = 0.3;
 		const ngen::CfdCurve curve = ngen::run_cfd_sweep(read(spec), quick);
-		if (!curve.ok())
+		if (curve.points.empty())
 			throw std::runtime_error("the gas sums went wrong with these parts");
 		return curve_json(curve).dump();
 	});

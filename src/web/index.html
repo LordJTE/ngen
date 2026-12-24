@@ -124,10 +124,43 @@ try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch
 const save = () => { try { localStorage.setItem('ngen', JSON.stringify(saved)); } catch {} };
 
 // --- The workers: one plays, and one measures when something was changed
-const code = $('core').textContent + '\n' + $('worker').textContent;
+const code = 'const stopped = () => false; postMessage("here");\n' + $('core').textContent + '\n' + $('worker').textContent;
 const address = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-const hire = onlook => {
-	const worker = new Worker(address), waiting = new Map();
+// Some viewers and strict pages allow no workers. Then the engine runs in the page itself, which is
+// less smooth, but it runs.
+const inPage = () => {
+	if (!window.ngenInPage) {
+		const script = document.createElement('script');
+		script.textContent = $('core').textContent + '\nwindow.ngenInPage = (postMessage, stopped) => { let onmessage;\n' + $('worker').textContent + '\nreturn e => onmessage(e); };';
+		document.head.append(script);
+	}
+	let gone = false;
+	const fake = { terminate: () => { gone = true; } };
+	const give = window.ngenInPage(data => setTimeout(() => gone || fake.onmessage?.({ data })), () => gone);
+	fake.postMessage = data => give({ data });
+	return fake;
+};
+const real = from => new Promise((done, fail) => {
+	const worker = new Worker(from);
+	const late = setTimeout(() => fail(new Error('no answer')), 6000);
+	worker.onerror = e => { e.preventDefault?.(); clearTimeout(late); fail(new Error(e.message || 'blocked')); };
+	worker.onmessage = () => { clearTimeout(late); done(worker); };
+});
+let way = null; // The first that works is used from then on.
+async function employ() {
+	const ways = way ? [way] : [() => real(address), () => real('data:text/javascript;charset=utf-8,' + encodeURIComponent(code)), inPage];
+	for (const each of ways) {
+		try {
+			const worker = await each();
+			way = each;
+			return worker;
+		} catch (error) {
+			if (each == ways[ways.length - 1]) throw error;
+		}
+	}
+}
+const hire = async onlook => {
+	const worker = await employ(), waiting = new Map();
 	let next = 1;
 	worker.onmessage = e => {
 		if (e.data.look) return onlook?.(e.data);
@@ -146,20 +179,21 @@ const hire = onlook => {
 };
 const trouble = text => { $('warn').textContent = text; $('warn').hidden = !text; $('hint').textContent = text || $('hint').textContent; };
 let look = null;
-const player = hire(m => {
+let player = null;
+const onlook = m => {
 	look = m.look;
 	slow = m.load > 0.92 ? slow + 1 : Math.max(0, slow - 1);
 	if (slow == 90) trouble('This device can hardly keep up with this engine, so the sound may stutter.');
 	if (slow == 0 && !$('warn').hidden && started) trouble('');
 	mind();
-});
+};
 let slow = 0, started = false, measurer = null, presets = {}, spec = null, engine = null, curve = null;
 let points = [], ghost = null, preset = false, rate = 48000;
 
 // --- The driver
 const feet = { gas: 0, brake: 0 };
 let gear = 0, clutch = 0, key = true, starter = false;
-const drive = () => player.tell('drive', { d: [feet.gas, feet.brake, clutch, gear, saved.automatic ? 1 : 0, 0, key ? 1 : 0, starter ? 1 : 0, 1, saved.seat ? 1 : 0] });
+const drive = () => player?.tell('drive', { d: [feet.gas, feet.brake, clutch, gear, saved.automatic ? 1 : 0, 0, key ? 1 : 0, starter ? 1 : 0, 1, saved.seat ? 1 : 0] });
 function press(name, much) {
 	feet[name] = much;
 	const pedal = $(name);
@@ -295,7 +329,8 @@ async function use(edited) {
 	if (!curve) {
 		busy = true;
 		showDyno();
-		measurer = hire();
+		measurer = await hire();
+		if (mine != turn) return;
 		const found = await measurer.ask('sweep', { spec: wanted });
 		if (mine != turn) return;
 		measurer.fire();
@@ -558,7 +593,8 @@ async function listen() {
 	speaker = new AudioContext({ sampleRate: rate, latencyHint: 'interactive' });
 	speaker.resume();
 	const { port1, port2 } = new MessageChannel();
-	const ahead = Math.round(rate * 0.07), enough = Math.round(ahead * 0.7);
+	// In the page itself, drawing gets in the way of the sound, so it needs more in store.
+	const ahead = Math.round(rate * (way == inPage ? 0.2 : 0.07)), enough = Math.round(ahead * 0.7);
 	let node;
 	try {
 		await speaker.audioWorklet.addModule(URL.createObjectURL(new Blob([$('speaker').textContent], { type: 'text/javascript' })));
@@ -603,6 +639,7 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running') speaker.resume(); }, true);
 
 (async () => {
+	try { player = await hire(onlook); } catch (error) { return trouble("This viewer doesn't let the engine run. Open the file in a browser such as Chrome or Firefox. (" + error.message + ')'); }
 	const answer = await player.ask('presets');
 	if (answer.error) return trouble("This browser can't run the engine: " + answer.error);
 	for (const p of answer.presets) presets[p.name] = p;
@@ -617,7 +654,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	$('start').disabled = false;
 	requestAnimationFrame(paint);
 })();
-window.ngen = { get look() { return look; }, get points() { return points; }, get rate() { return rate; }, get speaker() { return speaker; }, get busy() { return busy; } };
+window.ngen = { get in_page() { return way == inPage; }, get look() { return look; }, get points() { return points; }, get rate() { return rate; }, get speaker() { return speaker; }, get busy() { return busy; } };
 }
 </script>
 </body>

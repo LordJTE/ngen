@@ -94,7 +94,7 @@ if(EMSCRIPTEN)
     target_link_libraries(ngen_web PRIVATE nlohmann_json::nlohmann_json)
     target_compile_options(ngen_web PRIVATE -Wall -Wextra -fwasm-exceptions)
     target_link_options(ngen_web PRIVATE -fwasm-exceptions -sMODULARIZE=1 -sEXPORT_NAME=NgenCore
-        -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0 -sENVIRONMENT=worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576
+        -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576
         -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32 -sEXPORTED_FUNCTIONS=_malloc,_free --no-entry)
     return()
 endif()

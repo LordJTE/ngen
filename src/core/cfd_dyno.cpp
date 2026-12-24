@@ -108,7 +108,7 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 	auto rpm_of = [&](int step) { return slowest + (fastest - slowest) * step / (steps - 1.0); };
 	parallel_for(steps * kinds, [&](int i) {
 		const int kind = i % kinds;
-		if (kind == 0 && !options.closed) {
+		if ((options.only >= 0 && i / kinds != options.only) || (kind == 0 && !options.closed)) {
 			measured[i].ok = true;
 			return;
 		}
@@ -121,6 +121,8 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 	// engines breathe the 300 K outside.
 	const double full = 1e5 * spec.litres() * 1e-3 / (AIR_CONSTANT * (spec.intake.kind == IntakeKind::Turbo ? 320 : 300));
 	for (int step = 0; step < steps; step++) {
+		if (options.only >= 0 && step != options.only)
+			continue;
 		const Measured &closed = measured[step * kinds], &open = measured[step * kinds + 1], &boosted = measured[step * kinds + kinds - 1];
 		CfdPoint p;
 		p.rpm = rpm_of(step);

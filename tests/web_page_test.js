@@ -1,9 +1,10 @@
 // Uses the packed page like a person with a phone would, in a hidden Firefox.
-//     node web_page_test.js <ngen.html> <folder for pictures>     (needs puppeteer-core and firefox)
+//     node web_page_test.js <ngen.html> <folder for pictures> [blocked]     (needs puppeteer-core and firefox)
+// With blocked it gets no workers, like in viewers that are strict about them.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const puppeteer = require(require.resolve('puppeteer-core', { paths: [process.cwd()] }));
-const [page_path, shots] = process.argv.slice(2).map(p => path.resolve(p));
+const [page_path, shots] = process.argv.slice(2, 4).map(p => path.resolve(p));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 let wrong = 0;
 const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wrong += !fine; };
@@ -14,9 +15,16 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	page.on('pageerror', e => check(false, 'page error: ' + e.message));
 	page.on('console', m => { if (m.type() == 'error') console.log('console:', m.text()); });
 	await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2 });
+	const blocked = process.argv[4] == 'blocked';
+	if (blocked)
+		await page.evaluateOnNewDocument(() => {
+			window.Worker = class { constructor() { throw new DOMException('blocked', 'SecurityError'); } };
+			if (window.AudioWorklet) AudioWorklet.prototype.addModule = () => Promise.reject(new Error('blocked'));
+		});
 	await page.goto(pathToFileURL(page_path).href);
 	await page.waitForFunction(() => !document.getElementById('start').disabled, { timeout: 40000 });
 	await page.screenshot({ path: shots + '/start.png' });
+	check(await page.evaluate(() => window.ngen.in_page) == blocked, blocked ? 'runs in the page itself' : 'runs in a worker');
 	await page.click('#start');
 	await wait(1500);
 	const look = i => page.evaluate(k => window.ngen.look[k], i);
