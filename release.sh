@@ -70,6 +70,17 @@ pack windows Ngen-Windows.zip
 pack godot Ngen-Godot.zip
 pack unreal Ngen-Unreal.zip
 tar -C "$work/linux" -czf dist/Ngen-Linux.tar.gz Ngen
+build/release-linux/ngen_cli --list >/dev/null 2>&1 && cli=build/release-linux/ngen_cli || cli=build/linux-release/ngen_cli
+for name in $($cli --list | awk '{print $1}'); do $cli --preset "$name" --sound real --loops "$work/loops/Ngen-Loops/$name" 2>/dev/null; done
+cp LICENSE "$work/loops/Ngen-Loops/LICENSE.txt"
+cat >"$work/loops/Ngen-Loops/README.txt" <<'TEXT'
+The sound of every engine at fixed revs, on and off the gas. The number in the name is the revs. Each file repeats
+without a seam: switch looping on where your engine doesn't see that by itself, as in Unreal.
+
+Play the two files around the revs of the car, each with the pitch at  rpm / rpm of the file,  and fade from one to
+the other. Fade between on and off with the gas. In Godot the node NgenLoops of the addon does all of this.
+TEXT
+pack loops Ngen-Loops.zip
 rm -f dist/ngen.html
 cp ngen.html dist/Ngen-Phone.html
 ls -lh dist

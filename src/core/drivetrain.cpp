@@ -33,7 +33,7 @@ Breathing::Breathing(const EngineSpec &spec) {
 	constexpr double PUSHED_BACK = 0.009, RAMMED_IN = 0.003, RAM_WIDTH = 0.28;
 	compression = spec.block.compression;
 	const double piston = TAU / 8 * spec.block.bore * spec.block.bore;
-	litres = piston * spec.block.stroke * spec.cylinders() * 1000;
+	litres = piston * spec.block.stroke * spec.cylinders() * 1000 * spec.turns();
 	const double into = piston / (spec.valves.intake_cm2 * 1e-4 * spec.drive.valve_flow);
 	const double out = piston / (spec.valves.exhaust_cm2 * 1e-4 * spec.drive.valve_flow);
 	const double overlap = spec.drive.cam_overlap;
@@ -41,7 +41,7 @@ Breathing::Breathing(const EngineSpec &spec) {
 	best_filling = 0;
 	for (int i = 0; i <= int(FASTEST_RPM / RPM_STEP); i++) {
 		const double rpm = i * RPM_STEP, speed_share = rpm / spec.drive.cam_peak_rpm;
-		const double piston_speed = 2 * spec.block.stroke * rpm / 60;
+		const double piston_speed = 2 * spec.block.stroke * rpm * spec.turns() / 60;
 		const double slow = std::max(0.0, 1 - speed_share), off = (speed_share - 1) / RAM_WIDTH;
 		double filled = 1 - PUSHED_BACK * overlap * slow * slow + RAMMED_IN * overlap * std::exp(-off * off);
 		filled *= choke(into * piston_speed / SOUND_IN) * choke(out * piston_speed / SOUND_OUT);

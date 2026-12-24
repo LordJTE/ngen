@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ngen pocket engine</title>
-<meta name="claude:search" content="An engine simulator for phones and other browsers. Pick one of 14 car engines, press the pedals and hear it, look at its moving crankshaft, pistons, valves and cams in 3D and slow motion, watch the pressure waves in the pipes, see its torque and power on a dyno, and change boost, cams, compression, exhaust and intake. A white rev counter on engine-block red.">
+<meta name="claude:search" content="An engine simulator for phones and other browsers. Pick one of 15 car engines, press the pedals and hear it, look at its moving crankshaft, pistons, valves and cams in 3D and slow motion, watch the pressure waves in the pipes, see its torque and power on a dyno, and change boost, cams, compression, exhaust and intake. A white rev counter on engine-block red.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&display=swap">
 <style>
 :root{color-scheme:light;--ground:#a3231b;--deep:#7d1711;--face:#f7f5ef;--ink:#1b1716;--soft:#5d5551;--line:#d5cfc4;--steel:#c9ccce;--go:#f4c21b}
@@ -135,8 +135,8 @@ h1{display:none}
 <script>
 {
 const $ = id => document.getElementById(id);
-const TITLES = { lancia_delta_integrale: 'Lancia Delta Integrale, 2.0 turbo', volvo_240_turbo: 'Volvo 240 Turbo, 2.1', nissan_primera: 'Nissan Primera, 2.0', nissan_laurel_c33: 'Nissan Laurel C33, 2.0 turbo six', subaru_impreza_wrx: 'Subaru Impreza WRX, 2.0 turbo', mitsubishi_lancer_evo: 'Mitsubishi Lancer Evo, 2.0 turbo', lancia_stratos: 'Lancia Stratos, 2.4 V6', toyota_celica_gt_four: 'Toyota Celica GT-Four, 2.0 turbo', toyota_mr2_turbo: 'Toyota MR2 Turbo, 2.0', porsche_944: 'Porsche 944, 2.5', red_bull_rb1: 'Red Bull RB1, 3.0 V10', jeep_willys: 'Jeep Willys, 2.2 side valve', gunk: 'Gunk, a wreck', boss: 'Boss, truck diesel' };
-const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos: 980 };
+const TITLES = { lancia_delta_integrale: 'Lancia Delta Integrale, 2.0 turbo', volvo_240_turbo: 'Volvo 240 Turbo, 2.1', nissan_primera: 'Nissan Primera, 2.0', nissan_laurel_c33: 'Nissan Laurel C33, 2.0 turbo six', subaru_impreza_wrx: 'Subaru Impreza WRX, 2.0 turbo', mitsubishi_lancer_evo: 'Mitsubishi Lancer Evo, 2.0 turbo', lancia_stratos: 'Lancia Stratos, 2.4 V6', toyota_celica_gt_four: 'Toyota Celica GT-Four, 2.0 turbo', toyota_mr2_turbo: 'Toyota MR2 Turbo, 2.0', porsche_944: 'Porsche 944, 2.5', red_bull_rb1: 'Red Bull RB1, 3.0 V10', jeep_willys: 'Jeep Willys, 2.2 side valve', mazda_rx7_fc: 'Mazda RX-7 FC, 1.3 turbo rotary', gunk: 'Gunk, a wreck', boss: 'Boss, truck diesel' };
+const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos: 980, mazda_rx7_fc: 1290 };
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
@@ -314,7 +314,7 @@ function build() {
 function sliders() {
 	$('sliders').innerHTML = parts().map(p => {
 		const v = tune()[p.id] ?? p.of(presets[saved.name]);
-		return `<label for="part-${p.id}">${p.name}<b>${p.show(v)}</b><input id="part-${p.id}" type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"></label>`;
+		return `<label for="part-${p.id}">${presets[saved.name].block.rotors && p.rotary || p.name}<b>${p.show(v)}</b><input id="part-${p.id}" type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"></label>`;
 	}).join('');
 	for (const p of parts()) {
 		const input = $('part-' + p.id);
@@ -590,7 +590,9 @@ function works(c, x, y, w, h) {
 	};
 	const show = Math.max(look[8], glow * 0.85);
 	glow = show;
-	for (let i = 0; i < count; i++) {
+	const block = presets[saved.name].block;
+	if (block.rotors) rotors(c, block, x, y, w, room);
+	else for (let i = 0; i < count; i++) {
 		const [piston, open, shut, pressure, degrees] = look.subarray(18 + 5 * i, 23 + 5 * i);
 		const mid = left + pitch * (i + 0.5), roof = y + pipeHeight + 8, l = mid - bore / 2;
 		wave(inlet[i], mid - bore * 0.25, y, mid - bore * 0.25, y + pipeHeight, bore * 0.26, inlet[i]?.a == 'i');
@@ -636,6 +638,49 @@ function works(c, x, y, w, h) {
 			c.beginPath(); c.moveTo(x + w - 22, line - 2); c.lineTo(x + w, line + barHeight / 2); c.lineTo(x + w - 22, line + barHeight + 2); c.fill();
 		}
 		line += barHeight + 5;
+	}
+}
+
+// A rotary from the front: each rotor in its housing, with the gas in the three rooms around it. The plugs
+// are on the right, the exhaust leaves at the lower left and the air comes in at the upper left.
+function rotors(c, block, x, y, w, h) {
+	const { rotors: count, rotor_radius: R, eccentricity: E } = block, { sin, cos, PI } = Math, RAD = PI / 180;
+	const scale = Math.min(h / (2.5 * (R + E)), w / count / (2.6 * R)), pitch = Math.min(w / count, 3 * R * scale);
+	for (let i = 0; i < count; i++) {
+		const mx = x + w / 2 + (i - (count - 1) / 2) * pitch, my = y + h / 2;
+		const wall = a => [E * cos(3 * a) + R * cos(a), E * sin(3 * a) + R * sin(a)];
+		const trace = points => { c.beginPath(); for (const [up, side] of points) c.lineTo(mx + side * scale, my - up * scale); c.closePath(); };
+		const housing = Array.from({ length: 90 }, (_, k) => wall(k * 4 * RAD));
+		// The middle of the rotor goes round with the shaft, and the rotor turns a third of that.
+		const turn = look[22 + 15 * i] * 1.5 * RAD + PI / 2, up = E * cos(turn), side = E * sin(turn);
+		const top = R - 2 * E, back = (R * R - top * top) / (2 * top - R);
+		const flank = (k, share) => {
+			const a = (share - 0.5) * 120 * RAD, r = Math.sqrt((top + back) ** 2 - (back * sin(a)) ** 2) - back * cos(a), at = turn / 3 + (k + share) * 120 * RAD;
+			return [up + cos(at) * r, side + sin(at) * r];
+		};
+		trace(housing);
+		c.strokeStyle = '#c9ccce'; c.lineWidth = R * 0.2 * scale; c.lineJoin = 'round'; c.stroke();
+		const steps = Array.from({ length: 21 }, (_, k) => k / 20), body = [];
+		for (let k = 0; k < 3; k++) {
+			// The rows are in the order of the firing, which goes the other way round the rotor.
+			const row = 18 + 15 * i + 5 * ((3 - k) % 3), degrees = look[row + 4], heat = Math.min(1, look[row + 3] / 4e6), side_of = steps.map(s => flank(k, s));
+			c.fillStyle = `rgb(${mix([70, 60, 58], degrees < 60 ? [255, 214, 70] : [120, 140, 165], Math.sqrt(heat))})`;
+			trace([...side_of, ...steps.map(s => wall(turn / 3 + (k + 1 - s) * 120 * RAD))]);
+			c.fill();
+			body.push(...side_of);
+		}
+		trace(body);
+		c.fillStyle = '#f7f5ef'; c.fill();
+		const disc = (u, v, r, paint) => { c.fillStyle = paint; c.beginPath(); c.arc(mx + v * scale, my - u * scale, r * scale, 0, 7); c.fill(); };
+		disc(up, side, R * 0.43, '#8d8781');
+		disc(up, side, R * 0.39, '#c9ccce');
+		disc(0, 0, E * 1.45, '#1b1716');
+		// Plugs, and where the ports are.
+		c.fillStyle = '#eceae4';
+		for (const v of [-0.2, 0.2]) c.fillRect(mx + (R - E) * scale, my - v * R * scale - R * 0.03 * scale, R * 0.3 * scale, R * 0.06 * scale);
+		const [ou, ov] = wall(220 * RAD), [iu, iv] = wall(308 * RAD);
+		c.lineWidth = R * 0.22 * scale;
+		for (const [u, v, paint] of [[ou, ov, '#a3714a'], [iu, iv, '#9fb4cc']]) { c.strokeStyle = paint; c.beginPath(); c.moveTo(mx + v * scale, my - u * scale); c.lineTo(mx + v * 1.3 * scale, my - u * 1.3 * scale); c.stroke(); }
 	}
 }
 

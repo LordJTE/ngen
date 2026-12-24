@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -19,7 +20,9 @@
 #include "core/real_voice.hpp"
 #include "core/sound_feed.hpp"
 #include "core/topology.hpp"
+#include "core/engine_plan.hpp"
 #include "core/turbo_sound.hpp"
+#include "loops.hpp"
 #include "core/voice.hpp"
 
 using namespace ngen;
@@ -29,6 +32,8 @@ static const char *HELP = R"(ngen_cli [engine] [what to do]
 Engine:
   --preset <name>        one of the built in engines, see --list
   --json <file>          an engine that was saved with --export-json
+  --plan <file or {...}> an engine of your own in a few choices, such as {"shape":"v90","cylinders":8,"bore_mm":101}.
+                         {} shows them all
   --recipe <file>        a recipe for the live engine
 
 What to do:
@@ -36,6 +41,7 @@ What to do:
   --dyno [steady|inertia] torque and power as CSV: held at each speed (the usual), or pulling a roller
   --csv <file>           write that there and not to the screen
   --wav <file>           start it, idle, pull to the limiter, and let go
+  --loops <folder>       pieces of a second and a half that repeat, on and off the gas from idle to the limiter
   --mode <cfd|preset>    torque from the gas sums (the usual), or Gunkride's curve
   --throttle <0..1>      for the dyno
   --sound <gunkride|real|recorded>  the sound of the game (the usual), the more realistic one, or that one
@@ -90,19 +96,24 @@ static std::string csv(const CfdCurve &curve) {
 	return text;
 }
 
-// 16 bit mono.
-static std::string wav(const std::vector<float> &sound, int rate) {
+// 16 bit mono. A loop says so in the file, for the programs that look for that.
+static std::string wav(const std::vector<float> &sound, int rate, bool loop = false) {
 	std::string bytes;
 	auto put = [&](uint32_t number, int size) {
 		for (int i = 0; i < size; i++)
 			bytes += char(number >> (8 * i) & 255);
 	};
 	const uint32_t size = uint32_t(sound.size() * 2);
-	bytes += "RIFF", put(36 + size, 4), bytes += "WAVEfmt ";
+	bytes += "RIFF", put(36 + size + (loop ? 68 : 0), 4), bytes += "WAVEfmt ";
 	put(16, 4), put(1, 2), put(1, 2), put(uint32_t(rate), 4), put(uint32_t(rate) * 2, 4), put(2, 2), put(16, 2);
 	bytes += "data", put(size, 4);
 	for (float sample : sound)
 		put(uint16_t(int16_t(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767))), 2);
+	if (loop) {
+		bytes += "smpl";
+		for (uint32_t number : { 60u, 0u, 0u, 1000000000u / uint32_t(rate), 60u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, uint32_t(sound.size() - 1), 0u, 0u })
+			put(number, 4);
+	}
 	return bytes;
 }
 
@@ -306,7 +317,7 @@ static int check_all(Sound sound) {
 		// An engine that bangs this quickly at half its revs has hardly any sound as low as 180 Hz.
 		const bool rumbles = spec.redline_rpm / 2 / 120 * spec.cylinders() < 400;
 		const bool fine = !t.played.broken && s.strange == 0 && t.played.started && s.rms > 0.02 && (!rumbles || s.low > 0.05) && bar > 3 && bar < 35;
-		printf("%-18s %7.2f %6.0f at %5.0f %5.0f at %5.0f %6.2f %5.2f %5.2f %5.2f %s\n", spec.name.c_str(), spec.litres(), nm.torque_nm, nm.rpm,
+		printf("%-18s %7.2f %6.0f at %5.0f %5.0f at %5.0f %6.2f %5.2f %5.2f %5.2f %s\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm,
 				hp.power_hp, hp.rpm, s.peak, s.rms, s.low, t.played.busy, fine ? "ok" : "WRONG");
 		wrong += !fine;
 	}
@@ -315,7 +326,7 @@ static int check_all(Sound sound) {
 
 
 int main(int count, char **words) {
-	std::string preset, json, recipe, csv_path, wav_path, json_path, dyno;
+	std::string preset, plan, json, recipe, csv_path, wav_path, json_path, loops_path, dyno;
 	Sound sound = Sound::Gunkride;
 	bool print_recipe = false, loudness = false, sweep = false;
 	TorqueMode mode = TorqueMode::Cfd;
@@ -366,12 +377,16 @@ int main(int count, char **words) {
 		} else if (word == "--sound") {
 			fine = text(value) && (value == "real" || value == "gunkride" || value == "recorded");
 			sound = value == "real" ? Sound::Real : value == "recorded" ? Sound::Recorded : Sound::Gunkride;
+		} else if (word == "--loops") {
+			fine = text(loops_path);
 		} else if (word == "--turbo") {
 			fine = number(turbo, 0, 1);
 		} else if (word == "--recordings") {
 			fine = number(recordings, 0, 1);
 		} else if (word == "--preset") {
 			fine = text(preset);
+		} else if (word == "--plan") {
+			fine = text(plan);
 		} else if (word == "--json") {
 			fine = text(json);
 		} else if (word == "--recipe") {
@@ -409,6 +424,14 @@ int main(int count, char **words) {
 	if (!preset.empty()) {
 		if (!find_preset(preset, spec))
 			return fail("no engine is called " + preset + ", see --list");
+	} else if (!plan.empty()) {
+		EnginePlan wanted;
+		if ((plan[0] == '{' ? text = plan, false : !read_file(plan, text)) || !from_json(text, wanted, why))
+			return fail(plan + ": " + (why.empty() ? "can't read it" : why));
+		spec = build(wanted);
+		fprintf(stderr, "%s\n%s\n", spec.about.c_str(), to_json(wanted).c_str());
+		if (!validate(spec, why))
+			return fail(why);
 	} else if (!json.empty()) {
 		if (!read_file(json, text) || !from_json(text, spec, why))
 			return fail(json + ": " + (why.empty() ? "can't read it" : why));
@@ -435,6 +458,19 @@ int main(int count, char **words) {
 		fputs(make_recipe(spec).c_str(), stdout);
 	if (!json_path.empty() && !write_file(json_path, to_json(spec)))
 		return fail("can't write " + json_path);
+	if (!loops_path.empty()) {
+		std::error_code wrong;
+		std::filesystem::create_directories(loops_path, wrong);
+		size_t count = 0;
+		for (const Loop &loop : make_loops(spec, sound, float(recordings), float(seat), int(rate))) {
+			if (loop.broken || look_at(loop.sound, int(rate)).strange > 0)
+				return fail("the live engine broke in " + loop.file);
+			if (!write_file((std::filesystem::path(loops_path) / loop.file).string(), wav(loop.sound, int(rate), true)))
+				return fail("can't write " + loops_path + "/" + loop.file);
+			count++;
+		}
+		fprintf(stderr, "%s: %zu loops\n", loops_path.c_str(), count);
+	}
 	if (dyno.empty() && wav_path.empty() && !sweep)
 		return 0;
 
@@ -461,7 +497,7 @@ int main(int count, char **words) {
 		else if (!write_file(csv_path, csv(points)))
 			return fail("can't write " + csv_path);
 		const DynoPoint &nm = best(points, &DynoPoint::torque_nm), &hp = best(points, &DynoPoint::power_hp);
-		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
+		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
 	}
 	if (!wav_path.empty()) {
 		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound, float(recordings), float(turbo));

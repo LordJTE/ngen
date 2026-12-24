@@ -103,6 +103,7 @@ int main(int count, char **words) {
 		} else {
 			Uint64 before = SDL_GetPerformanceCounter();
 			double slowest = 0, total = 0;
+			int built_at = -1000;
 			for (int frame = 0, running = 1; running; frame++) {
 				for (SDL_Event event; SDL_PollEvent(&event);) {
 					ImGui_ImplSDL2_ProcessEvent(&event);
@@ -141,8 +142,21 @@ int main(int count, char **words) {
 					if (frame == 260) snap("drive"), app->set_part(0, 1.5), app->set_part(2, 24), app->show_plot(1);
 					if (frame == 420) snap("tuned"), app->show_plot(0);
 					if (frame == 560) snap("dyno"), app->set_sound(ESIM_SOUND_RECORDED), app->choose("red_bull_rb1"), app->show_plot(2);
-					if (frame == 700) {
-						snap("v10");
+					if (frame == 700) snap("v10"), app->choose("mazda_rx7_fc"), app->pretend(0.3, 0);
+					if (frame == 840) {
+						snap("rotary"), app->pretend(1, 0);
+						ngen::EnginePlan own;
+						own.shape = ngen::Rows::V90, own.cylinders = 8, own.bore_mm = 101, own.stroke_mm = 88, own.redline_rpm = 6500;
+						app->set_plan(own), app->show_panel(2), app->show_plot(3);
+						built_at = 1 << 30;
+					}
+					if (frame > 700 && built_at == 1 << 30 && !app->building())
+						built_at = frame, app->show_panel(2);
+					if (frame > 700 && built_at == 1 << 30)
+						SDL_Delay(10);
+					if (frame == built_at + 200) snap("own"), app->show_plot(1), app->show_panel(3);
+					if (frame == built_at + 260) {
+						snap("health");
 						printf("frames: %.1f ms of work each, the slowest %.1f ms\n", total / (frame - 5) * 1000, slowest * 1000);
 						running = 0;
 					}

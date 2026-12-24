@@ -123,13 +123,13 @@ void main() {
 		return o;
 	}
 	let made = [];
-	function mesh(shape) {
+	function mesh(shape, moves = false) {
 		const box = gl.createVertexArray(), data = gl.createBuffer();
 		gl.bindVertexArray(box);
 		gl.bindBuffer(gl.ARRAY_BUFFER, data);
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(shape), gl.STATIC_DRAW);
+		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(shape), moves ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
 		for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, 12 * i); }
-		const m = { box, data, count: shape.length / 6 };
+		const m = { box, data, count: shape.length / 6, write: corners => { gl.bindBuffer(gl.ARRAY_BUFFER, data); gl.bufferSubData(gl.ARRAY_BUFFER, 0, corners); } };
 		made.push(m);
 		return m;
 	}
@@ -151,6 +151,11 @@ void main() {
 		for (const m of made) { gl.deleteVertexArray(m.box); gl.deleteBuffer(m.data); }
 		made = [];
 		trace.fill(1e5);
+		if (spec.block.rotors > 0) {
+			e = rotary3d(spec.block, spec.valves, { mesh, part, all, move, size, turnX, slab, along, rod, ring, lathe, put, looks: LOOKS });
+			dress(body);
+			return;
+		}
 		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = body.layout;
 		const count = b.fires.length, V = plan.banks.length > 1, wide = V ? B * .2 : B * .28, pitch = V ? B * 1.18 : B * 1.14, web = B * .11;
 		const pinR = max(B * .24, R * .35), mainR = B * .29, head = B * .34, skirt = B * .3; // Of the piston, above and below its pin.
@@ -227,12 +232,14 @@ void main() {
 		gl.bindVertexArray(around.m.box);
 		gl.uniform3fv(at.glow, [0, 0, 0]);
 		gl.uniform1f(at.glass, 0);
+		let open = null; // What turns is never cut.
 		if (how == 'cut') {
 			const { cut, cut_top } = around.body, side = !cut_top && cos(eye.turn) < 0 ? -1 : 1;
-			gl.uniform4f(at.cut, cut[0] * side, cut[1] * side, cut[2] * side, 0);
+			open = [...cut.map(v => v * side), 0];
 		}
 		for (const p of around.body.parts) {
 			gl.uniformMatrix4fv(at.model, false, p.turns ? all(move(0, p.y, p.z), turnX(-crank * p.turns * RAD)) : move(0, p.y, p.z));
+			gl.uniform4fv(at.cut, open && !p.turns ? open : [0, 0, 0, 1]);
 			gl.uniform3fv(at.colour, p.colour);
 			gl.uniform1f(at.rough, p.rough);
 			gl.uniform1f(at.metal, p.metal);
@@ -266,7 +273,7 @@ void main() {
 	const pressure = deg => { const p = deg / 4, i = Math.floor(p) % 180, s = p - Math.floor(p); return trace[i] * (1 - s) + trace[(i + 1) % 180] * s; };
 	function frame(rpm, seconds) {
 		if (!e) return;
-		crank = (crank + rpm * 6 * slow * min(seconds, .1)) % 720;
+		crank = (crank + rpm * 6 * (e.draw ? 2 / 3 : 1) * slow * min(seconds, .1)) % 720;
 		const dense = min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * dense), h = Math.round(canvas.clientHeight * dense);
 		if (!w || !h) return;
 		if (canvas.width != w || canvas.height != h) { canvas.width = w; canvas.height = h; }
@@ -285,7 +292,19 @@ void main() {
 		gl.uniform3fv(at.eye, from);
 		gl.uniform4f(at.cut, 0, 0, 0, 1);
 		drawn(how);
-		const { m, B, R, L, deck } = e, X = LOOKS, half = (e.wide + e.web) / 2, soft = [];
+		const soft = [];
+		if (e.draw) e.draw(crank, pressure, soft);
+		else pistons(soft, how);
+		// See-through things last, from far to near.
+		gl.enable(gl.BLEND);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		gl.depthMask(false);
+		const away = s => -((s.model[12] - from[0]) ** 2 + (s.model[13] - from[1]) ** 2 + (s.model[14] - from[2]) ** 2);
+		for (const s of soft.sort((a, b) => away(a) - away(b))) part(s.m, s.model, s.look, s.glow, s.glass);
+		gl.depthMask(true);
+	}
+	function pistons(soft, how) {
+		const { m, B, R, L, deck } = e, X = LOOKS, half = (e.wide + e.web) / 2, dressed = how != 'inside';
 		const main = turnX(-crank * RAD);
 		const { pulley, wheel } = e.sizes;
 		part(m.wheel, all(move(e.last + B * .12, 0, 0), main, size(1, wheel, wheel)), X.steel);
@@ -337,13 +356,6 @@ void main() {
 				part(m.shaft, all(move((e.first + e.last) / 2, 0, 0), seat, move(0, e.long + B * .012 + e.base, 0), turnX(-deg * RAD / 2), size(long, 1, 1)), X.cam);
 			}
 		});
-		// See-through things last, from far to near.
-		gl.enable(gl.BLEND);
-		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		gl.depthMask(false);
-		const away = s => -((s.model[12] - from[0]) ** 2 + (s.model[13] - from[1]) ** 2 + (s.model[14] - from[2]) ** 2);
-		for (const s of soft.sort((a, b) => away(a) - away(b))) part(s.m, s.model, s.look, s.glow, s.glass);
-		gl.depthMask(true);
 	}
 
 	// --- Fingers: one turns it, two bring it nearer
