@@ -16,11 +16,14 @@ turns that into its sound, its torque and power, and the numbers a car game need
 
 ## Try it
 
-The web version is one HTML file with everything in it. It works on phones and computers.
+Download [`ngen.html`](ngen.html) (the button with the arrow, "Download raw file") and open it in a browser. It is
+one file with everything in it, for phones and computers, and needs no internet.
+
+To build it yourself:
 
 ```sh
 export EMSDK=/path/to/emsdk     # https://emscripten.org/docs/getting_started/downloads.html
-./build_web.sh                  # makes build/web/ngen.html
+./build_web.sh                  # makes build/web/ngen.html, and copies it to ngen.html
 ```
 
 Press the gas high up for more of it. On a keyboard the arrows are the pedals, and Q and E change gear.
