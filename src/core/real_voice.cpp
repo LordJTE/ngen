@@ -261,8 +261,8 @@ void RealVoice::play(const live::Controls &wanted, float *out, int count) {
 	}
 }
 
-bool calibrate_real(EngineSpec &spec) {
-	constexpr int RATE = 48000;
+bool calibrate_real(EngineSpec &spec, bool quick) {
+	const int RATE = quick ? 24000 : 48000;
 	double most = 0;
 	EngineSpec test = spec;
 	test.voice.pops = 0;
@@ -272,21 +272,21 @@ bool calibrate_real(EngineSpec &spec) {
 		most = 0;
 		for (double part : { 0.35, 0.65, 0.95 }) {
 			RealVoice voice;
-			if (!voice.load(test, RATE))
+			if (!voice.load(test, float(RATE)))
 				return false;
 			live::Controls wanted;
 			wanted.rpm = float(spec.idle_rpm + (spec.redline_rpm - spec.idle_rpm) * part);
 			wanted.gas = 1;
 			wanted.has_sim = true;
 			wanted.boost_bar = float(spec.turbo.boost_bar);
-			std::vector<float> sound(RATE * 12 / 10);
+			std::vector<float> sound(size_t(RATE * (quick ? 7 : 12) / 10));
 			voice.play(wanted, sound.data(), int(sound.size()));
 			if (voice.broken)
 				return false;
 			most = std::max(most, double(voice.loudest));
 		}
 	}
-	spec.voice.real_top = most;
+	spec.voice.real_top = quick ? 1.6 * most : most; // A short and dull listen misses that much.
 	return most > 0;
 }
 

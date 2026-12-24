@@ -78,7 +78,8 @@ The sound of every engine at fixed revs, on and off the gas. The number in the n
 without a seam: switch looping on where your engine doesn't see that by itself, as in Unreal.
 
 Play the two files around the revs of the car, each with the pitch at  rpm / rpm of the file,  and fade from one to
-the other. Fade between on and off with the gas. In Godot the node NgenLoops of the addon does all of this.
+the other. Fade between on and off with the gas. In Godot the node NgenLoops of the addon does all of this,
+and in Unreal the component Ngen Loops of the plugin.
 TEXT
 pack loops Ngen-Loops.zip
 rm -f dist/ngen.html

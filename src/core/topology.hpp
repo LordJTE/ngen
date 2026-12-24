@@ -164,8 +164,9 @@ std::string make_real_recipe(const EngineSpec &spec);
 // Reads what the drivetrain has to know out of a recipe that somebody else wrote.
 bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &why);
 
-// Runs the live engine to find voice.top and voice.trim. Takes about a second on all cores.
-bool calibrate(EngineSpec &spec);
+// Runs the live engine to find voice.top and voice.trim. Takes about a second on all cores. Quick is a
+// tenth of the work and about as good, for phones.
+bool calibrate(EngineSpec &spec, bool quick = false);
 
 std::string to_json(const EngineSpec &spec);
 bool from_json(const std::string &text, EngineSpec &to, std::string &why);

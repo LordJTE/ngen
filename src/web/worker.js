@@ -84,6 +84,8 @@ const jobs = {
 		body.corners = core.HEAPF32.slice(from, from + body.numbers);
 		return { body };
 	},
+	plan: m => text('ngen_plan', ['string'], [JSON.stringify(m.plan)]),
+	loudness: m => text('ngen_loudness', ['string'], [JSON.stringify(m.spec)]),
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
 	sound: m => text('ngen_sound', ['number'], [m.sound]),

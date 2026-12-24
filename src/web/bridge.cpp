@@ -18,6 +18,7 @@
 #include "core/simple_car.hpp"
 #include "core/sound_feed.hpp"
 #include "core/topology.hpp"
+#include "core/engine_plan.hpp"
 #include "core/turbo_sound.hpp"
 #include "core/voice.hpp"
 
@@ -192,6 +193,30 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_sweep(const char *spec, int step, int step
 		if (curve.points.empty())
 			throw std::runtime_error("the gas sums went wrong with these parts");
 		return curve_json(curve).dump();
+	});
+}
+
+// An engine of one's own from a few choices, with those put right. It still needs its loudness.
+EMSCRIPTEN_KEEPALIVE const char *ngen_plan(const char *text) {
+	return safely([&] {
+		ngen::EnginePlan plan;
+		std::string why;
+		if (!ngen::from_json(text, plan, why))
+			throw std::runtime_error(why);
+		const ngen::EngineSpec spec = ngen::build(plan);
+		if (!ngen::validate(spec, why))
+			throw std::runtime_error(why);
+		return json{ { "plan", json::parse(ngen::to_json(plan)) }, { "spec", json::parse(ngen::to_json(spec)) } }.dump();
+	});
+}
+
+// Takes some seconds on a phone, so it is not for the worker that plays.
+EMSCRIPTEN_KEEPALIVE const char *ngen_loudness(const char *text) {
+	return safely([&] {
+		ngen::EngineSpec spec = read(text);
+		if (!ngen::calibrate(spec, true) || !ngen::calibrate_real(spec, true))
+			throw std::runtime_error("it makes no sound");
+		return json{ { "spec", json::parse(ngen::to_json(spec)) } }.dump();
 	});
 }
 

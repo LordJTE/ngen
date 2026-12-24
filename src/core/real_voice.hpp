@@ -80,6 +80,6 @@ private:
 };
 
 // Runs the voice to find voice.real_top. About a second of work for one core.
-bool calibrate_real(EngineSpec &spec);
+bool calibrate_real(EngineSpec &spec, bool quick = false); // Quick is as for calibrate().
 
 } // namespace ngen

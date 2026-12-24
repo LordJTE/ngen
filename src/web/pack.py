@@ -20,6 +20,7 @@ page = read(os.path.join(here, "index.html"))
 parts = {
     "CORE": read(core),
     "PARTS": read(os.path.join(here, "parts.js")),
+    "PLAN": read(os.path.join(here, "plan.js")),
     "ENGINE3D": read(os.path.join(here, "rotary3d.js")) + read(os.path.join(here, "engine3d.js")),
     "WORKER": read(os.path.join(here, "worker.js")),
     "SPEAKER": read(os.path.join(here, "speaker.js")),
