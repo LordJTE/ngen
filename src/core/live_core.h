@@ -142,6 +142,7 @@ private:
 	std::vector<Gap> gaps;
 	std::vector<Mouth> mouths;
 	std::vector<char> breathes_in; // For listen(): which mouths belong to the intake.
+	float coast = 0, shut = 0;     // Also for listen(): share of the fuel that is cut when it coasts, and how far that is now.
 
 	double angle = 0; // Of the crank, in degrees.
 	// omega is in DEGREES per second here (rpm * 6). The drivetrain counts in radians per second.
