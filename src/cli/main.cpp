@@ -19,6 +19,7 @@
 #include "core/real_voice.hpp"
 #include "core/sound_feed.hpp"
 #include "core/topology.hpp"
+#include "core/voice.hpp"
 
 using namespace ngen;
 
@@ -36,7 +37,8 @@ What to do:
   --wav <file>           start it, idle, pull to the limiter, and let go
   --mode <cfd|preset>    torque from the gas sums (the usual), or Gunkride's curve
   --throttle <0..1>      for the dyno
-  --sound <gunkride|real>  the sound of the game (the usual), or the more realistic one
+  --sound <gunkride|real|recorded>  the sound of the game (the usual), the more realistic one, or that one
+                         played through recordings of a real pipe and street
   --seat <0..1>          0 listens behind the car, 1 in the driver's seat
   --rate <Hz>            of the WAV, usually 48000
   --cfd                  the raw CFD sweep as CSV
@@ -153,10 +155,11 @@ static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &c
 	return out;
 }
 
-static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, bool real) {
+static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, Sound sound) {
 	Drive out;
-	if (real) {
+	if (sound != Sound::Gunkride) {
 		RealVoice voice;
+		voice.recorded = sound == Sound::Recorded;
 		if (voice.load(spec, float(rate))) {
 			out = drive_with(voice, spec, curve, mode, rate, seat);
 			out.bangs = voice.gas.bangs;
@@ -243,7 +246,7 @@ static int export_curves(const std::string &path) {
 	return file.good() ? 0 : fail("can't write " + path);
 }
 
-static int check_all(bool real) {
+static int check_all(Sound sound) {
 	struct Tested {
 		EngineSpec spec;
 		CfdCurve curve;
@@ -278,7 +281,7 @@ static int check_all(bool real) {
 	}
 	parallel_for(int(all.size()), [&](int i) {
 		if (all[i].why.empty())
-			all[i].played = drive(all[i].spec, all[i].curve, TorqueMode::Cfd, 48000, 0, real);
+			all[i].played = drive(all[i].spec, all[i].curve, TorqueMode::Cfd, 48000, 0, sound);
 	});
 	int wrong = 0;
 	printf("%-18s %7s %14s %14s %6s %5s %5s %5s\n", "engine", "litres", "Nm at rpm", "hp at rpm", "peak", "rms", "low", "core");
@@ -306,7 +309,8 @@ static int check_all(bool real) {
 
 int main(int count, char **words) {
 	std::string preset, json, recipe, csv_path, wav_path, json_path, dyno;
-	bool real = false, print_recipe = false, loudness = false, sweep = false;
+	Sound sound = Sound::Gunkride;
+	bool print_recipe = false, loudness = false, sweep = false;
 	TorqueMode mode = TorqueMode::Cfd;
 	double throttle = 1, seat = 0, rate = 48000, fit_hp = 0;
 	DynoTarget fit;
@@ -343,7 +347,7 @@ int main(int count, char **words) {
 				return export_curves(value);
 			fine = false;
 		} else if (word == "--check") {
-			return check_all(real);
+			return check_all(sound);
 		} else if (word == "--dyno") {
 			dyno = "steady";
 			if (i + 1 < count && words[i + 1][0] != '-')
@@ -353,8 +357,8 @@ int main(int count, char **words) {
 			fine = text(value) && (value == "cfd" || value == "preset");
 			mode = value == "preset" ? TorqueMode::Preset : TorqueMode::Cfd;
 		} else if (word == "--sound") {
-			fine = text(value) && (value == "real" || value == "gunkride");
-			real = value == "real";
+			fine = text(value) && (value == "real" || value == "gunkride" || value == "recorded");
+			sound = value == "real" ? Sound::Real : value == "recorded" ? Sound::Recorded : Sound::Gunkride;
 		} else if (word == "--preset") {
 			fine = text(preset);
 		} else if (word == "--json") {
@@ -406,7 +410,7 @@ int main(int count, char **words) {
 	}
 	if ((loudness || spec.voice.top <= 0) && !calibrate(spec))
 		return fail("this engine makes no sound");
-	if ((loudness || (real && spec.voice.real_top <= 0)) && !calibrate_real(spec))
+	if ((loudness || (sound != Sound::Gunkride && spec.voice.real_top <= 0)) && !calibrate_real(spec))
 		return fail("this engine makes no realistic sound");
 	if (loudness)
 		printf("top %.6g trim %.3g real_top %.4g\n", spec.voice.top, spec.voice.trim, spec.voice.real_top);
@@ -449,7 +453,7 @@ int main(int count, char **words) {
 		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
 	}
 	if (!wav_path.empty()) {
-		const Drive played = drive(spec, curve, mode, int(rate), float(seat), real);
+		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound);
 		const SoundStats s = look_at(played.sound, int(rate));
 		if (played.broken || s.strange > 0)
 			return fail("the live engine broke, so there is no sound");

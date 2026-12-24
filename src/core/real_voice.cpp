@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "recordings.hpp"
+
 namespace ngen {
 
 static constexpr float PI = 3.14159265f;
@@ -23,6 +25,29 @@ static float read(const std::vector<float> &line, size_t at, float late) {
 	return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
+// A recording at our rate, from so many samples after its start. Fast above 1 is a smaller thing, which
+// rings higher and shorter.
+static std::vector<float> play_back(const Recording &from, float rate, float fast, size_t skip) {
+	const float step = Recording::RATE / rate * fast;
+	std::vector<float> out;
+	// What this rate can't hold has to go first.
+	const float keep = std::min(1.0f, 1 / step);
+	const int reach = int(std::ceil(8 / keep));
+	for (size_t i = skip;; i++) {
+		const float place = float(i) * step;
+		const int middle = int(place);
+		if (middle >= int(from.count))
+			return out;
+		float sum = 0;
+		for (int j = std::max(0, middle - reach + 1); j <= std::min(int(from.count) - 1, middle + reach); j++) {
+			const float x = float(j) - place, turn = PI * x * keep;
+			const float wave = std::fabs(turn) < 1e-4f ? 1.0f : std::sin(turn) / turn;
+			sum += float(from.samples[j]) * wave * (0.5f + 0.5f * std::cos(PI * x / float(reach + 1)));
+		}
+		out.push_back(sum * keep * step * from.loud);
+	}
+}
+
 float RealVoice::noise() {
 	luck ^= luck << 13;
 	luck ^= luck >> 7;
@@ -32,8 +57,10 @@ float RealVoice::noise() {
 
 bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	const RealMix kept = mix;
+	const bool kept_recorded = recorded;
 	*this = RealVoice();
 	mix = kept;
+	recorded = kept_recorded;
 	rate = new_rate;
 	if (!gas.load(make_real_recipe(spec), rate))
 		return false;
@@ -70,7 +97,51 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	const float metres[8] = { 5.3f, 7.9f, 11.2f, 14.9f, 19.7f, 24.1f, 30.8f, 37.6f };
 	for (size_t i = 0; i < echoes.size(); i++)
 		echoes[i].line.assign(size_t(metres[i] / 343 * rate) | 1, 0);
+
+	if (recorded) {
+		// A wide pipe rings lower than a narrow one, and a silencer hides most of its ringing.
+		float cm2 = 0, quiet = 0;
+		for (const ExhaustPart &p : spec.exhaust)
+			if (p.kind == ExhaustPart::Tail || p.kind == ExhaustPart::Open) {
+				cm2 = std::max(cm2, float(p.cm2));
+				quiet = std::max(quiet, float(p.box_m) + 0.05f * float(p.chamber_litres + p.second_litres));
+			}
+		const float fast = std::clamp(std::sqrt(30 / std::max(cm2, 1.0f)), 0.6f, 1.6f);
+		const float boxed = std::clamp(quiet / 0.8f, 0.0f, 1.0f);
+		pipe.add(play_back(PIPE_OPEN, rate, fast, 0));
+		pipe.add(play_back(PIPE_BOXED, rate, fast, 0));
+		pipe_loud[0] = mix.pipe * (0.45f - 0.28f * boxed);
+		pipe_loud[1] = mix.pipe * 0.32f * boxed;
+		// What came straight at the microphone is the engine itself, so that is left out.
+		const size_t straight = size_t(0.0015f * rate) + Convolver::LATE;
+		place.add(play_back(STREET, rate, 1, straight));
+		place.add(play_back(CABIN, rate, 1, straight));
+	}
 	return true;
+}
+
+// The ground right behind the car, and then everything further away.
+float RealVoice::made_up_room(float dry, float seat) {
+	ground_line[ground_at] = dry;
+	const float first = ground[0].pass(read(ground_line, ground_at, 0.0013f * rate), part_of(3800, rate));
+	const float second = ground[1].pass(read(ground_line, ground_at, 0.0047f * rate), part_of(2200, rate));
+	ground_at = (ground_at + 1) % ground_line.size();
+	float sum = 0;
+	std::array<float, 8> back;
+	for (size_t i = 0; i < echoes.size(); i++) {
+		back[i] = echoes[i].dull.pass(echoes[i].line[echoes[i].at], part_of(2600, rate));
+		sum += back[i];
+	}
+	float far = 0;
+	for (size_t i = 0; i < echoes.size(); i++) {
+		// Every one of them hears all others, and a part gets lost in the open.
+		echoes[i].line[echoes[i].at] = dry + 0.62f * (back[i] - 0.25f * sum);
+		echoes[i].at = (echoes[i].at + 1) % echoes[i].line.size();
+		far += (i & 1 ? -1.0f : 1.0f) * back[i];
+	}
+	// The far echoes stay well below the engine. They still have the note of a moment ago, so while the
+	// revs fall, louder ones beat against the new note and chop it up.
+	return 0.28f * first + 0.14f * second + (0.035f - 0.015f * seat) * far;
 }
 
 float RealVoice::sample(const live::Controls &asked) {
@@ -122,33 +193,29 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float taps = tick / (std::sqrt(tick_power.of(tick, ear)) + 1e-12f) * valve_noise * strength;
 
 	// --- Put together. In the seat the exhaust is behind a wall, and the engine in front.
-	const float behind = pulses + torn;
+	float behind = pulses + torn;
+	if (recorded) {
+		const float rung = pipe.pass(behind, pipe_loud);
+		std::swap(behind, pipe_wait[pipe_at]);
+		pipe_at = (pipe_at + 1) % pipe_wait.size();
+		behind = 0.88f * behind + rung;
+	}
 	const float muffled = seat_dull.pass(behind, part_of(480, rate));
 	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
 	dry += breath * (1 + 0.5f * wanted.seat) + mix.metal * (knocks + taps);
 	dry += now.starter * top * 0.05f;
 
-	// --- The ground right behind the car, and then everything further away.
-	ground_line[ground_at] = dry;
-	const float first = ground[0].pass(read(ground_line, ground_at, 0.0013f * rate), part_of(3800, rate));
-	const float second = ground[1].pass(read(ground_line, ground_at, 0.0047f * rate), part_of(2200, rate));
-	ground_at = (ground_at + 1) % ground_line.size();
-	float sum = 0;
-	std::array<float, 8> back;
-	for (size_t i = 0; i < echoes.size(); i++) {
-		back[i] = echoes[i].dull.pass(echoes[i].line[echoes[i].at], part_of(2600, rate));
-		sum += back[i];
+	float sound;
+	if (recorded) {
+		// --- The street, about as loud as it was recorded: any louder, and it chops up falling revs. In the
+		// seat it is the cabin that rings.
+		const float loud_place[2] = { mix.street * 1.2f * (1 - 0.8f * wanted.seat), mix.street * 0.45f * wanted.seat };
+		sound = dry + place.pass(dry, loud_place);
+		// The recordings have no low notes. Those come back from the ground as one with the engine.
+		sound += 0.35f * ground[0].pass(dry, part_of(250, rate));
+	} else {
+		sound = dry + mix.room * made_up_room(dry, wanted.seat);
 	}
-	float far = 0;
-	for (size_t i = 0; i < echoes.size(); i++) {
-		// Every one of them hears all others, and a part gets lost in the open.
-		echoes[i].line[echoes[i].at] = dry + 0.62f * (back[i] - 0.25f * sum);
-		echoes[i].at = (echoes[i].at + 1) % echoes[i].line.size();
-		far += (i & 1 ? -1.0f : 1.0f) * back[i];
-	}
-	// The far echoes stay well below the engine. They still have the note of a moment ago, so while the
-	// revs fall, louder ones beat against the new note and chop it up.
-	float sound = dry + mix.room * (0.28f * first + 0.14f * second + (0.035f - 0.015f * wanted.seat) * far);
 
 	// --- A full low end as in live_core, and more of what the ear picks out than there: beside clips of
 	// thirteen real cars it was too dull above 1000 Hz.

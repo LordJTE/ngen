@@ -35,8 +35,8 @@ function show() {
 
 // How much of the time one second of this engine takes, to pick a rate that the phone can keep up with.
 function pick(spec) {
-	// Of the two sounds this one is the heavier, and the rate has to be right for both.
-	text('ngen_sound', ['number'], [1]);
+	// Of the sounds this one is the heaviest, and the rate has to be right for all.
+	text('ngen_sound', ['number'], [2]);
 	for (rate of [48000, 32000, 24000]) {
 		load(spec, null, 1300);
 		core._ngen_drive(1, 0, 0, 0, 0, 0, 1, 0, 0, 0);
@@ -79,7 +79,7 @@ const jobs = {
 	},
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
-	sound: m => text('ngen_sound', ['number'], [m.real ? 1 : 0]),
+	sound: m => text('ngen_sound', ['number'], [m.sound]),
 	rate(m) { rate = m.rate; },
 	speaker(m) {
 		port = m.port;

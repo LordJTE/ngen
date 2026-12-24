@@ -28,7 +28,7 @@ struct World {
 	ngen::EngineSpec spec;
 	ngen::Powertrain train;
 	std::unique_ptr<ngen::Voice> sound;
-	bool realistic = false;
+	ngen::Sound which = ngen::Sound::Gunkride;
 	live::Controls now;
 	float loud = 1;
 	// The one before a change of its parts, which fades out under the new one.
@@ -85,9 +85,9 @@ ngen::CfdCurve curve_from(const json &from) {
 	return curve;
 }
 
-void start_sound(bool blend = false, bool realistic = world.realistic) {
+void start_sound(bool blend = false, ngen::Sound which = world.which) {
 	auto fresh = std::make_unique<ngen::Voice>();
-	if (!fresh->load(world.spec, float(world.rate), realistic))
+	if (!fresh->load(world.spec, float(world.rate), which))
 		throw std::runtime_error("the live engine refuses this one");
 	if (blend && world.sound) {
 		world.leaving = std::move(world.sound);
@@ -189,19 +189,20 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 	});
 }
 
-// 0 sounds like Gunkride, 1 more like a real car. The one fades into the other.
-EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int realistic) {
+// 0 sounds like Gunkride, 1 more like a real car, and 2 is that one played through recordings of a real
+// pipe and street. The one fades into the other.
+EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int which) {
 	return safely([&] {
-		const bool before = world.realistic;
-		world.realistic = realistic != 0;
+		const ngen::Sound before = world.which;
+		world.which = ngen::Sound(std::clamp(which, 0, 2));
 		try {
-			if (world.sound && world.realistic != before)
+			if (world.sound && world.which != before)
 				start_sound(true);
 		} catch (...) {
-			world.realistic = before;
+			world.which = before;
 			throw;
 		}
-		return json{ { "real", world.realistic } }.dump();
+		return json{ { "sound", int(world.which) } }.dump();
 	});
 }
 
@@ -250,8 +251,8 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	if (world.sound->broken()) {
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		try {
-			// Parts that are too wild for the realistic sound may still work in the other one.
-			start_sound(false, false);
+			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
+			start_sound(false, ngen::Sound::Gunkride);
 		} catch (...) {
 			world.sound.reset();
 		}

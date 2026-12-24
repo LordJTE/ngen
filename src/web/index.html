@@ -39,6 +39,7 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 #peaks b{font-size:34px;line-height:1}
 #peaks span,.note{color:var(--soft)}
 .note{margin:0;font-size:15px}
+.note a{color:inherit}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 #dyno .row button,#tune .row button{background:#fff;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
 #dyno .row button[aria-pressed=true]{background:var(--ink);color:#fff}
@@ -104,6 +105,7 @@ h1{display:none}
 <div id="sliders"></div>
 <div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
 <p class="note" id="tuned">Changes play right away. The dyno then measures the engine again.</p>
+<p class="note">The sound with real recordings plays the simulated engine through a metal pipe recorded by newagesoup (CC0), and a street and a car cabin from the <a href="https://mcdermottlab.mit.edu/Reverb/IR_Survey.html" target="_blank" rel="noopener">MIT IR Survey</a> by J. Traer and J. H. McDermott (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, shortened and evened out).</p>
 </section>
 </main>
 <footer>
@@ -111,7 +113,7 @@ h1{display:none}
 <div id="box">
 <button type="button" id="down">Down</button><button type="button" id="up">Up</button>
 <button type="button" id="auto" aria-pressed="false" aria-label="Automatic gearbox">Auto</button><button type="button" id="seat" aria-pressed="false">In the car</button>
-<button type="button" id="sound" aria-pressed="false">Realistic sound</button>
+<button type="button" id="sound" aria-pressed="false">Sound: Gunkride</button>
 </div>
 <div class="pedal" id="gas" role="slider" tabindex="0" aria-label="Gas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>Gas</span></div>
 </footer>
@@ -133,8 +135,13 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, real: false };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0 };
+const SOUNDS = ['Gunkride', 'realistic', 'real recordings'];
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
+// It used to be a switch with two sides.
+if (saved.real) saved.sound = 1;
+delete saved.real;
+if (!SOUNDS[saved.sound]) saved.sound = 0;
 const save = () => { try { localStorage.setItem('ngen', JSON.stringify(saved)); } catch {} };
 
 // --- The workers: one plays, and one measures when something was changed
@@ -240,7 +247,8 @@ $('down').onclick = () => shift(-1);
 function toggles() {
 	$('auto').setAttribute('aria-pressed', saved.automatic);
 	$('seat').setAttribute('aria-pressed', saved.seat);
-	$('sound').setAttribute('aria-pressed', saved.real);
+	$('sound').setAttribute('aria-pressed', saved.sound > 0);
+	$('sound').textContent = 'Sound: ' + SOUNDS[saved.sound];
 	$('down').textContent = saved.automatic ? 'R / N' : 'Down';
 	$('up').textContent = saved.automatic ? 'N / D' : 'Up';
 }
@@ -251,10 +259,10 @@ $('auto').onclick = () => {
 };
 $('seat').onclick = () => { saved.seat = !saved.seat; save(); toggles(); drive(); };
 $('sound').onclick = async () => {
-	saved.real = !saved.real;
+	saved.sound = (saved.sound + 1) % SOUNDS.length;
 	save(); toggles();
-	const { error } = await player.ask('sound', { real: saved.real });
-	if (error) { saved.real = false; save(); toggles(); trouble("This engine can't play the realistic sound."); }
+	const { error } = await player.ask('sound', { sound: saved.sound });
+	if (error) { saved.sound = 0; save(); toggles(); await player.ask('sound', { sound: 0 }); trouble("This engine can't play the realistic sounds."); }
 };
 $('key').onclick = () => {
 	const stopped = look && look[10];
@@ -684,7 +692,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	for (const name of Object.keys(presets)) $('engine').add(new Option(TITLES[name] ?? name, name, false, name == saved.name));
 	// The heaviest engine picks the rate, so that none of them stutters.
 	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
-	await player.ask('sound', { real: saved.real });
+	await player.ask('sound', { sound: saved.sound });
 	toggles();
 	sliders();
 	await use(false);

@@ -1,4 +1,4 @@
-// One live engine, in the sound of the game or the realistic one.
+// One live engine, in the sound of the game or a more realistic one.
 #pragma once
 #include <memory>
 
@@ -9,17 +9,21 @@
 
 namespace ngen {
 
-// The same engine in one of its two sounds.
+// Real is more like a real car, and Recorded is that one played through recordings of a real pipe and street.
+enum class Sound { Gunkride, Real, Recorded };
+
+// The same engine in one of its sounds.
 struct Voice {
 	std::unique_ptr<live::Engine> old;
 	std::unique_ptr<RealVoice> real;
 
-	bool load(const EngineSpec &spec, float rate, bool realistic) {
-		if (!realistic) {
+	bool load(const EngineSpec &spec, float rate, Sound which) {
+		if (which == Sound::Gunkride) {
 			old = std::make_unique<live::Engine>();
 			return old->load(make_recipe(spec), rate);
 		}
 		real = std::make_unique<RealVoice>();
+		real->recorded = which == Sound::Recorded;
 		EngineSpec heard = spec;
 		return (heard.voice.real_top > 0 || calibrate_real(heard)) && real->load(heard, rate);
 	}

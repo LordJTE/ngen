@@ -23,6 +23,7 @@ FetchContent_MakeAvailable(nlohmann_json)
 set(NGEN_CORE_SOURCES
     src/core/live_core.cpp
     src/core/real_voice.cpp
+    src/core/recordings.cpp
     src/core/topology.cpp
     src/core/presets.cpp
     src/core/drivetrain.cpp
@@ -140,6 +141,7 @@ if(NGEN_BUILD_TESTS)
     if(NGEN_BUILD_CLI)
         add_test(NAME presets COMMAND ngen_cli --check)
         add_test(NAME presets_real COMMAND ngen_cli --sound real --check)
+        add_test(NAME presets_recorded COMMAND ngen_cli --sound recorded --check)
         find_package(Python3 COMPONENTS Interpreter QUIET)
         # Gunkride's own scripts are not in the repository, so this only runs where they are.
         if(Python3_FOUND AND NOT WIN32 AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/reference/recipes.py)

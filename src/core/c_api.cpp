@@ -104,10 +104,10 @@ struct esim_handle {
 	// A fresh live engine for the audio thread, which picks it up at its next block.
 	bool send_engine() {
 		auto fresh = std::make_unique<ngen::Voice>();
-		if (!fresh->load(spec, rate, realistic)) {
+		if (!fresh->load(spec, rate, realistic ? ngen::Sound::Real : ngen::Sound::Gunkride)) {
 			// Parts that are too wild for the realistic sound may still work in the other one.
 			fresh = std::make_unique<ngen::Voice>();
-			if (!realistic || !fresh->load(spec, rate, false))
+			if (!realistic || !fresh->load(spec, rate, ngen::Sound::Gunkride))
 				return false;
 		}
 		{

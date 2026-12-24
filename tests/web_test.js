@@ -1,5 +1,5 @@
 // Drives every engine through the browser build, without a browser.
-//     node web_test.js <ngen_web.js> [rate] [real]     (real for the realistic sound)
+//     node web_test.js <ngen_web.js> [rate] [real|recorded]     (for the realistic sounds)
 const path = require('path');
 const make = require(path.resolve(process.argv[2]));
 const rate = +(process.argv[3] || 48000);
@@ -9,7 +9,7 @@ const rate = +(process.argv[3] || 48000);
 	let wrong = 0;
 	const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++; } };
 	check(text('ngen_load', ['string', 'string', 'number', 'number', 'number'], ['{ not json', '', rate, 1300, 0]).error, 'broken JSON is refused');
-	text('ngen_sound', ['number'], [process.argv[4] == 'real' ? 1 : 0]);
+	text('ngen_sound', ['number'], [Math.max(0, ['gunkride', 'real', 'recorded'].indexOf(process.argv[4]))]);
 	for (const spec of text('ngen_presets')) {
 		const engine = text('ngen_load', ['string', 'string', 'number', 'number', 'number'], [JSON.stringify(spec), '', rate, 1300, 0]);
 		check(!engine.error, spec.name + ' ' + engine.error);

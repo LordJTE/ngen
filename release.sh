@@ -41,10 +41,11 @@ notices() {
 }
 D=$W/_deps
 json="JSON for Modern C++:$D/nlohmann_json-src/LICENSE.MIT"
-notices "$json" "SDL:$D/sdl2-src/LICENSE.txt" "Dear ImGui:$D/imgui-src/LICENSE.txt" "ImPlot:$D/implot-src/LICENSE" \
+recordings="The recordings of the third sound:CREDITS.md"
+notices "$json" "$recordings" "SDL:$D/sdl2-src/LICENSE.txt" "Dear ImGui:$D/imgui-src/LICENSE.txt" "ImPlot:$D/implot-src/LICENSE" \
 	"miniaudio:$D/miniaudio-src/LICENSE" "Saira Condensed:src/studio/fonts/OFL.txt" >"$work/desktop.txt"
-notices "$json" "godot-cpp:$D/godot_cpp-src/LICENSE.md" >"$work/godot.txt"
-notices "$json" >"$work/core.txt"
+notices "$json" "$recordings" "godot-cpp:$D/godot_cpp-src/LICENSE.md" >"$work/godot.txt"
+notices "$json" "$recordings" >"$work/core.txt"
 for system in windows linux; do cat LICENSE "$work/desktop.txt" >"$work/$system/Ngen/LICENSE.txt"; done
 
 # Godot
