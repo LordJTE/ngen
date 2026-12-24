@@ -208,6 +208,12 @@ void EngineView::build(const EngineSpec &spec) {
 	trace.fill(1e5f);
 	heard.fill(false);
 	e.plan = layout_of(spec.name);
+	if (spec.block.vee >= 0) {
+		const float half = float(spec.block.vee) / 2;
+		e.plan = {};
+		if (half > 0)
+			e.plan = { { -half, half }, [](int i) { return i % 2; } };
+	}
 	e.valves = spec.valves;
 	e.rotary.reset();
 	e.rotary_meshes.clear();

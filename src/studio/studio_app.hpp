@@ -1,12 +1,14 @@
 // The window of Ngen Studio: the driver's seat, the engine in 3D, the parts and the dyno.
 #pragma once
 #include <array>
+#include <future>
 #include <string>
 #include <vector>
 
 #include <SDL.h>
 
 #include "audio/audio_worker.hpp"
+#include "core/engine_plan.hpp"
 #include "core/simple_car.hpp"
 #include "core/topology.hpp"
 #include "engine_view.hpp"
@@ -33,15 +35,29 @@ public:
 	void set_part(size_t which, double value);
 	void set_sound(int which);
 	void show_plot(int which) { ask_plot = which; }
+	void show_panel(int which) { ask_panel = which; }
+	void set_plan(const EnginePlan &wanted);
+	bool building() const { return in_work.valid() || plan_dirty; }
+	const std::string &problem() const { return trouble; }
 	const esim_telemetry_t &telemetry() const { return now; }
 	double speed() const { return car.speed; }
 
 private:
+	bool play(bool silent);
 	void drive(double seconds);
 	void tune();
 	void read_dyno();
 	void look_like_the_page();
 	void side_panel(ImVec2 at, ImVec2 size);
+	void sound_tab();
+	void parts_tab();
+	void build_tab();
+	void health_tab();
+	void pipes_plot();
+	void pressure_plots(int flags);
+	void sound_plots(int flags);
+	void take(const EngineSpec &spec, bool keep_going);
+	void work_on_plan();
 	void plots(ImVec2 at, ImVec2 size);
 	void dashboard(ImVec2 at, ImVec2 size);
 	void gauge(ImVec2 middle, float radius);
@@ -62,6 +78,12 @@ private:
 	std::string name = "subaru_impreza_wrx";
 	std::vector<double> values;
 	bool dirty = false;
+	// The engine of one's own. Working out how loud a new one is takes a moment, so that goes on beside the window.
+	EnginePlan plan;
+	bool plan_dirty = false;
+	double since_plan = 0;
+	std::future<EngineSpec> in_work;
+	float condition = 1, misfire = 0, radiator = 0;
 	double since_change = 0, since_dyno = 0;
 	std::string trouble;
 	struct Curve {
@@ -77,10 +99,12 @@ private:
 	SDL_GameController *pad = nullptr;
 	double needle = 0;
 	float pace = 0.33f, volume = 0.8f;
-	int ask_plot = -1;
+	int ask_plot = -1, ask_panel = -1;
 	float hole[4] = {}; // Where the engine shows, as shares of the window from the lower left.
 	ImFont *normal = nullptr, *big = nullptr;
 	std::array<float, AudioWorker::SEEN> wave{};
+	std::array<float, 160> spectrum{};
+	float pipe_swing = 0.1f;
 };
 
 } // namespace ngen

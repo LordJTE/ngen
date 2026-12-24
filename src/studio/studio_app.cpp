@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -11,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/cfd_dyno.hpp"
+#include "core/real_voice.hpp"
 #include "parts.hpp"
 
 namespace ngen {
@@ -20,6 +22,7 @@ namespace {
 constexpr ImU32 GROUND = IM_COL32(163, 35, 27, 255), DEEP = IM_COL32(125, 23, 17, 255), FACE = IM_COL32(247, 245, 239, 255), INK = IM_COL32(27, 23, 22, 255),
 	SOFT = IM_COL32(93, 85, 81, 255), STEEL = IM_COL32(201, 204, 206, 255), GO = IM_COL32(244, 194, 27, 255), STOP = IM_COL32(224, 83, 63, 255);
 constexpr float PI = 3.14159265f;
+const char *const OWN = "own"; // What build() calls the engine of a plan.
 
 ImVec4 mix(ImU32 colour, float light = 1) {
 	ImVec4 c = ImGui::ColorConvertU32ToFloat4(colour);
@@ -85,11 +88,21 @@ bool StudioApp::start(bool silent, std::string &why) {
 	esim_set_turbo_sound(sim, turbo);
 	set_sound(sound);
 	const std::vector<double> kept = values;
+	if (name == OWN) {
+		// Something has to run until it is worked out.
+		choose("subaru_impreza_wrx");
+		choose(OWN);
+		return play(silent);
+	}
 	choose(name);
 	if (kept.size() == values.size() && kept != values) {
 		values = kept;
 		tune();
 	}
+	return play(silent);
+}
+
+bool StudioApp::play(bool silent) {
 	if (!audio.start(sim, silent))
 		trouble = "No sound: " + audio.problem;
 	return true;
@@ -98,19 +111,66 @@ bool StudioApp::start(bool silent, std::string &why) {
 // --- The engine and its driver
 
 void StudioApp::choose(const std::string &wanted) {
+	if (wanted == OWN) {
+		set_plan(plan);
+		return;
+	}
 	EngineSpec spec;
 	if (!find_preset(wanted, spec) || !esim_load_preset(sim, spec.name.c_str()))
 		return;
+	plan_dirty = false;
+	take(spec, false);
+}
+
+void StudioApp::set_plan(const EnginePlan &wanted) {
+	plan = wanted;
+	plan_dirty = true;
+	since_plan = 1;
+}
+
+void StudioApp::work_on_plan() {
+	if (in_work.valid() && in_work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+		EngineSpec made;
+		try {
+			made = in_work.get();
+		} catch (const std::exception &) {
+		}
+		// When it was changed again in the meantime, the next one comes soon.
+		if (!plan_dirty && !made.name.empty()) {
+			const bool keep = name == OWN;
+			if (keep ? esim_tune_json(sim, to_json(made).c_str()) : esim_load_json(sim, to_json(made).c_str()))
+				take(made, keep);
+			else
+				trouble = "This engine doesn't run.";
+		} else if (!plan_dirty) {
+			trouble = "This engine makes no sound.";
+		}
+	}
+	if (plan_dirty && !in_work.valid() && since_plan > 0.35) {
+		plan_dirty = false;
+		in_work = std::async(std::launch::async, [spec = build(plan)]() mutable {
+			std::string why;
+			if (!validate(spec, why) || !calibrate(spec) || !calibrate_real(spec))
+				spec.name.clear();
+			return spec;
+		});
+	}
+}
+
+// The engine plays already. This is about the window, and the car around it.
+void StudioApp::take(const EngineSpec &spec, bool keep_going) {
 	name = spec.name;
 	built = spec;
 	values.clear();
 	for (const Slider &s : sliders())
 		values.push_back(s.of(built));
 	esim_get_engine_info(sim, &info);
-	car.speed = 0;
+	if (!keep_going) {
+		car.speed = 0;
+		hand_gear = 1;
+		backwards = false;
+	}
 	car.weigh(info.car_mass_kg);
-	hand_gear = 1;
-	backwards = false;
 	dirty = false;
 	trouble.clear();
 	view.build(built);
@@ -215,7 +275,9 @@ void StudioApp::drive(double seconds) {
 	c.antilag = antilag;
 	c.starter = starter || (ignition && now.stalled && gas > 0.3); // The pedal starts it, too.
 	c.handbrake = hand;
-	c.condition = 1;
+	c.condition = condition;
+	c.extra_misfire = misfire;
+	c.radiator_damage = radiator;
 	for (double left = std::min(seconds, 0.1); left > 1e-6;) {
 		const double step = std::min(left, 1 / 120.0);
 		left -= step;
@@ -236,7 +298,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -247,7 +309,12 @@ void StudioApp::load_saved() {
 	try {
 		EngineSpec known;
 		const std::string wanted = saved.value("engine", name);
-		if (!find_preset(wanted, known))
+		std::string why;
+		if (saved.contains("plan"))
+			from_json(saved["plan"].dump(), plan, why);
+		if (wanted == OWN)
+			known = build(plan);
+		else if (!find_preset(wanted, known))
 			return;
 		name = wanted;
 		values = saved.value("parts", values);
@@ -298,6 +365,8 @@ void StudioApp::look_like_the_page() {
 
 void StudioApp::frame(double seconds) {
 	drive(seconds);
+	since_plan += seconds;
+	work_on_plan();
 	if (dirty && (since_change += seconds) > 0.15)
 		tune();
 	// A new curve comes when the dyno in the background is done.
@@ -355,10 +424,15 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 	ImGui::SetNextWindowSize(size);
 	ImGui::Begin("parts", nullptr, PANEL);
 	ImGui::PushItemWidth(-FLT_MIN);
-	if (ImGui::BeginCombo("##engine", preset_title(name), ImGuiComboFlags_HeightLargest)) {
-		for (const std::string &each : preset_names())
-			if (ImGui::Selectable(preset_title(each), each == name)) {
+	auto title_of = [](const std::string &each) { return each == OWN ? "Your own engine" : preset_title(each); };
+	if (ImGui::BeginCombo("##engine", title_of(name), ImGuiComboFlags_HeightLargest)) {
+		std::vector<std::string> all = preset_names();
+		all.insert(all.begin(), OWN);
+		for (const std::string &each : all)
+			if (ImGui::Selectable(title_of(each), each == name)) {
 				choose(each);
+				if (each == OWN)
+					ask_panel = 2;
 				save();
 			}
 		ImGui::EndCombo();
@@ -366,6 +440,37 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 	ImGui::PushTextWrapPos();
 	ImGui::TextDisabled("%s", built.about.c_str());
 	ImGui::PopTextWrapPos();
+	if (!trouble.empty()) {
+		ImGui::PushStyleColor(ImGuiCol_Text, GROUND);
+		ImGui::TextWrapped("%s", trouble.c_str());
+		ImGui::PopStyleColor();
+	}
+	if (ImGui::BeginTabBar("side")) {
+		int number = 0;
+		auto tab = [&](const char *title, void (StudioApp::*show)()) {
+			const bool asked = ask_panel == number++;
+			if (!ImGui::BeginTabItem(title, nullptr, asked ? ImGuiTabItemFlags_SetSelected : 0))
+				return;
+			if (asked)
+				ask_panel = -1;
+			ImGui::BeginChild("inside", { 0, 0 });
+			ImGui::PushItemWidth(-FLT_MIN);
+			(this->*show)();
+			ImGui::PopItemWidth();
+			ImGui::EndChild();
+			ImGui::EndTabItem();
+		};
+		tab("Sound", &StudioApp::sound_tab);
+		tab("Parts", &StudioApp::parts_tab);
+		tab("Build", &StudioApp::build_tab);
+		tab("Health", &StudioApp::health_tab);
+		ImGui::EndTabBar();
+	}
+	ImGui::PopItemWidth();
+	ImGui::End();
+}
+
+void StudioApp::sound_tab() {
 	static const char *const SOUNDS[] = { "Gunkride's sound", "Realistic sound", "With real recordings" };
 	if (ImGui::BeginCombo("##which sound", SOUNDS[sound])) {
 		for (int i = 0; i < 3; i++)
@@ -376,32 +481,31 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 		ImGui::EndCombo();
 	}
 	ImGui::SetItemTooltip("The R key switches too. The third one plays the engine through a real pipe and street.");
-	if (sound == ESIM_SOUND_RECORDED) {
-		float share = recordings * 100;
-		if (slim_slider("Real recordings", "None sounds like the realistic sound.", share, 0, 100, "%.0f%%"))
-			esim_set_recordings(sim, recordings = share / 100);
+	auto share = [&](const char *title, const char *tip, float &value) {
+		float percent = value * 100;
+		const bool moved = slim_slider(title, tip, percent, 0, 100, "%.0f%%");
+		if (moved)
+			value = percent / 100;
 		if (ImGui::IsItemDeactivatedAfterEdit())
 			save();
-	}
+		return moved;
+	};
+	if (sound == ESIM_SOUND_RECORDED && share("Real recordings", "None sounds like the realistic sound.", recordings))
+		esim_set_recordings(sim, recordings);
+	if (built.turbo.boost_bar > 0 && share("Turbo sound", "Its whistle, and the air it lets out when you lift.", turbo))
+		esim_set_turbo_sound(sim, turbo);
+	if (share("Volume", "Of this app only.", volume))
+		audio.volume = volume;
 	if (ImGui::Checkbox("In the car", &inside))
 		save();
-	float loud = volume * 100;
-	if (slim_slider("Volume", "Of this app only.", loud, 0, 100, "%.0f%%"))
-		audio.volume = volume = loud / 100;
-	if (ImGui::IsItemDeactivatedAfterEdit())
-		save();
-	if (built.turbo.boost_bar > 0) {
-		float share = turbo * 100;
-		if (slim_slider("Turbo sound", "Its whistle, and the air it lets out when you lift.", share, 0, 100, "%.0f%%"))
-			esim_set_turbo_sound(sim, turbo = share / 100);
-		if (ImGui::IsItemDeactivatedAfterEdit())
-			save();
-	}
-	ImGui::Separator();
+}
+
+void StudioApp::parts_tab() {
 	bool changed = false;
 	for (size_t i = 0; i < sliders().size(); i++) {
 		const Slider &s = sliders()[i];
-		if (!s.fits(built))
+		// Boost and compression of an engine of one's own are in its plan.
+		if (!s.fits(built) || (name == OWN && i < 2))
 			continue;
 		float v = float(values[i] * s.scale);
 		ImGui::PushID(int(i));
@@ -423,13 +527,102 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 		save();
 	}
 	ImGui::EndDisabled();
-	if (!trouble.empty()) {
+	if (ImGui::Button("Copy as engine file", { -FLT_MIN, 0 }))
+		SDL_SetClipboardText(to_json(with_parts(built, values)).c_str());
+	ImGui::SetItemTooltip("Paste it into a .json file. Godot, Unreal and ngen_cli can load that.");
+}
+
+void StudioApp::build_tab() {
+	if (name != OWN && !building()) {
+		ImGui::TextWrapped("Make an engine from nothing: how many cylinders, how big, and what it breathes through.");
+		if (ImGui::Button("Build your own", { -FLT_MIN, 0 })) {
+			choose(OWN);
+			save();
+		}
+		return;
+	}
+	bool changed = false, done = false;
+	auto pick = [&](const char *title, int now_, std::initializer_list<const char *> all) {
+		int chosen = now_;
+		if (ImGui::BeginCombo(title, *(all.begin() + now_))) {
+			int i = 0;
+			for (const char *each : all) {
+				if (ImGui::Selectable(each, i == now_) && i != now_)
+					chosen = i, changed = done = true;
+				i++;
+			}
+			ImGui::EndCombo();
+		}
+		return chosen;
+	};
+	auto number = [&](const char *title, const char *tip, double &value, double low, double high, const char *format, double scale = 1) {
+		float v = float(value * scale);
+		if (slim_slider(title, tip, v, float(low * scale), float(high * scale), format))
+			value = v / scale, changed = true;
+		done = done || ImGui::IsItemDeactivatedAfterEdit();
+	};
+	plan.shape = Rows(pick("##shape", int(plan.shape), { "In one row", "V of 60 degrees", "V of 72 degrees", "V of 90 degrees", "Flat" }));
+	const std::vector<int> &counts = counts_of(plan.shape);
+	if (std::find(counts.begin(), counts.end(), plan.cylinders) == counts.end())
+		plan.cylinders = *std::min_element(counts.begin(), counts.end(), [&](int a, int b) { return std::abs(a - plan.cylinders) < std::abs(b - plan.cylinders); });
+	char text[32];
+	snprintf(text, sizeof text, "%d cylinder%s", plan.cylinders, plan.cylinders > 1 ? "s" : "");
+	if (ImGui::BeginCombo("##count", text)) {
+		for (int each : counts) {
+			snprintf(text, sizeof text, "%d", each);
+			if (ImGui::Selectable(text, each == plan.cylinders) && each != plan.cylinders)
+				plan.cylinders = each, changed = done = true;
+		}
+		ImGui::EndCombo();
+	}
+	if (plan.shape == Rows::V90 && plan.cylinders == 8) {
+		plan.cross_plane = pick("##crank", plan.cross_plane, { "Flat crank: screams", "Cross crank: burbles" });
+	}
+	plan.breathing = Feed(pick("##feed", int(plan.breathing), { "Turbo", "One throttle and an air box", "A trumpet for each cylinder" }));
+	if (plan.breathing == Feed::Turbo)
+		number("Boost", "How hard the turbo pushes. Too much with a high compression knocks.", plan.boost_bar, 0.2, 2, "%.2f bar");
+	number("Bore", "How wide the cylinders are. Wide ones have room for big valves.", plan.bore_mm, 40, 140, "%.0f mm");
+	number("Stroke", "How far the pistons go. A long stroke pulls low down, but can't rev as high.", plan.stroke_mm, 35, 150, "%.0f mm");
+	const double most = fastest_for(plan.stroke_mm);
+	plan.redline_rpm = std::min(plan.redline_rpm, most);
+	number("Most revs", "Limited by how fast the pistons may go. Its valves and cams follow.", plan.redline_rpm, 3000, most, "%.0f rpm");
+	number("Compression", "Squeezes more work out of the same petrol, until it knocks.", plan.compression, 6, 14, "%.1f : 1");
+	number("Intake pipes", "Long ones fill the cylinders at low revs, short ones at high revs.", plan.intake_cm, 5, 80, "%.0f cm");
+	number("Headers", "From the valves to where they meet.", plan.header_cm, 10, 120, "%.0f cm");
+	number("Uneven headers", "Different lengths make the bangs arrive unevenly: the rumble of a Subaru.", plan.uneven, 0, 1, "%.0f%%", 100);
+	number("Header width", "Beside what fits its power.", plan.header_width, 0.5, 2, "%.0f%%", 100);
+	number("Exhaust", "From there to the back of the car.", plan.tail_m, 0.3, 4, "%.1f m");
+	number("Exhaust width", "Beside what fits its power.", plan.tail_width, 0.4, 2, "%.0f%%", 100);
+	if (plan.shape != Rows::Inline && ImGui::Checkbox("Two exhausts", &plan.two_exhausts))
+		changed = done = true;
+	if (changed)
+		plan_dirty = true, since_plan = 0;
+	if (done)
+		save();
+}
+
+void StudioApp::health_tab() {
+	auto share = [&](const char *title, const char *tip, float &value, float low) {
+		float percent = value * 100;
+		if (slim_slider(title, tip, percent, low, 100, "%.0f%%"))
+			value = percent / 100;
+	};
+	share("Condition", "What is left of its power after crashes.", condition, 5);
+	share("Misfires", "How many of its bangs fail.", misfire, 0);
+	share("Broken radiator", "It cools worse, and gets too hot when it works hard.", radiator, 0);
+	if (ImGui::Button("Repair", { -FLT_MIN, 0 }))
+		condition = 1, misfire = radiator = 0;
+	if (ImGui::Button("Start again from cold", { -FLT_MIN, 0 })) {
+		esim_reset_state(sim, 1);
+		car.speed = 0;
+	}
+	ImGui::SetItemTooltip("Parked and cooled down. It warms up while you drive.");
+	ImGui::TextDisabled("Coolant %.0f, oil %.0f degrees", now.coolant_c, now.oil_c);
+	if (now.coolant_c > 112) {
 		ImGui::PushStyleColor(ImGuiCol_Text, GROUND);
-		ImGui::TextWrapped("%s", trouble.c_str());
+		ImGui::TextUnformatted("Too hot: it loses power.");
 		ImGui::PopStyleColor();
 	}
-	ImGui::PopItemWidth();
-	ImGui::End();
 }
 
 void StudioApp::plots(ImVec2 at, ImVec2 size) {
@@ -486,40 +679,154 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 			}
 			ImGui::EndTabItem();
 		}
-		if (tab("Pressure", 1)) {
-			ImGui::TextDisabled(built.block.rotors > 0 ? "On one side of a rotor, over three turns of the shaft" : "In one cylinder, over two turns of the crank");
-			if (ImPlot::BeginPlot("##pressure", { -1, -1 }, still)) {
-				std::array<float, 180> degrees, bars;
-				for (int i = 0; i < 180; i++) {
-					// Starts half a turn before the bang, so that it stands in the picture.
-					degrees[size_t(i)] = float(i * 4 - 180);
-					bars[size_t(i)] = view.trace[size_t((i + 135) % 180)] / 1e5f;
-				}
-				ImPlot::SetupAxes("degrees after the spark plug's top", "bar");
-				ImPlot::SetupAxesLimits(-180, 540, 0, std::max(20.0f, *std::max_element(bars.begin(), bars.end()) * 1.12f), ImPlotCond_Always);
-				ImPlot::SetNextFillStyle(mix(GROUND), 0.25f);
-				ImPlot::PlotShaded("##fill", degrees.data(), bars.data(), 180);
-				ImPlot::SetNextLineStyle(mix(GROUND), 3);
-				ImPlot::PlotLine("##line", degrees.data(), bars.data(), 180);
-				ImPlot::EndPlot();
-			}
+		if (tab("Cylinder", 1)) {
+			pressure_plots(still);
 			ImGui::EndTabItem();
 		}
 		if (tab("Sound", 2)) {
-			ImGui::TextDisabled("What the speakers get, 21 milliseconds of it");
-			audio.look(wave);
-			if (ImPlot::BeginPlot("##sound", { -1, -1 }, still)) {
-				ImPlot::SetupAxes(nullptr, nullptr, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoTickLabels);
-				ImPlot::SetupAxesLimits(0, 1024, -1, 1, ImPlotCond_Always);
-				ImPlot::SetNextLineStyle(mix(GROUND), 2);
-				ImPlot::PlotLine("##wave", wave.data() + AudioWorker::SEEN - 1024, 1024);
-				ImPlot::EndPlot();
-			}
+			sound_plots(still);
+			ImGui::EndTabItem();
+		}
+		if (tab("Pipes", 3)) {
+			pipes_plot();
 			ImGui::EndTabItem();
 		}
 		ImGui::EndTabBar();
 	}
 	ImGui::End();
+}
+
+void StudioApp::pressure_plots(int flags) {
+	const float half = (ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() * 2) / 2;
+	const float top = std::max(20.0f, *std::max_element(view.trace.begin(), view.trace.end()) / 1e5f * 1.12f);
+	ImGui::TextDisabled(built.block.rotors > 0 ? "Pressure on one side of a rotor, over three turns of the shaft" : "Pressure in one cylinder, over two turns of the crank");
+	if (ImPlot::BeginPlot("##pressure", { -1, half }, flags)) {
+		std::array<float, 180> degrees, bars;
+		for (int i = 0; i < 180; i++) {
+			// Starts half a turn before the bang, so that it stands in the picture.
+			degrees[size_t(i)] = float(i * 4 - 180);
+			bars[size_t(i)] = view.trace[size_t((i + 135) % 180)] / 1e5f;
+		}
+		ImPlot::SetupAxes("degrees after the spark plug's top", "bar");
+		ImPlot::SetupAxesLimits(-180, 540, 0, top, ImPlotCond_Always);
+		ImPlot::SetNextFillStyle(mix(GROUND), 0.25f);
+		ImPlot::PlotShaded("##fill", degrees.data(), bars.data(), 180);
+		ImPlot::SetNextLineStyle(mix(GROUND), 3);
+		ImPlot::PlotLine("##line", degrees.data(), bars.data(), 180);
+		ImPlot::EndPlot();
+	}
+	ImGui::TextDisabled("The same against the room above the piston: what is inside the loop is work");
+	if (ImPlot::BeginPlot("##work", { -1, half }, flags)) {
+		const BlockSpec &b = built.block;
+		const double r = b.stroke / 2, rod = b.stroke * b.rod_ratio, area = PI / 4 * b.bore * b.bore;
+		const double compression = std::max(with_parts(built, values).block.compression, 2.0), least = area * b.stroke / (compression - 1);
+		std::array<float, 181> room, bars;
+		for (int i = 0; i <= 180; i++) {
+			const double a = i * 4 * PI / 180;
+			room[size_t(i)] = float((least + area * (r * (1 - cos(a)) + rod - sqrt(rod * rod - r * r * sin(a) * sin(a)))) * 1e6);
+			bars[size_t(i)] = view.trace[size_t(i % 180)] / 1e5f;
+		}
+		ImPlot::SetupAxes("cubic centimetres", "bar");
+		ImPlot::SetupAxesLimits(0, (least + area * b.stroke) * 1.04e6, 0, top, ImPlotCond_Always);
+		ImPlot::SetNextLineStyle(mix(INK), 2.5f);
+		ImPlot::PlotLine("##loop", room.data(), bars.data(), 181);
+		ImPlot::EndPlot();
+	}
+}
+
+void StudioApp::sound_plots(int flags) {
+	const float half = (ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() * 2) / 2;
+	audio.look(wave);
+	ImGui::TextDisabled("What the speakers get, 21 milliseconds of it");
+	if (ImPlot::BeginPlot("##sound", { -1, half }, flags)) {
+		ImPlot::SetupAxes(nullptr, nullptr, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoTickLabels);
+		ImPlot::SetupAxesLimits(0, 1024, -1, 1, ImPlotCond_Always);
+		ImPlot::SetNextLineStyle(mix(GROUND), 2);
+		ImPlot::PlotLine("##wave", wave.data() + AudioWorker::SEEN - 1024, 1024);
+		ImPlot::EndPlot();
+	}
+	ImGui::TextDisabled("How loud each pitch is in it, from low to high");
+	// A plain fast Fourier transform of all that is kept.
+	constexpr size_t SIZE = AudioWorker::SEEN;
+	static std::array<std::complex<float>, SIZE> f;
+	for (size_t i = 0, j = 0; i < SIZE; i++) {
+		f[j] = wave[i] * (0.5f - 0.5f * cosf(2 * PI * float(i) / float(SIZE)));
+		size_t bit = SIZE / 2;
+		for (; j & bit; bit /= 2)
+			j ^= bit;
+		j ^= bit;
+	}
+	for (size_t wide = 1; wide < SIZE; wide *= 2)
+		for (size_t k = 0; k < wide; k++) {
+			const std::complex<float> turn = std::polar(1.0f, -PI * float(k) / float(wide));
+			for (size_t i = k; i < SIZE; i += 2 * wide) {
+				const std::complex<float> other = f[i + wide] * turn;
+				f[i + wide] = f[i] - other;
+				f[i] += other;
+			}
+		}
+	std::array<float, 160> hz;
+	for (size_t i = 0; i < hz.size(); i++) {
+		const auto at = [](double place) { return 20 * pow(800, place / 160); }; // 20 to 16000 Hz.
+		hz[i] = float(at(double(i) + 0.5));
+		const size_t from = size_t(at(double(i)) * SIZE / AudioWorker::RATE), to = std::max(from + 1, size_t(at(double(i) + 1) * SIZE / AudioWorker::RATE));
+		float most = 0;
+		for (size_t k = from; k < to; k++)
+			most = std::max(most, std::abs(f[k]));
+		const float db = 20 * log10f(most * 4 / SIZE + 1e-5f);
+		spectrum[i] = std::max(db, spectrum[i] - 1.5f); // Falls slowly, so that the eye can follow.
+	}
+	if (ImPlot::BeginPlot("##spectrum", { -1, half }, flags)) {
+		ImPlot::SetupAxes("Hz", "dB");
+		ImPlot::SetupAxisScale(ImAxis_X1, ImPlotScale_Log10);
+		ImPlot::SetupAxesLimits(20, 16000, -90, 0, ImPlotCond_Always);
+		ImPlot::SetNextFillStyle(mix(GROUND), 0.3f);
+		ImPlot::PlotShaded("##under", hz.data(), spectrum.data(), int(hz.size()), -90);
+		ImPlot::SetNextLineStyle(mix(GROUND), 2);
+		ImPlot::PlotLine("##line", hz.data(), spectrum.data(), int(hz.size()));
+		ImPlot::EndPlot();
+	}
+}
+
+// Every pipe of the engine as a strip, with the pressure waves that run through it right now.
+void StudioApp::pipes_plot() {
+	std::array<esim_pipe_summary_t, 64> pipes;
+	const unsigned count = esim_get_pipe_summaries(sim, pipes.data(), unsigned(pipes.size()));
+	ImGui::TextDisabled("Red is more pressure than the air outside, blue less");
+	const ImVec2 at = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
+	if (!count)
+		return;
+	float longest = 0;
+	for (unsigned i = 0; i < count; i++)
+		longest = std::max(longest, pipes[i].length_m);
+	ImDrawList *draw = ImGui::GetWindowDrawList();
+	const float tall = std::min(room.y / float(count), 34.0f), words = 78, wide = room.x - words;
+	float swing = 0.02f;
+	std::array<float, 256> pressure;
+	for (unsigned i = 0; i < count; i++) {
+		const esim_pipe_summary_t &p = pipes[i];
+		const unsigned cells = esim_get_pipe_cells(sim, i, pressure.data(), nullptr, unsigned(pressure.size()));
+		char label[32];
+		const bool in = p.end_a_kind == 'i' || p.end_b_kind == 'i', header = p.end_a_kind == 'e' || p.end_b_kind == 'e', open = p.end_a_kind == 'o' || p.end_b_kind == 'o';
+		if (in || header)
+			snprintf(label, sizeof label, in ? "Intake %d" : "Header %d", (p.end_a_kind == (in ? 'i' : 'e') ? p.end_a_index : p.end_b_index) + 1);
+		else
+			snprintf(label, sizeof label, open ? "To the air" : "Pipe");
+		const float y = at.y + float(i) * tall, high = std::max(tall - 5, 3.0f);
+		if (tall >= 11)
+			draw->AddText(normal, std::min(tall, 16.0f), { at.x, y + (high - std::min(tall, 16.0f)) / 2 }, SOFT, label);
+		// Short pipes stay long enough to see something.
+		const float along = wide * (0.25f + 0.75f * p.length_m / longest), one = along / float(std::max(cells, 1u));
+		for (unsigned k = 0; k < cells; k++) {
+			const float bar = pressure[k] / 1e5f - 1;
+			swing = std::max(swing, std::fabs(bar));
+			const float share = std::clamp(bar / pipe_swing, -1.0f, 1.0f), strong = std::sqrt(std::fabs(share));
+			const ImVec4 to = mix(share > 0 ? IM_COL32(204, 38, 28, 255) : IM_COL32(38, 92, 190, 255)), from = mix(IM_COL32(226, 221, 211, 255));
+			draw->AddRectFilled({ at.x + words + one * float(k), y }, { at.x + words + one * float(k + 1) + 0.6f, y + high },
+				ImGui::ColorConvertFloat4ToU32({ from.x + (to.x - from.x) * strong, from.y + (to.y - from.y) * strong, from.z + (to.z - from.z) * strong, 1 }));
+		}
+	}
+	pipe_swing += (swing - pipe_swing) * 0.05f;
 }
 
 void StudioApp::gauge(ImVec2 m, float r) {

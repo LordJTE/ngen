@@ -20,6 +20,9 @@ struct BlockSpec {
 	double rod_ratio = 1.6; // Length of the conrod as a share of the stroke.
 	double compression = 9.0;
 	bool diesel = false;
+	// Degrees between two rows of cylinders, which take turns from the left. Only for looks: 0 is one row,
+	// and below that the name of the engine says it.
+	double vee = -1;
 	// Above 0 it is a rotary with so many rotors, and every side of a rotor counts as a cylinder: 0 to 2 are
 	// the first rotor's. Bore and stroke are then of a piston as big as that side, see set_rotors().
 	int rotors = 0;

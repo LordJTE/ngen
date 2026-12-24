@@ -20,6 +20,7 @@
 #include "core/real_voice.hpp"
 #include "core/sound_feed.hpp"
 #include "core/topology.hpp"
+#include "core/engine_plan.hpp"
 #include "core/turbo_sound.hpp"
 #include "loops.hpp"
 #include "core/voice.hpp"
@@ -31,6 +32,8 @@ static const char *HELP = R"(ngen_cli [engine] [what to do]
 Engine:
   --preset <name>        one of the built in engines, see --list
   --json <file>          an engine that was saved with --export-json
+  --plan <file or {...}> an engine of your own in a few choices, such as {"shape":"v90","cylinders":8,"bore_mm":101}.
+                         {} shows them all
   --recipe <file>        a recipe for the live engine
 
 What to do:
@@ -323,7 +326,7 @@ static int check_all(Sound sound) {
 
 
 int main(int count, char **words) {
-	std::string preset, json, recipe, csv_path, wav_path, json_path, loops_path, dyno;
+	std::string preset, plan, json, recipe, csv_path, wav_path, json_path, loops_path, dyno;
 	Sound sound = Sound::Gunkride;
 	bool print_recipe = false, loudness = false, sweep = false;
 	TorqueMode mode = TorqueMode::Cfd;
@@ -382,6 +385,8 @@ int main(int count, char **words) {
 			fine = number(recordings, 0, 1);
 		} else if (word == "--preset") {
 			fine = text(preset);
+		} else if (word == "--plan") {
+			fine = text(plan);
 		} else if (word == "--json") {
 			fine = text(json);
 		} else if (word == "--recipe") {
@@ -419,6 +424,14 @@ int main(int count, char **words) {
 	if (!preset.empty()) {
 		if (!find_preset(preset, spec))
 			return fail("no engine is called " + preset + ", see --list");
+	} else if (!plan.empty()) {
+		EnginePlan wanted;
+		if ((plan[0] == '{' ? text = plan, false : !read_file(plan, text)) || !from_json(text, wanted, why))
+			return fail(plan + ": " + (why.empty() ? "can't read it" : why));
+		spec = build(wanted);
+		fprintf(stderr, "%s\n%s\n", spec.about.c_str(), to_json(wanted).c_str());
+		if (!validate(spec, why))
+			return fail(why);
 	} else if (!json.empty()) {
 		if (!read_file(json, text) || !from_json(text, spec, why))
 			return fail(json + ": " + (why.empty() ? "can't read it" : why));
