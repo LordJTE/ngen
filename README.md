@@ -24,6 +24,7 @@ Everything else is under [Releases](../../releases/latest). Nothing has to be in
 |---|---|---|
 | **Windows** | `Ngen-Windows.zip` | Unpack it and start **Ngen Studio.exe** |
 | **Linux** | `Ngen-Linux.tar.gz` | Unpack it and start `ngen_studio` (needs SDL 2, which most systems have) |
+| **Other cars in a game** | `Ngen-Loops.zip` | [Sounds that repeat](#use-it-in-a-game), for cars that are not simulated |
 | **Phone, or any browser** | `Ngen-Phone.html` | Open the file in the browser. It works without internet |
 | **Godot 4.3+** | `Ngen-Godot.zip` | Open the demo and press F5, or [add the node to your car](examples/godot) |
 | **Unreal Engine 5** | `Ngen-Unreal.zip` | [Put the plugin in your project](examples/unreal). Still has to be tried in Unreal itself |
@@ -60,7 +61,10 @@ esim_render_audio(engine, samples, count);
 ![The demo in Godot](docs/godot.jpg)
 
 One engine takes roughly a quarter to two thirds of a core of a desktop computer, so simulate the player's car and
-use recorded loops for the others: `ngen_cli --wav` makes sound files.
+use loops for the others. `Ngen-Loops.zip` has them for all 14 engines: seamless pieces from idle to the limiter, on
+and off the gas, with the revs in the name of the file. Play the two around the engine's revs, with the pitch at
+`rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that. For an engine of
+your own: `ngen_cli --json my.json --sound real --loops my_loops`.
 
 ## Build
 
