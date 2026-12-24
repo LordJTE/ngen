@@ -22,6 +22,7 @@ struct RealMix {
 	float metal = 1;      // The block and the valves.
 	float room = 1;       // What the ground and the things around throw back.
 	float hunting = 1;    // Revs that never stand quite still.
+	float whirr = 1;      // Belts, fan and chain, which never stop between two bangs.
 	float scatter = 1;    // What the silencer and the engine bay smear out, so that an idle is no row of ticks.
 	// How much of the pipe and the street is a recording of a real one, see recordings.hpp.
 	float pipe = 1, street = 1;
@@ -86,6 +87,14 @@ private:
 	Low rush_low, rush_high, rush_dark, speed_mean, seat_dull, rumble, ground[2], band_low, band_high;
 	Power exhaust_power, speed_power, block_power, tick_power, out_power;
 	float ear_last = 0, ear_high = 0, last_in = 0, last_mid = 0, dc1 = 0, dc2 = 0, fade = 0;
+
+	Low belt_low, belt_dull, belt_dark, belt_slow;
+	// The starter: a little gear that grinds round the rim of the flywheel.
+	live::Bells starter_metal;
+	Low starter_speed, starter_on, starter_dull, starter_rub, starter_tooth;
+	float tooth_at = 0, tooth = 1, shaft_at = 0;
+	bool started = false;
+	float starter(const live::Sources &now);
 
 	float noise(); // Evenly spread, -1 to 1.
 	float made_up_room(float dry, float seat);

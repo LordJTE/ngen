@@ -115,6 +115,7 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	};
 	bells(block, 64, low, 6500, 0.05f, 0.5f);
 	bells(ticks, 48, 1100, 9000, 0.04f, 0.3f);
+	bells(starter_metal, 28, 480, 5200, 0.07f, 0.4f);
 	own.resize(size_t(gas.cylinder_count()));
 	for (live::Bells &b : own)
 		bells(b, 16, low * 1.3f, 6000, 0.05f, 0.5f);
@@ -131,7 +132,7 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 			quiet = std::max(quiet, float(p.box_m) + 0.05f * float(p.chamber_litres + p.second_litres));
 		}
 	boxed = std::clamp(quiet / 0.8f, 0.0f, 1.0f);
-	silencer.make(rate, 1.3f);
+	silencer.make(rate, 1.7f);
 	bay.make(rate, 1);
 
 	if (recorded) {
@@ -173,6 +174,40 @@ float RealVoice::made_up_room(float dry, float seat) {
 	return 0.28f * first + 0.14f * second + (0.035f - 0.015f * seat) * far;
 }
 
+float RealVoice::starter(const live::Sources &now) {
+	const bool on = now.starter > 0;
+	float hit = 0;
+	if (on && !started)
+		hit = 9; // The magnet throws the gear into the flywheel.
+	started = on;
+	// It is thrown out again at once, and its motor runs down by itself.
+	const float strong = starter_on.pass(on ? 1.0f : 0.0f, part_of(on ? 12.0f : 2.2f, rate));
+	if (strong < 0.002f)
+		return 0;
+	// Every squeeze of a cylinder holds it up, and then it works hardest and is loudest.
+	const float speed = std::clamp(starter_speed.pass(on ? now.starter : 0.8f, part_of(14, rate)), 0.3f, 1.6f);
+	const float work = std::clamp(1 + 2.2f * (1 - speed), 0.35f, 2.0f);
+	constexpr float TEETH = 132, TURNS = 245 / 60.0f;
+	tooth_at += TEETH * TURNS * speed * (0.35f + 0.65f * strong) / rate;
+	if (tooth_at >= 1) {
+		tooth_at -= 1;
+		shaft_at = shaft_at + 1 >= 10 ? 0 : shaft_at + 1;
+		// Worn teeth: none meets the next like the one before.
+		tooth = 1 + 0.55f * noise();
+		hit += on ? tooth : 0;
+	}
+	const float ring = starter_metal.ring(hit);
+	// The motor whirrs, and everything rubs, once for each tooth.
+	const float turn = 2 * PI * tooth_at, even = starter_tooth.pass(tooth, part_of(300, rate));
+	const float whirr = even * (0.5f * std::sin(turn) + 0.32f * std::sin(2 * turn + 0.7f) + 0.2f * std::sin(3 * turn + 1.9f));
+	// Its own shaft goes round once in ten teeth, a little out of true, and shakes the car with that.
+	const float shaft = 2 * PI * (shaft_at + tooth_at) / 10;
+	const float growl = 0.6f * std::sin(shaft) + 0.7f * std::sin(2 * shaft + 0.4f) + 0.6f * std::sin(3 * shaft + 2.1f) + 0.3f * std::sin(5 * shaft);
+	const float white = noise();
+	const float rub = starter_dull.pass(white - starter_rub.pass(white, part_of(350, rate)), part_of(2400, rate));
+	return strong * work * top * (0.045f * growl * even + 0.045f * whirr * (1 + 0.35f * std::sin(shaft)) + 0.16f * rub * (0.6f + 0.4f * std::sin(turn)) + 0.05f * ring);
+}
+
 float RealVoice::sample(const live::Controls &asked) {
 	// --- The revs hunt a little, most at idle, where nothing but luck holds them.
 	const float slow = part_of(1.3f, rate);
@@ -200,7 +235,7 @@ float RealVoice::sample(const live::Controls &asked) {
 	float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
 	// A silencer is a maze of holes and wool. Low notes go through as one, and high ones by many ways.
 	const float smear = mix.scatter * (0.25f + 0.75f * boxed);
-	const float deep = pulse_low.pass(pulses, part_of(300, rate));
+	const float deep = pulse_low.pass(pulses, part_of(170, rate));
 	pulses = deep + turned(pulses - deep, silencer.pass(pulses - deep), smear);
 	const float breath = read(intake_line, line_at, base + 1.3f * mix.shake * shake_in.pass(wobble, quick) * 0.03e-3f * rate);
 	line_at = (line_at + 1) % exhaust_line.size();
@@ -230,8 +265,14 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float taps = tick / (std::sqrt(tick_power.of(tick, ear)) + 1e-12f) * valve_noise * strength;
 
 	// Under the bonnet it comes back from everything.
-	const float body = metal_low.pass(knocks + taps, part_of(300, rate));
-	const float clatter = body + turned(knocks + taps - body, bay.pass(knocks + taps - body), 0.85f * mix.scatter);
+	// Belts, fan and chain run on evenly, a little louder with the revs. At idle they are much of what is heard up close.
+	const float quickly = now.omega / 6 / std::max(idle, 1.0f), brush = noise();
+	const float rubbing = belt_dark.pass(belt_dull.pass(brush - belt_low.pass(brush, part_of(600, rate)), part_of(900, rate)), part_of(1700, rate));
+	const float uneven = std::clamp(1 + 0.25f * std::sqrt(rate / 9) * belt_slow.pass(noise(), part_of(9, rate)), 0.4f, 1.6f);
+	const float running = mix.whirr * 0.21f * top * std::sqrt(rate / 48000) * uneven * std::min(quickly, 0.75f + 0.25f * quickly) * rubbing;
+	const float parts = knocks + taps + running + starter(now);
+	const float body = metal_low.pass(parts, part_of(300, rate));
+	const float clatter = body + turned(parts - body, bay.pass(parts - body), 0.85f * mix.scatter);
 
 	// --- Put together. In the seat the exhaust is behind a wall, and the engine in front.
 	float behind = pulses + torn;
@@ -251,7 +292,6 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float muffled = seat_dull.pass(behind, part_of(480, rate));
 	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
 	dry += breath * (1 + 0.5f * wanted.seat) + mix.metal * clatter;
-	dry += now.starter * top * 0.05f;
 
 	float sound;
 	if (recorded) {

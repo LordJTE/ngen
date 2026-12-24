@@ -673,7 +673,7 @@ void Engine::listen(const Controls &asked, Sources &to) {
 	to.speed /= std::max(area, 1e-9f);
 	to.click = click;
 	click = 0;
-	to.starter = wanted.cranking && !wanted.running ? sinf(2 * PI * starter) : 0;
+	to.starter = wanted.cranking && !wanted.running ? 1 + swing : 0;
 	to.omega = omega / turns;
 	to.gas = gas;
 	if (!std::isfinite(to.exhaust) || !std::isfinite(to.intake) || !std::isfinite(to.shared)) {

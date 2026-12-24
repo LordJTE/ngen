@@ -100,7 +100,7 @@ struct Sources {
 	float exhaust = 0, intake = 0;  // Pascal at one metre, without the hiss.
 	float speed = 0;                // Of the gas in the ends of the exhaust, metres per second.
 	float shared = 0, click = 0;    // What hits the block, and valves that land.
-	float starter = 0;              // -1 to 1, the whine of its little gear.
+	float starter = 0;              // How fast it turns the crank just now, about 1. 0 is off.
 	float omega = 0, gas = 0;       // Degrees per second, and the pedal after its lag.
 };
 
