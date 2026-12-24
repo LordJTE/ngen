@@ -114,12 +114,12 @@ h1{display:none}
 <script>
 {
 const $ = id => document.getElementById(id);
-const TITLES = { lunchia_dealta: 'Lunchia Dealta, 2.0 turbo', bolbo_204: 'Bolbo 204, 2.1 turbo', missin_primavera: 'Missin Primavera, 2.0', missin_floral: 'Missin Floral, 2.0 turbo six', sobaru_wrz: 'Sobaru WRZ, 2.0 turbo boxer', mishibishi_dancer: 'Mishibishi Dancer, 2.0 turbo', lunchia_stratoast: 'Lunchia Stratoast, 2.4 V6', celery_gt_two: 'Celery GT-Two, 2.0 turbo', mister_two: 'Mister Two, 2.0 turbo', porkchop_494: 'Porkchop 494, 2.5', bread_bull: 'Bread Bull, 3.0 V10', sheep_woolly: 'Sheep Woolly, 2.2 side valve', gunk: 'Gunk, a wreck', boss: 'Boss, truck diesel' };
-const MASS = { boss: 8000, bread_bull: 650, sheep_woolly: 1050, lunchia_stratoast: 980 };
+const TITLES = { lancia_delta_integrale: 'Lancia Delta Integrale, 2.0 turbo', volvo_240_turbo: 'Volvo 240 Turbo, 2.1', nissan_primera: 'Nissan Primera, 2.0', nissan_laurel_c33: 'Nissan Laurel C33, 2.0 turbo six', subaru_impreza_wrx: 'Subaru Impreza WRX, 2.0 turbo', mitsubishi_lancer_evo: 'Mitsubishi Lancer Evo, 2.0 turbo', lancia_stratos: 'Lancia Stratos, 2.4 V6', toyota_celica_gt_four: 'Toyota Celica GT-Four, 2.0 turbo', toyota_mr2_turbo: 'Toyota MR2 Turbo, 2.0', porsche_944: 'Porsche 944, 2.5', red_bull_rb1: 'Red Bull RB1, 3.0 V10', jeep_willys: 'Jeep Willys, 2.2 side valve', gunk: 'Gunk, a wreck', boss: 'Boss, truck diesel' };
+const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos: 980 };
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'sobaru_wrz', tunes: {}, automatic: true, seat: false };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false };
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
 const save = () => { try { localStorage.setItem('ngen', JSON.stringify(saved)); } catch {} };
 
@@ -606,10 +606,10 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	const answer = await player.ask('presets');
 	if (answer.error) return trouble("This browser can't run the engine: " + answer.error);
 	for (const p of answer.presets) presets[p.name] = p;
-	if (!presets[saved.name]) saved.name = 'sobaru_wrz';
+	if (!presets[saved.name]) saved.name = 'subaru_impreza_wrx';
 	for (const name of Object.keys(presets)) $('engine').add(new Option(TITLES[name] ?? name, name, false, name == saved.name));
 	// The heaviest engine picks the rate, so that none of them stutters.
-	({ rate } = await player.ask('pick', { spec: presets.bread_bull }));
+	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
 	toggles();
 	sliders();
 	await use(false);

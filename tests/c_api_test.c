@@ -47,7 +47,7 @@ int main(void) {
     check(!esim_load_json(sim, "{ not json"), "broken JSON is refused");
     check(!esim_load_json(sim, "{\"block\":{\"bore\":-1}}"), "an impossible engine is refused");
     check(!esim_load_recipe(sim, "hello"), "a broken recipe is refused");
-    check(esim_load_preset(sim, "sobaru_wrz"), "load a preset");
+    check(esim_load_preset(sim, "subaru_impreza_wrx"), "load a preset");
 
     memset(&c, 0, sizeof c);
     c.condition = 1;

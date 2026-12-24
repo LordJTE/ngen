@@ -51,7 +51,7 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	await wait(300);
 	await page.screenshot({ path: shots + '/dyno_tuned.png' });
 	await page.click('#tab-drive');
-	await page.select('#engine', 'bread_bull');
+	await page.select('#engine', 'red_bull_rb1');
 	await wait(1500);
 	check(await look(16) == 10 && await look(0) > 3000, `the V10 idles at ${await look(0)}`);
 	await page.click('#auto');

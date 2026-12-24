@@ -138,7 +138,7 @@ struct Builder {
 };
 
 EngineSpec dealta() {
-	Builder b("lunchia_dealta", "2.0 turbo four with a long stroke, balance shafts and a cast manifold");
+	Builder b("lancia_delta_integrale", "2.0 turbo four with a long stroke, balance shafts and a cast manifold");
 	b.block(0.084, 0.090, 8.0);
 	b.turbo(1.0);
 	b.revs(950, 7000);
@@ -154,7 +154,7 @@ EngineSpec dealta() {
 }
 
 EngineSpec bolbo() {
-	Builder b("bolbo_204", "2.1 turbo red block, two valves, heavy and lazy, with two big silencers");
+	Builder b("volvo_240_turbo", "2.1 turbo red block, two valves, heavy and lazy, with two big silencers");
 	b.block(0.092, 0.080, 7.5);
 	b.turbo(0.7, 2000, 3300);
 	b.revs(850, 6200);
@@ -174,7 +174,7 @@ EngineSpec bolbo() {
 }
 
 EngineSpec primavera() {
-	Builder b("missin_primavera", "2.0 without a turbo, 4-2-1 pipes, touring car style. All breath and rasp");
+	Builder b("nissan_primera", "2.0 without a turbo, 4-2-1 pipes, touring car style. All breath and rasp");
 	b.block(0.086, 0.086, 10.5);
 	b.revs(950, 7900);
 	b.e.valves = { 332, 602, 120, 392, 10.5, 8.2 };
@@ -194,7 +194,7 @@ EngineSpec primavera() {
 }
 
 EngineSpec floral() {
-	Builder b("missin_floral", "2.0 turbo, a smooth straight six with a big open pipe");
+	Builder b("nissan_laurel_c33", "2.0 turbo, a smooth straight six with a big open pipe");
 	b.block(0.078, 0.0697, 8.5, { 0, 4, 2, 5, 1, 3 });
 	b.turbo(0.9);
 	b.revs(900, 7800);
@@ -218,7 +218,7 @@ EngineSpec floral() {
 }
 
 EngineSpec wrz() {
-	Builder b("sobaru_wrz", "2.0 turbo flat four. One side's pipe is much longer, which makes the rumble");
+	Builder b("subaru_impreza_wrx", "2.0 turbo flat four. One side's pipe is much longer, which makes the rumble");
 	b.block(0.092, 0.075, 8.0, { 0, 2, 1, 3 });
 	b.turbo(1.0);
 	b.revs(850, 7600);
@@ -243,7 +243,7 @@ EngineSpec wrz() {
 }
 
 EngineSpec dancer() {
-	Builder b("mishibishi_dancer", "2.0 turbo, short even pipes and an open three inch exhaust. Hard and metallic");
+	Builder b("mitsubishi_lancer_evo", "2.0 turbo, short even pipes and an open three inch exhaust. Hard and metallic");
 	b.block(0.085, 0.088, 8.8);
 	b.turbo(1.4, 2300, 3700);
 	b.revs(1050, 7600);
@@ -260,7 +260,7 @@ EngineSpec dancer() {
 }
 
 EngineSpec stratoast() {
-	Builder b("lunchia_stratoast", "2.4 V6 behind your ears, three carburettors and two short exhausts");
+	Builder b("lancia_stratos", "2.4 V6 behind your ears, three carburettors and two short exhausts");
 	b.block(0.0925, 0.060, 9.0, { 0, 3, 1, 4, 2, 5 });
 	b.revs(1100, 8600);
 	b.e.valves = { 322, 604, 112, 394, 9.4, 7.6 };
@@ -289,7 +289,7 @@ void toyota(Builder &b) {
 }
 
 EngineSpec celery() {
-	Builder b("celery_gt_two", "2.0 twin entry turbo and a long exhaust. Smooth, with a hollow growl");
+	Builder b("toyota_celica_gt_four", "2.0 twin entry turbo and a long exhaust. Smooth, with a hollow growl");
 	toyota(b);
 	b.turbo_intake();
 	b.into_turbo({ 0.44, 0.34, 0.36, 0.46 }, 11.5, 0.45, 8.5);
@@ -302,7 +302,7 @@ EngineSpec celery() {
 }
 
 EngineSpec mister() {
-	Builder b("mister_two", "The engine of the Celery right behind your ears, with a short exhaust");
+	Builder b("toyota_mr2_turbo", "The engine of the Celery right behind your ears, with a short exhaust");
 	toyota(b);
 	b.turbo_intake(0.7);
 	b.into_turbo({ 0.4, 0.33, 0.34, 0.42 }, 11.5, 0.4, 9.0);
@@ -315,7 +315,7 @@ EngineSpec mister() {
 }
 
 EngineSpec porkchop() {
-	Builder b("porkchop_494", "2.5 with four huge cylinders and balance shafts. Deep, dry and smooth");
+	Builder b("porsche_944", "2.5 with four huge cylinders and balance shafts. Deep, dry and smooth");
 	b.block(0.100, 0.0789, 10.2);
 	b.revs(850, 6700);
 	b.e.valves = { 344, 588, 128, 380, 9.6, 7.4 };
@@ -336,7 +336,7 @@ EngineSpec porkchop() {
 }
 
 EngineSpec bull() {
-	Builder b("bread_bull", "3.0 V10 to 19000 with two open pipes");
+	Builder b("red_bull_rb1", "3.0 V10 to 19000 with two open pipes");
 	b.block(0.097, 0.0405, 12.5, { 0, 5, 1, 6, 2, 7, 3, 8, 4, 9 });
 	b.revs(4000, 19000);
 	b.e.valves = { 318, 622, 104, 404, 17.0, 13.5 };
@@ -359,7 +359,7 @@ EngineSpec bull() {
 }
 
 EngineSpec sheep() {
-	Builder b("sheep_woolly", "The 2.2 with side valves of an old jeep. Slow, soft bangs through a thin pipe");
+	Builder b("jeep_willys", "The 2.2 with side valves of an old jeep. Slow, soft bangs through a thin pipe");
 	b.block(0.0794, 0.1111, 6.5);
 	b.revs(650, 4300);
 	b.e.valves = { 351, 590, 133, 372, 6.2, 5.2 };
@@ -427,9 +427,9 @@ EngineSpec boss() {
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
-		{ "lunchia_dealta", dealta }, { "bolbo_204", bolbo }, { "missin_primavera", primavera }, { "missin_floral", floral },
-		{ "sobaru_wrz", wrz }, { "mishibishi_dancer", dancer }, { "lunchia_stratoast", stratoast }, { "celery_gt_two", celery },
-		{ "mister_two", mister }, { "porkchop_494", porkchop }, { "bread_bull", bull }, { "sheep_woolly", sheep },
+		{ "lancia_delta_integrale", dealta }, { "volvo_240_turbo", bolbo }, { "nissan_primera", primavera }, { "nissan_laurel_c33", floral },
+		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
+		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
 		{ "gunk", gunk }, { "boss", boss },
 	};
 	return presets;
@@ -447,7 +447,27 @@ const std::vector<std::string> &preset_names() {
 	return names;
 }
 
-bool find_preset(const std::string &name, EngineSpec &to) {
+// What Gunkride calls them. These still work, so that a car of the game finds its engine.
+static const std::pair<const char *, const char *> GAME_NAMES[] = {
+		{ "lunchia_dealta", "lancia_delta_integrale" },
+		{ "bolbo_204", "volvo_240_turbo" },
+		{ "missin_primavera", "nissan_primera" },
+		{ "missin_floral", "nissan_laurel_c33" },
+		{ "sobaru_wrz", "subaru_impreza_wrx" },
+		{ "mishibishi_dancer", "mitsubishi_lancer_evo" },
+		{ "lunchia_stratoast", "lancia_stratos" },
+		{ "celery_gt_two", "toyota_celica_gt_four" },
+		{ "mister_two", "toyota_mr2_turbo" },
+		{ "porkchop_494", "porsche_944" },
+		{ "bread_bull", "red_bull_rb1" },
+		{ "sheep_woolly", "jeep_willys" }
+};
+
+bool find_preset(const std::string &asked, EngineSpec &to) {
+	std::string name = asked;
+	for (const auto &[game, real] : GAME_NAMES)
+		if (asked == game)
+			name = real;
 	for (const auto &each : all())
 		if (each.first == name) {
 			to = each.second();
