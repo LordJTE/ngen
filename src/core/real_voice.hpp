@@ -22,6 +22,7 @@ struct RealMix {
 	float metal = 1;      // The block and the valves.
 	float room = 1;       // What the ground and the things around throw back.
 	float hunting = 1;    // Revs that never stand quite still.
+	float scatter = 1;    // What the silencer and the engine bay smear out, so that an idle is no row of ticks.
 	// How much of the pipe and the street is a recording of a real one, see recordings.hpp.
 	float pipe = 1, street = 1;
 };
@@ -56,6 +57,18 @@ private:
 		Low dull;
 	};
 
+	// Sends a sound round some short ways, so that it comes out spread over some hundredths of a second. Every
+	// note keeps its loudness. The parts that go round are made of the parts of the ways before.
+	struct Scatter {
+		std::array<std::vector<float>, 5> ways;
+		std::array<size_t, 5> at{};
+		void make(float rate, float size);
+		float pass(float in);
+	};
+
+	float boxed = 0; // 0 is an open pipe, and 1 a car with a good silencer.
+	Scatter silencer, bay;
+	Low pulse_low, metal_low, swell_slow, swell_slower;
 	float rate = 48000, top = 1, metal = 0.3f, valve_noise = 0.07f;
 	uint64_t luck = 0x9E3779B97F4A7C15ull;
 	std::vector<float> exhaust_line, intake_line, ground_line;

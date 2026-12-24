@@ -48,11 +48,35 @@ static std::vector<float> play_back(const Recording &from, float rate, float fas
 	}
 }
 
+// From one sound to another that is as loud but has nothing to do with it, without a dip on the way.
+static float turned(float from, float to, float share) {
+	return std::sqrt(std::max(1 - share * share, 0.0f)) * from + share * to;
+}
+
 float RealVoice::noise() {
 	luck ^= luck << 13;
 	luck ^= luck >> 7;
 	luck ^= luck << 17;
 	return float(int32_t(luck >> 32)) * (1.0f / 2147483648.0f);
+}
+
+void RealVoice::Scatter::make(float rate, float size) {
+	// No two of them fit into each other.
+	const float ms[5] = { 1.13f, 1.97f, 3.41f, 5.23f, 7.89f };
+	for (size_t i = 0; i < ways.size(); i++)
+		ways[i].assign(size_t(ms[i] * 0.001f * size * rate) | 1, 0);
+}
+
+float RealVoice::Scatter::pass(float in) {
+	constexpr float BACK = 0.62f;
+	for (size_t i = 0; i < ways.size(); i++) {
+		float &old = ways[i][at[i]];
+		const float in_way = in + BACK * old;
+		in = old - BACK * in_way;
+		old = in_way;
+		at[i] = at[i] + 1 == ways[i].size() ? 0 : at[i] + 1;
+	}
+	return in;
 }
 
 bool RealVoice::load(const EngineSpec &spec, float new_rate) {
@@ -100,16 +124,19 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	for (size_t i = 0; i < echoes.size(); i++)
 		echoes[i].line.assign(size_t(metres[i] / 343 * rate) | 1, 0);
 
+	float cm2 = 0, quiet = 0;
+	for (const ExhaustPart &p : spec.exhaust)
+		if (p.kind == ExhaustPart::Tail || p.kind == ExhaustPart::Open) {
+			cm2 = std::max(cm2, float(p.cm2));
+			quiet = std::max(quiet, float(p.box_m) + 0.05f * float(p.chamber_litres + p.second_litres));
+		}
+	boxed = std::clamp(quiet / 0.8f, 0.0f, 1.0f);
+	silencer.make(rate, 1.3f);
+	bay.make(rate, 1);
+
 	if (recorded) {
 		// A wide pipe rings lower than a narrow one, and a silencer hides most of its ringing.
-		float cm2 = 0, quiet = 0;
-		for (const ExhaustPart &p : spec.exhaust)
-			if (p.kind == ExhaustPart::Tail || p.kind == ExhaustPart::Open) {
-				cm2 = std::max(cm2, float(p.cm2));
-				quiet = std::max(quiet, float(p.box_m) + 0.05f * float(p.chamber_litres + p.second_litres));
-			}
 		const float fast = std::clamp(std::sqrt(30 / std::max(cm2, 1.0f)), 0.6f, 1.6f);
-		const float boxed = std::clamp(quiet / 0.8f, 0.0f, 1.0f);
 		pipe.add(play_back(PIPE_OPEN, rate, fast, 0));
 		pipe.add(play_back(PIPE_BOXED, rate, fast, 0));
 		pipe_loud[0] = mix.pipe * (0.45f - 0.28f * boxed);
@@ -170,14 +197,22 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float early = loud_wave.pass(wave, part_of(3000, rate)) * ahead;
 	const float shaken = mix.shake * wobble * (0.05e-3f + 0.04e-3f * share) * rate;
 	const float base = 0.0006f * rate;
-	const float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
+	float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
+	// A silencer is a maze of holes and wool. Low notes go through as one, and high ones by many ways.
+	const float smear = mix.scatter * (0.25f + 0.75f * boxed);
+	const float deep = pulse_low.pass(pulses, part_of(300, rate));
+	pulses = deep + turned(pulses - deep, silencer.pass(pulses - deep), smear);
 	const float breath = read(intake_line, line_at, base + 1.3f * mix.shake * shake_in.pass(wobble, quick) * 0.03e-3f * rate);
 	line_at = (line_at + 1) % exhaust_line.size();
 
 	// --- The rush. It swells with every pulse, and faster gas is both louder and higher.
 	const float loud = std::sqrt(exhaust_power.now) + 1e-9f;
 	const float mean = speed_mean.pass(now.speed, ear);
-	const float swell = std::min(now.speed / (std::sqrt(speed_power.of(now.speed, ear)) + 3), 2.6f);
+	float swell = std::min(now.speed / (std::sqrt(speed_power.of(now.speed, ear)) + 3), 2.6f);
+	// The gas in a silencer goes on whirling between two bangs. The fourth power is how strong its hiss is.
+	const float whirl = part_of(9, rate);
+	const float lasting = std::sqrt(std::sqrt(swell_slower.pass(swell_slow.pass(swell * swell * swell * swell, whirl), whirl)));
+	swell += 0.9f * smear * (lasting - swell);
 	const float white = noise();
 	const float over = white - rush_low.pass(white, part_of(260, rate));
 	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
@@ -193,6 +228,10 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float strength = top * (0.10f + 0.35f * share) * (0.55f + 0.45f * now.gas) * (1 + 0.7f * wanted.seat);
 	const float knocks = hit / (std::sqrt(block_power.of(hit, ear)) + 1e-12f) * metal * strength;
 	const float taps = tick / (std::sqrt(tick_power.of(tick, ear)) + 1e-12f) * valve_noise * strength;
+
+	// Under the bonnet it comes back from everything.
+	const float body = metal_low.pass(knocks + taps, part_of(300, rate));
+	const float clatter = body + turned(knocks + taps - body, bay.pass(knocks + taps - body), 0.85f * mix.scatter);
 
 	// --- Put together. In the seat the exhaust is behind a wall, and the engine in front.
 	float behind = pulses + torn;
@@ -211,7 +250,7 @@ float RealVoice::sample(const live::Controls &asked) {
 	}
 	const float muffled = seat_dull.pass(behind, part_of(480, rate));
 	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
-	dry += breath * (1 + 0.5f * wanted.seat) + mix.metal * (knocks + taps);
+	dry += breath * (1 + 0.5f * wanted.seat) + mix.metal * clatter;
 	dry += now.starter * top * 0.05f;
 
 	float sound;
