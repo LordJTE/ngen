@@ -90,6 +90,7 @@ struct DynoSpec {
 	double heat = 0.75;         // Share of the heat that the bangs give.
 	double overlap = 0.3;       // Share of the degrees that both valves are open together.
 	double intake_later = 10;   // Degrees that the intake closes later.
+	double octane = 12;         // The highest squeeze() that its petrol stands before it knocks.
 	double boost_full_rpm = 0;  // Where the real turbo gives full pressure. 0 is as in Gunkride, see DriveSpec.
 };
 

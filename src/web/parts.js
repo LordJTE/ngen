@@ -14,7 +14,10 @@ function silence(spec, v) {
 			if (p.second_m > 0) p.second_litres = Math.max(0.2, p.second_litres * less);
 		} else p.soak = (p.soak ?? 0) * less + 1500 * more * more;
 	}
-	spec.voice.trim *= (1.3 - 0.3 * less) * (1 - 0.7 * more);
+	const loud = (1.3 - 0.3 * less) * (1 - 0.7 * more);
+	spec.voice.trim *= loud;
+	// The realistic sound goes with the root of this one.
+	if (spec.voice.real_top) spec.voice.real_top /= loud * loud;
 	spec.voice.hiss_tail *= 1 - 0.7 * more;
 }
 const PARTS = [

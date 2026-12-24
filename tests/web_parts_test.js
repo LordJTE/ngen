@@ -36,6 +36,7 @@ const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++
 		drive(0.6, 0, 1, 1);
 		play(2.5);
 		const usual = measure(spec), sound = play(0.5);
+		const curve = {};
 		console.log(`${spec.name}\n  as built ${usual.join(' ')}   sound ${sound.rms.toFixed(3)} ${sound.bright.toFixed(2)}`);
 		for (const part of PARTS.filter(p => !p.fits || p.fits(spec))) {
 			for (const value of [part.min, part.max]) {
@@ -49,10 +50,14 @@ const check = (fine, what) => { if (!fine) { console.log('WRONG', what); wrong++
 				const now = play(0.6), nm = measure(changed);
 				check(now.rms > 0.02 && now.rms < 0.7, `${name} sounds, ${now.rms}`);
 				check(nm.filter(isFinite).length >= STEPS - 1, `${name} can be measured: ${nm.join(' ')}`);
+				curve[`${part.id} ${value}`] = nm;
 				check(look(10) == 0, `${name} doesn't stall`);
 				console.log(`  ${(part.id + ' ' + value).padEnd(12)} ${nm.join(' ')}   sound ${now.rms.toFixed(3)} ${now.bright.toFixed(2)}`);
 			}
 		}
+		const short = curve['cam -30'], long = curve['cam 40'];
+		check(short[0] > long[0], `${spec.name}: short cams pull better at low revs`);
+		check(long[STEPS - 1] > short[STEPS - 1], `${spec.name}: long cams pull better at high revs, ${long} and ${short}`);
 		load(spec, curves[spec.name], 0);
 		drive(0, 0, 0, 0);
 		play(7);

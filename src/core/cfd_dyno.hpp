@@ -30,6 +30,14 @@ struct CfdCurve {
 	double peak_nm() const; // The most that reaches the flywheel, with all of the boost.
 };
 
+// How hard the mixture gets squeezed: the compression, and the root of what the turbo adds to it.
+double squeeze(const EngineSpec &spec, double boost_bar);
+// Share of the torque that is left when the computer fires later to keep it from knocking.
+double knock_share(const EngineSpec &spec, double rpm, double boost_bar);
+// What the moving air in the intake pipe pushes into the cylinder after the piston has turned, as a share
+// of the filling. The gas sums lose this, because their cells are long and the valve is only a hole.
+double ram_share(const EngineSpec &spec, double rpm);
+
 struct SweepOptions {
 	int steps = 18;
 	double settle_s = 0.45; // Until the gas in the pipes swings steadily.

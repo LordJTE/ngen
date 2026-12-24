@@ -1,0 +1,11 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "Ngen engine",
+	"Description": "The sound, torque and turbo of a simulated car engine, as one component.",
+	"Category": "Vehicles",
+	"CanContainContent": false,
+	"SupportedTargetPlatforms": [ "Win64", "Linux" ],
+	"Modules": [ { "Name": "Ngen", "Type": "Runtime", "LoadingPhase": "Default", "PlatformAllowList": [ "Win64", "Linux" ] } ]
+}
