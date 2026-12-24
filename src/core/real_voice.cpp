@@ -146,7 +146,9 @@ float RealVoice::sample(const live::Controls &asked) {
 		echoes[i].at = (echoes[i].at + 1) % echoes[i].line.size();
 		far += (i & 1 ? -1.0f : 1.0f) * back[i];
 	}
-	float sound = dry + mix.room * (0.28f * first + 0.14f * second + (0.13f - 0.06f * wanted.seat) * far);
+	// The far echoes stay well below the engine. They still have the note of a moment ago, so while the
+	// revs fall, louder ones beat against the new note and chop it up.
+	float sound = dry + mix.room * (0.28f * first + 0.14f * second + (0.035f - 0.015f * wanted.seat) * far);
 
 	// --- A full low end as in live_core, and more of what the ear picks out than there: beside clips of
 	// thirteen real cars it was too dull above 1000 Hz.

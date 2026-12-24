@@ -238,7 +238,7 @@ std::string make_dyno_recipe(const EngineSpec &spec) {
 }
 
 std::string make_real_recipe(const EngineSpec &spec) {
-	return corrected(spec, true) + "snap 3\n";
+	return corrected(spec, true) + "snap 3\ncoast 0.7\n";
 }
 
 // --- Checks ------------------------------------------------------------------------------------
