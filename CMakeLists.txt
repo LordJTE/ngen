@@ -119,7 +119,7 @@ if(NGEN_BUILD_GODOT)
 endif()
 
 if(NGEN_BUILD_CLI)
-    add_executable(ngen_cli src/cli/main.cpp)
+    add_executable(ngen_cli src/cli/main.cpp src/cli/loops.cpp)
     target_include_directories(ngen_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(ngen_cli PRIVATE ngen_core_static nlohmann_json::nlohmann_json)
     if(WIN32)
@@ -144,6 +144,9 @@ if(NGEN_BUILD_TESTS)
         add_test(NAME presets_real COMMAND ngen_cli --sound real --check)
         add_test(NAME presets_recorded COMMAND ngen_cli --sound recorded --check)
         find_package(Python3 COMPONENTS Interpreter QUIET)
+        if(Python3_FOUND AND NOT WIN32)
+            add_test(NAME loops COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/loops_test.py $<TARGET_FILE:ngen_cli>)
+        endif()
         # Gunkride's own scripts are not in the repository, so this only runs where they are.
         if(Python3_FOUND AND NOT WIN32 AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/reference/recipes.py)
             add_test(NAME recipe_parity COMMAND ${Python3_EXECUTABLE}

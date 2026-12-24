@@ -32,6 +32,13 @@ For another kind of car, turn off **Drives Vehicle**, set `speed` in metres per 
 | To read | `rpm`, `current_gear`, `boost`, `torque`, `wheel_torque`, `coolant`, `afr`, `exhaust_flash`, `stalled` |
 | To call | `NgenEngine.get_presets()`, `get_info()`, `get_dyno()`, `get_cylinders()`, `get_json()`, `tune_json()`, `load_json()`, `restart()` |
 
+## The other cars
+
+Simulate the player's car, and give the others an **NgenLoops** node. Copy an engine's folder out of `Ngen-Loops.zip`
+into your project, pick it as **Folder**, and set `rpm` and `throttle`. It costs next to nothing.
+
+## Good to know
+
 It is an `AudioStreamPlayer3D`, so the volume, distance and bus work as always. Windows and Linux with 64 bits are
 in the download. The simulation takes up to two thirds of a core, for the V10, so use it for the player's car.
 
