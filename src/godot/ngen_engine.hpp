@@ -78,6 +78,10 @@ public:
 	double get_turbo_sound() const { return turbo_sound; }
 	void set_recordings(double share);
 	double get_recordings() const { return recordings; }
+	void set_place(int where);
+	int get_place() const { return place; }
+	void set_car_sound(double loudness);
+	double get_car_sound() const { return car_sound; }
 
 #define NGEN_WISH(TYPE, NAME, VALUE) \
 	TYPE NAME = VALUE; \
@@ -96,6 +100,7 @@ public:
 	NGEN_WISH(double, in_cabin, 0)
 	NGEN_WISH(double, condition, 1)
 	NGEN_WISH(double, speed, 0)
+	NGEN_WISH(double, tyre_slip, 0)
 #undef NGEN_WISH
 
 	double get_rpm() const { return now.rpm; }
@@ -117,7 +122,8 @@ private:
 	esim_telemetry_t now{};
 	String preset = "subaru_impreza_wrx";
 	int sound = ESIM_SOUND_REALISTIC;
-	double recordings = 1, turbo_sound = 0.6;
+	int place = ESIM_PLACE_STREET;
+	double recordings = 1, turbo_sound = 0.6, car_sound = 0.6;
 	int in_gear = 0;
 };
 
