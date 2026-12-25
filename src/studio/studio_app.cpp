@@ -242,11 +242,17 @@ void StudioApp::event(const SDL_Event &event) {
 			case SDL_SCANCODE_E: shift(1); break;
 			case SDL_SCANCODE_Q: shift(-1); break;
 			case SDL_SCANCODE_F: automatic = !automatic; break;
-			case SDL_SCANCODE_I: ignition = !ignition; break;
+			case SDL_SCANCODE_I: turn_key(); break;
 			case SDL_SCANCODE_C: inside = !inside; break;
 			case SDL_SCANCODE_R: set_sound((sound + 1) % 3); break;
 			default: break;
 		}
+}
+
+void StudioApp::turn_key() {
+	// An engine that stalled by itself still has its key on, so then the key starts it again.
+	starting = !ignition || (now.stalled && !starting);
+	ignition = starting;
 }
 
 void StudioApp::drive(double seconds) {
@@ -274,7 +280,15 @@ void StudioApp::drive(double seconds) {
 	c.automatic = automatic;
 	c.ignition_on = ignition;
 	c.antilag = antilag;
-	c.starter = starter || (ignition && now.stalled && gas > 0.3); // The pedal starts it, too.
+	// The starter goes on by itself until the engine runs. The pedal starts it, too.
+	starting = ignition && condition > 0 && now.stalled && (starting || gas > 0.3);
+	c.starter = starter || starting;
+	// In gear the wheels hold the engine and the starter can't turn it, so the clutch stays down until the gas.
+	if (now.stalled && c.starter)
+		clutch_down = true;
+	else if (!now.stalled && gas > 0.05)
+		clutch_down = false;
+	c.clutch_pedal = clutch_down;
 	c.handbrake = hand;
 	c.condition = condition;
 	c.extra_misfire = misfire;
@@ -949,8 +963,9 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 		turned(SDL_SCANCODE_F), save();
 	if (button("Antilag", antilag, "Keeps the turbo spinning off the gas, on engines that have it"))
 		antilag = !antilag;
-	if (button(ignition ? "Stop engine" : "Start engine", !ignition, "I turns the key. T is the starter, and the gas starts it too"))
-		ignition = !ignition;
+	const bool on = ignition && (!now.stalled || starting);
+	if (button(on ? "Stop engine" : "Start engine", !on, "I does the same. The gas starts it too"))
+		turn_key();
 	button("Handbrake", mouse_hand, "Hold it, or the space bar");
 	mouse_hand = ImGui::IsItemActive();
 
