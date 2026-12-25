@@ -11,6 +11,7 @@
 #include <emscripten/emscripten.h>
 #include <nlohmann/json.hpp>
 
+#include "core/car_sound.hpp"
 #include "core/cfd_dyno.hpp"
 #include "core/drivetrain.hpp"
 #include "core/engine_body.hpp"
@@ -35,6 +36,8 @@ struct World {
 	live::Controls now;
 	float loud = 1, recordings = 1, turbo_loud = ngen::TurboSound::USUAL;
 	ngen::TurboSound turbo;
+	float car_loud = ngen::CarSound::USUAL;
+	ngen::CarSound rest; // Of the car.
 	// The one before a change of its parts, which fades out under the new one.
 	std::unique_ptr<ngen::Voice> leaving;
 	live::Controls leaving_now;
@@ -241,6 +244,9 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 // How loud the turbo is beside the engine, 0 to 1.
 EMSCRIPTEN_KEEPALIVE void ngen_turbo(float loud) { world.turbo_loud = std::clamp(loud, 0.0f, 1.0f); }
 
+// How loud the gearbox, the tyres, the road and the wind are, 0 to 1.
+EMSCRIPTEN_KEEPALIVE void ngen_car(float loud) { world.car_loud = std::clamp(loud, 0.0f, 1.0f); }
+
 // How much of the recordings is heard in sound 2.
 EMSCRIPTEN_KEEPALIVE void ngen_recordings(float share) { world.recordings = std::clamp(share, 0.0f, 1.0f); }
 
@@ -323,6 +329,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 			world.leaving.reset();
 	}
 	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data());
+	world.rest.add(ngen::car_state_from(world.train, float(world.car.speed), float(world.car.slip), world.seat), world.car_loud, float(world.rate), samples.data(), count, other_ear.data());
 	calm = std::min(calm, 1 << 28) + count;
 	if (world.sound->broken()) {
 		breaks++;
