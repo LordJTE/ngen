@@ -17,9 +17,13 @@ struct EngineLayout {
 	int valves = 4;                // In each cylinder.
 	bool single = false;           // One camshaft above a row of upright valves.
 	bool side = false;             // The valves stand upside down beside the cylinder.
+	bool star = false;             // All around the crank, each a bank of its own.
+	std::vector<float> lean;       // Degrees that each cylinder leans beside its bank.
+	std::vector<float> x;          // Where each one is along the crank, in bores.
+	float pitch = 1.14f;           // From one to the next in a row, in bores.
 	bool mirrored = false;         // Of one row: its intake is on -Z, which is the right when it lies along the car.
 	// The side of a bank that its intake is on, 1 for +Z before it leans. In a V that is the inside.
-	float intake_side(size_t which) const { return banks.size() > 1 ? (banks[which] > 0 ? -1.0f : 1.0f) : mirrored ? -1.0f : 1.0f; }
+	float intake_side(size_t which) const { return star ? 1.0f : banks.size() > 1 ? (banks[which] > 0 ? -1.0f : 1.0f) : mirrored ? -1.0f : 1.0f; }
 };
 EngineLayout layout_of(const EngineSpec &spec);
 

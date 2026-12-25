@@ -34,14 +34,15 @@ private:
 	unsigned before;
 };
 
-// Calls job(0) to job(count - 1), and returns when all are done. A job must not throw.
+// Calls job(0) to job(count - 1), and returns when all are done. A job must not throw. One core stays free for
+// the sound and the window, which would stutter without it.
 template <class Job>
 void parallel_for(int count, Job job) {
 #ifdef __EMSCRIPTEN__
 	for (int i = 0; i < count; i++)
 		job(i);
 #else
-	const int workers = std::min(count, std::max(1, int(std::thread::hardware_concurrency())));
+	const int workers = std::min(count, std::max(1, int(std::thread::hardware_concurrency()) - 1));
 	std::atomic<int> next{ 0 };
 	auto work = [&] {
 		flush_denormals();

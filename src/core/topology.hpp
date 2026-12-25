@@ -23,6 +23,8 @@ struct BlockSpec {
 	// Degrees between two rows of cylinders, which take turns from the left. Only for looks: 0 is one row,
 	// and below that the name of the engine says it.
 	double vee = -1;
+	double stagger = 0; // Degrees that the cylinders of one row lean to its left and right in turn, as in a VR6. Looks.
+	bool star = false;  // Around the crank, each where it has to be to fire in turn. Only for looks, too.
 	// Above 0 it is a rotary with so many rotors, and every side of a rotor counts as a cylinder: 0 to 2 are
 	// the first rotor's. Bore and stroke are then of a piston as big as that side, see set_rotors().
 	int rotors = 0;

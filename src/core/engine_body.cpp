@@ -7,7 +7,7 @@
 
 namespace ngen {
 
-EngineLayout layout_of(const EngineSpec &spec) {
+static EngineLayout rows_of(const EngineSpec &spec) {
 	EngineLayout o;
 	const int count = spec.cylinders();
 	const std::string &name = spec.name;
@@ -20,6 +20,19 @@ EngineLayout layout_of(const EngineSpec &spec) {
 		for (int i = 0; i < count; i++)
 			o.bank.push_back(which(i));
 	};
+	if (spec.block.star) {
+		// The pin of the crank has to point at each cylinder when it fires. An even number is two rows, with
+		// pins across from each other.
+		o.banks.assign(size_t(count), 0);
+		for (int i = 0; i < count; i++) {
+			float to = 360 - 720.0f * float(i) / float(count) + (count % 2 == 0 && i % 2 ? 180.0f : 0.0f);
+			to = std::fmod(to + 720, 360.0f);
+			o.banks[size_t(spec.block.fires[size_t(i)])] = to > 180 ? to - 360 : to;
+			o.bank.push_back(i);
+		}
+		o.star = true, o.valves = 2;
+		return o;
+	}
 	if (spec.block.vee >= 0) { // One that somebody made on their own.
 		const float half = float(spec.block.vee) / 2;
 		half > 0 ? split({ -half, half }, [](int i) { return i % 2; }) : o.bank.assign(size_t(count), 0);
@@ -46,6 +59,27 @@ EngineLayout layout_of(const EngineSpec &spec) {
 		o.banks = { -30 };
 	if (name == "jeep_willys")
 		o.valves = 2, o.side = true;
+	return o;
+}
+
+EngineLayout layout_of(const EngineSpec &spec) {
+	EngineLayout o = rows_of(spec);
+	const bool vee = o.banks.size() > 1;
+	// Cylinders that lean apart can stand closer together.
+	const float lean = float(spec.block.stagger);
+	o.pitch = lean > 0 ? .98f : vee ? 1.18f : 1.14f;
+	std::vector<int> places(o.banks.size(), 0);
+	float low = 1e9f, high = -1e9f;
+	for (size_t i = 0; i < o.bank.size(); i++) {
+		const int place = places[size_t(o.bank[i])]++;
+		o.lean.push_back(place % 2 ? lean : -lean);
+		// Two rods share a pin in a V, side by side. In a star with two rows, every second cylinder is behind.
+		const int fires = o.star ? int(std::find(spec.block.fires.begin(), spec.block.fires.end(), int(i)) - spec.block.fires.begin()) : 0;
+		o.x.push_back(o.star ? (o.bank.size() % 2 ? 0 : float(fires % 2) * 1.35f) : float(place) * o.pitch + (vee ? (o.bank[i] ? 1 : -1) * (.1f + .11f * .12f) : 0));
+		low = std::min(low, o.x.back()), high = std::max(high, o.x.back());
+	}
+	for (float &each : o.x)
+		each -= (low + high) / 2;
 	return o;
 }
 
@@ -243,16 +277,10 @@ struct Maker {
 		vee = body.layout.banks.size() > 1;
 		B = float(of.block.bore), R = float(of.block.stroke) / 2, L = float(of.block.stroke * of.block.rod_ratio);
 		D = R + L + B * .352f;
-		pitch = B * (vee ? 1.18f : 1.14f);
-		int places[2] = {};
-		float low = 1e9f, high = -1e9f;
-		for (int b : body.layout.bank) {
-			x.push_back(float(places[b]++) * pitch + (vee ? (b ? 1 : -1) * (B * .1f + B * .11f * .12f) : 0));
-			low = std::min(low, x.back()), high = std::max(high, x.back());
-		}
-		for (float &each : x)
-			each -= (low + high) / 2;
-		first = (low - high) / 2 - pitch * .5f, last = (high - low) / 2 + pitch * .5f;
+		pitch = B * body.layout.pitch;
+		for (float each : body.layout.x)
+			x.push_back(each * B);
+		first = *std::min_element(x.begin(), x.end()) - pitch * .5f, last = *std::max_element(x.begin(), x.end()) + pitch * .5f;
 		swing = R + 1.55f * std::max(B * .24f, R * .35f); // How far the big ends reach.
 		body.pulley_x = first - B * .42f;
 	}
@@ -1289,10 +1317,21 @@ void rotary(Maker &m) {
 	}
 	m.box(CAST, f + .1f, t - .1f, .3f, .85f, -1.32f, -1.05f, .1f);
 	m.box(CAST, f + .15f, t - .1f, 2.12f, 2.78f, -.75f, .3f, .22f, .12f);
-	m.text(CAST, "TURBO", { 0, 2.78f, -.22f }, X, BACK, .34f);
+	if (m.spec.turbo.boost_bar > 0)
+		m.text(CAST, "TURBO", { 0, 2.78f, -.22f }, X, BACK, .34f);
 	m.can(CAST, { f + .2f, 2.45f, -.22f }, { f - .1f, 2.45f, -.22f }, .36f);
 	m.can(ALLOY, { f - .1f, 2.45f, -.22f }, { f - .45f, 2.45f, -.22f }, .32f);
 	m.clamp({ f - .56f, 2.45f, -.22f }, X, .31f);
+	if (!(m.spec.turbo.boost_bar > 0)) { // A pipe for each rotor, until they meet.
+		const V3 join{ t + .4f, -1.1f, -1.9f };
+		for (int i = 0; i < count; i++) {
+			const float x = (i - (count - 1) / 2.0f) * pitch, off = .3f * (i - (count - 1) / 2.0f);
+			m.box(STEEL, x - .3f, x + .3f, -1.0f, -.45f, -1.3f, -1.05f, .1f);
+			m.pipe(HOT_STEEL, { { { x, -.73f, -1.2f }, .24f }, { { x + .1f, -.75f, -1.7f - .12f * i }, .24f }, { { (x + join.x) / 2 + .2f, -.9f, -2.0f - .1f * i }, .24f }, { join + V3{ -.2f, .3f * off, off }, .24f }, { join + V3{ .2f, 0, 0 }, .25f } }, 16);
+		}
+		m.pipe(HOT_STEEL, { { join, .3f }, { join + V3{ .3f, 0, 0 }, .34f }, { join + V3{ .7f, 0, 0 }, .3f }, { join + V3{ 1.4f, -.1f, 0 }, .3f } }, 18);
+		return;
+	}
 	// The turbo hangs low on the right, under the pipes.
 	const Maker::Turbo u{ { 0, -.35f, -2.1f }, .52f, -1, -1, 0, false };
 	for (int i = 0; i < count; i++) {
@@ -1371,6 +1410,50 @@ void plain_vee(Maker &m) {
 	m.pulley(wheels[1], at, .2f, 2.5f);
 	m.can(CAST, { at + .14f, wheels[1].y, wheels[1].z }, { at + .95f, wheels[1].y, wheels[1].z }, .4f, .06f);
 }
+// A star: finned cylinders around a round case, with the pipes behind them.
+void radial(Maker &m) {
+	const EngineLayout &l = m.body.layout;
+	const size_t count = m.count();
+	const float d = m.d(), f = m.from(), t = m.to(), around = float(count % 2 ? count : count / 2), apart = tanf(PI / around);
+	const float room = std::max(m.swing / m.B + .1f, 1.3f), low = std::max(room - .1f, (m.L - m.R) / m.B - .45f);
+	// One looks into it from the front, where the pulley is.
+	m.body.cut = { -1, 0, 0 }, m.body.cut_top = true, m.body.turn = -1.0f;
+	m.can(CAST, { f, 0, 0 }, { t, 0, 0 }, low + .12f, .08f, 48);
+	m.can(DARK_CAST, { f - .3f, 0, 0 }, { f, 0, 0 }, low * .72f, .12f, 48);
+	for (int i = 0; i < 12; i++)
+		m.bolt({ f, cosf(PI / 6 * i) * low * .92f, sinf(PI / 6 * i) * low * .92f }, { -1, 0, 0 }, .05f);
+	// Behind it the case that the air comes through, and around that the ring that the exhausts end in.
+	const float back = t + .75f, ring = d + .1f;
+	m.can(CAST, { t, 0, 0 }, { back, 0, 0 }, std::max(low * .95f, 1.45f), .12f, 48);
+	for (size_t i = 0; i < count; i++)
+		m.in(leaning(l.banks[size_t(l.bank[i])] * RAD), [&] {
+			const float x = m.at(i), y = m.cam_y(), z = m.cam_z();
+			m.can(DARK_CAST, { x, low - .1f, 0 }, { x, d, 0 }, .55f, .02f, 32);
+			for (float h = low + .22f; h < d - .03f; h += .1f)
+				m.can(DARK_CAST, { x, h, 0 }, { x, h + .035f, 0 }, std::min(.72f, h * apart * .97f), .008f, 32);
+			m.box(CAST, x - .56f, x + .56f, d, d + .62f, -.62f, .62f, .1f, .03f);
+			for (int k = 0; k < 5; k++)
+				m.box(CAST, x - .64f, x + .64f, d + .06f + .11f * float(k), d + .095f + .11f * float(k), -.7f, .7f, .04f, .01f);
+			for (float s : { -1.0f, 1.0f }) { // The valves under their lids, and the rods that push them.
+				m.box(CAST, x - .36f, x + .36f, d + .55f, y, s * (z - .3f), s * (z + .3f), .1f, .03f);
+				m.can(CRACKLE, { x - .4f, y, s * z }, { x + .4f, y, s * z }, .35f, .08f, 28);
+				m.pipe(STEEL, { { { x - .6f, low, s * .16f }, .05f }, { { x - .6f, (low + y) / 2, s * .3f }, .05f }, { { x - .3f, y, s * (z - .12f) }, .05f } }, 10);
+			}
+			m.pipe(CAST, { { { t + .4f, low * .85f, .3f }, .2f }, { { t + .4f, (low + d) / 2, .5f }, .2f }, { { (t + x) / 2 + .35f, d + .05f, .75f }, .2f }, { { x + .3f, d + .32f, .66f }, .2f } }, 14);
+			m.pipe(HOT_STEEL, { { { x + .2f, d + .3f, -.66f }, .19f }, { { x + .5f, d + .3f, -.82f }, .19f }, { { (x + back) / 2 + .4f, ring + .1f, -.7f }, .19f }, { { back, ring, -.5f }, .2f } }, 14);
+		});
+	std::vector<Knot> circle;
+	for (int i = 0; i <= 40; i++)
+		circle.push_back({ { back, cosf(2 * PI * i / 40) * ring, sinf(2 * PI * i / 40) * ring }, .25f });
+	m.pipe(HOT_STEEL, circle, 14);
+	if (m.spec.turbo.boost_bar > 0) {
+		m.pipe(HOT_STEEL, { { { back, -ring, 0 }, .25f }, { { back + .3f, -ring + .1f, 0 }, .25f }, { { back + .6f, -1.0f, .05f }, .28f } }, 16);
+		m.turbo({ { back + .9f, -.6f, 0 }, .5f, -1, 1, 0, false, false });
+	} else {
+		m.pipe(HOT_STEEL, { { { back, -ring, 0 }, .25f }, { { back + .3f, -ring - .15f, 0 }, .27f }, { { back + 1.3f, -ring - .2f, 0 }, .27f } }, 16);
+		m.can(ALLOY, { back, 0, 0 }, { back + .45f, 0, 0 }, .5f);
+	}
+}
 
 } // namespace
 
@@ -1383,7 +1466,9 @@ EngineBody make_body(const EngineSpec &spec) {
 		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary },
 	};
 	const auto found = all.find(spec.name);
-	if (m.vee || spec.block.rotors > 0)
+	if (m.body.layout.star)
+		radial(m);
+	else if (m.vee || spec.block.rotors > 0)
 		(found != all.end() ? found->second : m.vee ? plain_vee : rotary)(m);
 	else {
 		m.here = leaning(m.body.layout.banks[0] * RAD);

@@ -101,7 +101,7 @@ private:
 	float sample(const live::Controls &wanted);
 };
 
-// Runs the voice to find voice.real_top. About a second of work for one core.
+// Runs the voice to find voice.real_top. About a second of work for three cores.
 bool calibrate_real(EngineSpec &spec, bool quick = false); // Quick is as for calibrate().
 
 } // namespace ngen
