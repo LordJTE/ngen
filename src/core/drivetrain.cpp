@@ -20,9 +20,6 @@ static double smoothstep(double a, double b, double x) {
 static double move_toward(double from, double to, double step) {
 	return std::fabs(to - from) <= step ? to : from + (to > from ? step : -step);
 }
-static double sign(double x) {
-	return x > 0 ? 1 : x < 0 ? -1 : 0;
-}
 
 // --- Breathing ---------------------------------------------------------------------------------
 
@@ -309,8 +306,10 @@ double CarEngine::take_petrol() {
 	return taken;
 }
 
+// How heavy two driven wheels are to spin up, in kg*m^2.
+static constexpr double WHEELS_INERTIA = 4.4;
+
 double CarEngine::step_automatic(double gas, double trans_omega, double gear_ratio, bool handbrake, double car_speed, double delta) {
-	constexpr double WHEELS_INERTIA = 4.4;
 	if (stalled) {
 		// Switched off, it waits for the key and the starter.
 		if (!ignition || switched_off) {
@@ -608,7 +607,7 @@ double Clutch::turn(CarEngine &engine, const Gearbox &gearbox, double wheel_spin
 		holds = false;
 		engine.step_manual(gas, 0, car_speed, true, delta);
 	} else {
-		passed = join(engine, gearbox, gas, limit, std::max(wheel_spin * ratio, 0.0), car_speed, delta);
+		passed = join(engine, gearbox, gas, limit, std::max(wheel_spin * ratio, 0.0), ratio, car_speed, delta);
 	}
 	if (engine.condition <= 0 || (engine.rpm() < engine.drive.stall_rpm && !slips_by_itself(engine, gearbox) && !engine.stalled))
 		engine.stalled = true;
@@ -628,24 +627,25 @@ bool Clutch::slips_by_itself(const CarEngine &engine, const Gearbox &gearbox) co
 	return !engine.stalled && (forgiving || gearbox.place() <= helped_gear);
 }
 
-double Clutch::join(CarEngine &engine, const Gearbox &gearbox, double gas, double limit, double wheels, double car_speed, double delta) {
+// It holds once so little is needed to make the two turn equally fast, in newton metres. More than the
+// drag of an engine that is off, or rolling wheels could never start it.
+static constexpr double CLOSE = 30;
+
+double Clutch::join(CarEngine &engine, const Gearbox &gearbox, double gas, double limit, double wheels, double ratio, double car_speed, double delta) {
 	// Wheels that stop at once shouldn't take the engine with them.
 	if (slips_by_itself(engine, gearbox) && wheels * RAD_TO_RPM < engine.drive.idle_rpm * 0.8)
 		holds = false;
 	if (holds && std::fabs(engine.last_shaft_torque) <= limit)
 		return engine.step_locked(gas, wheels, car_speed, delta);
-	// The game's own sums push and brake in turns when the engine is too strong for a clutch that slips by
-	// itself, and then the car never gets faster than walking. Only its own mode keeps that.
-	const bool own = !engine.as_in_game();
-	double ahead = sign(own && holds ? engine.last_shaft_torque : engine.omega_rad_s - wheels);
-	if (ahead == 0)
-		ahead = 1;
-	engine.step_manual(gas, ahead * limit, car_speed, false, delta);
-	// Passing each other means they turned equally fast on the way.
-	holds = sign(engine.omega_rad_s - wheels) != ahead;
-	if (own && holds)
-		engine.omega_rad_s = wheels;
-	return ahead * limit;
+	// Slipping, it pushes with what the engine gives and with what brings the two together within one
+	// step. All of the limit at once would throw light, spinning wheels far past the engine and back
+	// again at the next step, and the car would never get faster than walking.
+	const double together = 1 / (delta * (1 / engine.drive.inertia + ratio * ratio / WHEELS_INERTIA));
+	const double ahead = engine.omega_rad_s - wheels;
+	const double passed = std::clamp(engine.last_shaft_torque + ahead * together, -limit, limit);
+	engine.step_manual(gas, passed, car_speed, false, delta);
+	holds = std::fabs(passed) < limit && std::fabs(engine.omega_rad_s - wheels) * together < CLOSE;
+	return passed;
 }
 
 void Powertrain::set_mode(TorqueMode wanted) {

@@ -84,7 +84,7 @@ static void extras(esim_handle_t *sim) {
 }
 
 /* Metres per second after six seconds of full gas in this gear, from a standstill. */
-static float pulls_away(const char *name, int gear, int automatic) {
+static float pulls_away(const char *name, int gear, int automatic, float gas, esim_torque_mode_t mode) {
     esim_handle_t *sim = esim_create(RATE);
     esim_controls_t c;
     esim_telemetry_t t;
@@ -97,9 +97,10 @@ static float pulls_away(const char *name, int gear, int automatic) {
     c.gear = gear;
     c.automatic = automatic;
     esim_load_preset(sim, name);
+    esim_set_torque_mode(sim, mode);
     esim_get_engine_info(sim, &info);
     for (i = 0; i < 840; i++) {
-        c.throttle = i < 120 ? 0.0f : 1.0f;
+        c.throttle = i < 120 ? 0.0f : gas;
         c.clutch_pedal = i < 120 && !automatic ? 1.0f : 0.0f;
         c.car_speed_mps = speed;
         esim_set_controls(sim, &c);
@@ -114,13 +115,16 @@ static float pulls_away(const char *name, int gear, int automatic) {
 /* No car may get stuck at walking pace, whichever way it goes. */
 static void both_ways(void) {
     uint32_t i;
-    int automatic, fine = 1;
+    int how, fine = 1;
     for (i = 0; i < esim_preset_count(); i++)
-        for (automatic = 0; automatic < 2; automatic++) {
+        for (how = 0; how < 8; how++) {
             const char *name = esim_preset_name(i);
-            const float on = pulls_away(name, 1, automatic), back = pulls_away(name, -1, automatic);
+            const int automatic = how & 1;
+            const float gas = how & 2 ? 0.5f : 1.0f;
+            const esim_torque_mode_t mode = how & 4 ? ESIM_TORQUE_GUNKRIDE_PRESET : ESIM_TORQUE_CFD_CALIBRATED;
+            const float on = pulls_away(name, 1, automatic, gas, mode), back = pulls_away(name, -1, automatic, gas, mode);
             if (on < 4 || back > -4) {
-                printf("%s, automatic %d: %.1f m/s forwards, %.1f in reverse\n", name, automatic, on, back);
+                printf("%s, automatic %d, gas %.1f, mode %d: %.1f m/s forwards, %.1f in reverse\n", name, automatic, gas, mode, on, back);
                 fine = 0;
             }
         }
