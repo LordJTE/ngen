@@ -38,8 +38,8 @@ public:
 	void set_sound(int which);
 	void show_plot(int which) { ask_plot = which; }
 	void show_panel(int which) { ask_panel = which; }
-	void set_plan(const EnginePlan &wanted);
-	bool building() const { return in_work.valid() || plan_dirty; }
+	void set_plan(const EnginePlan &wanted); // And builds it.
+	bool building() const { return in_work.valid() || plan_waits; }
 	const std::string &problem() const { return trouble; }
 	const esim_telemetry_t &telemetry() const { return now; }
 	double speed() const { return car.speed; }
@@ -59,6 +59,7 @@ private:
 	void pressure_plots(int flags);
 	void sound_plots(int flags);
 	void take(const EngineSpec &spec, bool keep_going);
+	void build_plan(const EnginePlan &wanted);
 	void work_on_plan();
 	void plots(ImVec2 at, ImVec2 size);
 	void dashboard(ImVec2 at, ImVec2 size);
@@ -81,9 +82,9 @@ private:
 	std::vector<double> values;
 	bool dirty = false;
 	// The engine of one's own. Working out how loud a new one is takes a moment, so that goes on beside the window.
-	EnginePlan plan;
-	bool plan_dirty = false;
-	double since_plan = 0;
+	// The plan is only a drawing until somebody asks for the engine.
+	EnginePlan plan, built_plan;
+	bool ever_built = false, plan_waits = false, unwanted = false;
 	std::future<EngineSpec> in_work;
 	float condition = 1, misfire = 0, radiator = 0;
 	double since_change = 0, since_dyno = 0;
@@ -93,7 +94,7 @@ private:
 	} measured, original;
 
 	int sound = ESIM_SOUND_REALISTIC;
-	float recordings = 1, turbo = 0.6f;
+	float recordings = 1, turbo = 0.6f, rest_of_car = 0.6f;
 	bool inside = false, automatic = true, ignition = true, antilag = true;
 	bool starting = false, clutch_down = false;
 	int hand_gear = 1;

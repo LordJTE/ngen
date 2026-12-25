@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "parallel.hpp"
 #include "recordings.hpp"
 
 namespace ngen {
@@ -407,20 +408,26 @@ bool calibrate_real(EngineSpec &spec, bool quick) {
 	for (int round = 0; round < 2; round++) {
 		test.voice.real_top = most > 0 ? most : 1e-6;
 		most = 0;
-		for (double part : { 0.35, 0.65, 0.95 }) {
+		constexpr double PARTS[3] = { 0.35, 0.65, 0.95 };
+		double loud[3] = {};
+		parallel_for(3, [&](int i) {
 			RealVoice voice;
 			if (!voice.load(test, float(RATE)))
-				return false;
+				return;
 			live::Controls wanted;
-			wanted.rpm = float(spec.idle_rpm + (spec.redline_rpm - spec.idle_rpm) * part);
+			wanted.rpm = float(spec.idle_rpm + (spec.redline_rpm - spec.idle_rpm) * PARTS[i]);
 			wanted.gas = 1;
 			wanted.has_sim = true;
 			wanted.boost_bar = float(spec.turbo.boost_bar);
 			std::vector<float> sound(size_t(RATE * (quick ? 7 : 12) / 10));
 			voice.play(wanted, sound.data(), int(sound.size()));
-			if (voice.broken)
+			if (!voice.broken)
+				loud[i] = voice.loudest;
+		});
+		for (double each : loud) {
+			if (!(each > 0))
 				return false;
-			most = std::max(most, double(voice.loudest));
+			most = std::max(most, each);
 		}
 	}
 	spec.voice.real_top = quick ? 1.6 * most : most; // A short and dull listen misses that much.

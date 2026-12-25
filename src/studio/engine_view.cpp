@@ -97,7 +97,7 @@ struct Mesh {
 	GLsizei count = 0;
 };
 struct Cylinder {
-	float at = 0, tilt = 0, x = 0;
+	float at = 0, tilt = 0, x = 0; // Tilt with its own lean, beside that of its bank.
 	int bank = 0;
 };
 
@@ -245,7 +245,7 @@ void EngineView::build(const EngineSpec &spec) {
 	const float B = e.B = float(spec.block.bore), R = e.R = float(spec.block.stroke) / 2, L = e.L = float(spec.block.stroke * spec.block.rod_ratio);
 	const int count = spec.cylinders();
 	e.vee = e.plan.banks.size() > 1;
-	const float wide = e.wide = B * (e.vee ? .2f : .28f), pitch = B * (e.vee ? 1.18f : 1.14f), web = e.web = B * .11f;
+	const float wide = e.wide = B * (e.vee && !e.plan.star ? .2f : .28f), pitch = B * e.plan.pitch, web = e.web = B * .11f;
 	const float pin_r = std::max(B * .24f, R * .35f), main_r = B * .29f, head = e.head = B * .34f, skirt = e.skirt = B * .3f;
 	const float deck = e.deck = R + L + head + B * .012f, open = e.open = B * .115f;
 	(void)deck;
@@ -255,17 +255,14 @@ void EngineView::build(const EngineSpec &spec) {
 		e.cylinders[size_t(spec.block.fires[size_t(i)])].at = now;
 		now += spec.block.gaps.empty() ? 720.0f / count : float(spec.block.gaps[size_t(i)]);
 	}
-	int places[2] = {};
 	float low = 1e9f, high = -1e9f;
 	for (int i = 0; i < count; i++) {
 		Cylinder &c = e.cylinders[size_t(i)];
 		c.bank = e.plan.bank[size_t(i)];
-		c.tilt = e.plan.banks[size_t(c.bank)] * RAD;
-		c.x = places[c.bank]++ * pitch + (e.vee ? (c.bank ? 1 : -1) * (wide / 2 + web * .12f) : 0);
+		c.tilt = (e.plan.banks[size_t(c.bank)] + e.plan.lean[size_t(i)]) * RAD;
+		c.x = e.plan.x[size_t(i)] * B;
 		low = std::min(low, c.x), high = std::max(high, c.x);
 	}
-	for (Cylinder &c : e.cylinders)
-		c.x -= (low + high) / 2;
 	e.first = (low - high) / 2 - pitch * .5f, e.last = (high - low) / 2 + pitch * .5f;
 
 	// The web of the crank: round the pin, and a heavy fan on the other side.
@@ -350,6 +347,8 @@ void EngineView::build(const EngineSpec &spec) {
 		sideways = std::max(sideways, fabsf(sinf(bank * RAD)) * reach), upwards = std::max(upwards, cosf(bank * RAD) * reach);
 	e.span = std::max({ e.last - e.first + B * .9f, 1.1f * (upwards + wheel_r), sideways * 1.5f + B });
 	e.up = (upwards - wheel_r) / 2;
+	if (e.plan.star)
+		e.span = 2.1f * reach, e.up = 0;
 	e.mid = (e.first + e.last) / 2 - B * .06f;
 }
 
@@ -448,11 +447,11 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 			break;
 		const float deg = float(fmod(crank - c.at + 720, 720)), t = deg * RAD;
 		// All of this is upright, and then leans over with its bank.
-		const M4 bank = move(c.x, 0, 0) * turn_x(c.tilt), throws = bank * turn_x(-t);
+		const M4 bank = move(c.x, 0, 0) * turn_x(c.tilt), throws = bank * turn_x(-t), above = move(c.x, 0, 0) * turn_x(e.plan.banks[size_t(c.bank)] * RAD);
 		const float up = R * cosf(t), side = -R * sinf(t), pin = up + sqrtf(L * L - side * side);
 		e.part(e.pin, throws * move(0, R, 0), STEEL);
 		for (float s : { -1.0f, 1.0f })
-			if (!e.vee || s == (c.bank ? 1 : -1))
+			if (!e.vee || e.plan.star || s == (c.bank ? 1 : -1))
 				e.part(e.cheek, throws * move(s * half, 0, 0), FORGED);
 		e.part(e.conrod, bank * move(0, up, side) * turn_x(-asinf(side / L)), FORGED);
 		const M4 piston = bank * move(0, pin, 0);
@@ -463,7 +462,7 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 		for (int sign : { 1, -1 }) {
 			const float opened = (sign > 0 ? ins : outs) * e.open;
 			for (int k = 0; k < (e.four() ? 2 : 1); k++) {
-				const M4 seat = e.seat(bank, size_t(c.bank), (e.plan.side ? sign * .27f : e.plan.single ? sign * .25f : e.four() ? (k ? .2f : -.2f) : 0) * B, sign), valve = seat * move(0, -opened, 0);
+				const M4 seat = e.seat(above, size_t(c.bank), (e.plan.side ? sign * .27f : e.plan.single ? sign * .25f : e.four() ? (k ? .2f : -.2f) : 0) * B, sign), valve = seat * move(0, -opened, 0);
 				e.part(sign > 0 ? e.in : e.out, valve, sign > 0 ? INLET : OUTLET);
 				e.part(e.cup, valve, STEEL);
 				const float low = B * .42f, top = e.tall - B * .03f - opened;
@@ -486,13 +485,14 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	}
 	// The bearings and the camshafts go all the way through.
 	const float length = e.last - e.first;
-	const int bearings = int(e.cylinders.size()) / (e.vee ? 2 : 1);
+	const int bearings = e.plan.star ? 2 - int(e.cylinders.size() % 2) : int(e.cylinders.size()) / (e.vee ? 2 : 1);
 	for (int i = 0; inside && i <= bearings; i++)
 		e.part(e.main, move(e.first + length * i / bearings, 0, 0) * main * size(B * .2f, 1, 1), STEEL);
+	const auto along_shaft = [&](size_t b) { return e.plan.star ? e.cylinders[b].x : 0.0f; };
 	for (size_t b = 0; inside && b < e.plan.banks.size(); b++)
 		for (int sign : { 1, -1 })
 			if (sign > 0 || !(e.plan.single || e.plan.side))
-				e.part(e.shaft, e.seat(turn_x(e.plan.banks[b] * RAD), b, 0, sign) * move(0, e.tall + B * .012f + e.base, 0) * turn_x(-float(crank) * RAD / 2) * size(length, 1, 1), CAM);
+				e.part(e.shaft, e.seat(turn_x(e.plan.banks[b] * RAD), b, along_shaft(b), sign) * move(0, e.tall + B * .012f + e.base, 0) * turn_x(-float(crank) * RAD / 2) * size(e.plan.star ? B * .7f : length, 1, 1), CAM);
 
 	}
 

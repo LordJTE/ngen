@@ -61,6 +61,23 @@ function ease() {
 	dries = [];
 }
 
+// What is in store is how late the pedals are heard. So it keeps as little as this phone can do with: it
+// starts careful, and looks every two seconds how much was not needed in the last eight.
+let least = Infinity, looked = 0, lowest = 0, spares = [];
+function tune(left, most) {
+	least = Math.min(least, left);
+	if (played - looked < heard * 2 || least == Infinity) return;
+	looked = played;
+	spares = [...spares.slice(-3), least - heard * 0.025];
+	least = Infinity;
+	const spare = Math.min(...spares);
+	const wanted = Math.min(most, Math.max(lowest, ahead - spare * (spare > 0 ? 0.4 : 1)));
+	if (Math.abs(wanted - ahead) < heard * 0.002) return;
+	spares = spares.map(s => s + wanted - ahead);
+	ahead = wanted;
+	port.postMessage(Math.round(ahead * 0.5));
+}
+
 function show() {
 	const size = core._ngen_look(), at = core._ngen_shown() >> 2;
 	const look = core.HEAPF32.slice(at, at + size);
@@ -129,6 +146,7 @@ const jobs = {
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
 	sound: m => text('ngen_sound', ['number'], [m.sound]),
+	car(m) { core._ngen_car(m.share); },
 	turbo(m) { core._ngen_turbo(m.share); },
 	recordings(m) { core._ngen_recordings(m.share); },
 	rate(m) { rate = m.rate; },
@@ -136,18 +154,27 @@ const jobs = {
 		port = m.port;
 		ahead = m.ahead;
 		heard = m.rate;
-		sent = played = 0;
+		sent = played = looked = 0;
+		least = Infinity;
+		spares = [];
+		lowest = heard * 0.045;
+		const most = Math.max(m.ahead, heard * 0.3);
 		port.onmessage = e => {
 			played = e.data.played;
 			if (e.data.ran_dry) {
 				holes++;
-				ahead = Math.min(ahead * 1.5, Math.max(m.ahead, heard * 0.3));
+				// Never as little as this again.
+				lowest = Math.min(Math.max(lowest, ahead * 1.2), most);
+				ahead = Math.min(ahead * 1.5, most);
+				looked = played;
+				least = Infinity;
+				spares = [];
 				port.postMessage(Math.round(ahead * 0.5));
 				// Again and again, with that much in store, means that it can't keep up.
 				const now = performance.now();
 				dries = [...dries.filter(t => now - t < 8000), now];
 				if (dries.length >= 5) ease();
-			}
+			} else if (e.data.least !== undefined) tune(e.data.least, most);
 			fill();
 		};
 		clearInterval(timer);

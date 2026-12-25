@@ -102,6 +102,9 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	await page.select('#plan-shape', 'v90');
 	await page.select('#plan-cylinders', '8');
 	await page.evaluate(() => { const s = document.getElementById('plan-bore_mm'); s.value = 101; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); });
+	await wait(500);
+	check(await look(16) == 4, 'changes wait for the BUILD button');
+	await page.click('#build');
 	const planned = Date.now();
 	await page.waitForFunction(() => window.ngen.look[16] == 8, { timeout: 60000 });
 	const plays = Date.now();
@@ -112,6 +115,11 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	await page.click('#tab-engine');
 	await wait(900);
 	await page.screenshot({ path: shots + '/build_engine.png' });
+	await page.click('#tab-tune');
+	await page.select('#plan-shape', 'rotary');
+	await page.click('#build');
+	await page.waitForFunction(() => window.ngen.look[16] == 6 && !window.ngen.busy, { timeout: 60000 });
+	check(await peak() > 100 && await look(0) > 500, `and a rotary of one's own runs, ${(await peak()).toFixed(0)} hp`);
 	await page.click('#key');
 	await wait(3500);
 	check(await look(10) == 1, 'the key stops it');
