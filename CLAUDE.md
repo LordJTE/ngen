@@ -30,6 +30,8 @@
 - `CarSound` (`car_sound.*`) is the rest of the car: gears, tyres, road and wind. Like `TurboSound` it is added after the engine and never changes it. It is off in the C API until a game asks for it.
 - `Place` picks the recorded echoes: street, garage or tunnel. Big rooms play a quarter of a second from the recording, and `ring_on()` carries on from there. Louder walls make falling revs choppy, so measure that when changing them.
 
+- `engine_plan.*` is the engine of one's own: a few choices, from which `build()` makes a whole `EngineSpec`. Studio's *Build* tab and `src/web/plan.js` show the same choices and limits, so change them together. Nothing is built until somebody presses BUILD.
+
 - `engine_body.*` builds the outside of every engine as plain triangles, for the web page (`ngen_body`) and Studio alike. Units are bores, X is along the crank, +Z is the intake side. A preset without its own function there gets a plain outside made from its parts. Nothing copied from photos or badges goes in the repository.
 
 ### 3. Exact Physics & Unit Conventions (Do Not Mix Up)

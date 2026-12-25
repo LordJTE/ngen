@@ -180,7 +180,7 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_body(const char *spec) {
 				{ "first", corners.size() / 6 }, { "count", p.corners.size() / 6 } });
 			corners.insert(corners.end(), p.corners.begin(), p.corners.end());
 		}
-		return json{ { "layout", { { "banks", l.banks }, { "bank", l.bank }, { "valves", l.valves }, { "single", l.single }, { "side", l.side }, { "mirrored", l.mirrored } } },
+		return json{ { "layout", { { "banks", l.banks }, { "bank", l.bank }, { "valves", l.valves }, { "single", l.single }, { "side", l.side }, { "mirrored", l.mirrored }, { "star", l.star }, { "lean", l.lean }, { "x", l.x }, { "pitch", l.pitch } } },
 			{ "parts", parts }, { "numbers", corners.size() }, { "cut", body.cut }, { "cut_top", body.cut_top }, { "pulley_x", body.pulley_x }, { "pulley", body.pulley }, { "wheel", body.wheel },
 			{ "turn", body.turn }, { "low", body.low }, { "high", body.high } }.dump();
 	});
