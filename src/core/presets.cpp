@@ -515,17 +515,20 @@ EngineSpec silvia() {
 	b.turbo(0.69, 2000, 3400);
 	b.revs(900, 7500);
 	b.e.valves = { 360, 600, 116, 364, 8.8, 7.2 };
-	b.e.voice.rough = 0.08, b.e.voice.rough_off = 0.24, b.e.voice.missed_off = 0.1;
-	b.e.block.strength = { 1.12, 0.82, 1.06, 0.96 }; // Its idle limps like this.
+	b.e.voice.rough = 0.12, b.e.voice.rough_off = 0.36, b.e.voice.missed_off = 0.1;
+	b.e.block.strength = { 1.2, 0.65, 1.15, 0.95 }; // It limps like this, at idle and at full gas.
 	b.turbo_intake();
-	b.into_turbo({ 0.30, 0.22, 0.22, 0.30 }, 10.5, 0.6, 7.2);
-	b.tail("down", 44.0, 3.0, 0.45, 0.35, 30, 12.0);
+	b.into_turbo({ 0.30, 0.22, 0.22, 0.30 }, 10.5, 0.4, 7.2);
+	for (ExhaustPart &p : b.e.exhaust)
+		if (p.id == "down")
+			p.litres = 1.4;
+	b.tail("down", 44.0, 3.0, 0.53, 0.9, 20, 20.0);
 	b.drive(900, 4700, 38, 0.16, 420, 2650, 0.5, 1.0);
 	b.shaft(3500, 0.33, 3.4e-5, 130000, 0.06, true, false);
 	b.e.drive.wheel_radius_m = 0.307, b.e.drive.reverse_ratio = 14.3;
 	b.car(224, { 14.07, 8.06, 5.33, 3.92, 3.22 }, 7500, 7000, 4600);
-	b.real(1.63, 0.901, 0, 5, 0.52); // 224 Nm at 4000, 169 hp at 6400
-	return b.done(0.0940135, 0.875, 0.6, 0.453);
+	b.real(1.65, 0.899, 0.00394, 5, 0.52); // 224 Nm at 4000, 169 hp at 6400
+	return b.done(0.056148, 0.859, 0.6, 0.224);
 }
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
