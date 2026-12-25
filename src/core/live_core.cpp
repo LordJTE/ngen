@@ -8,8 +8,8 @@
 
 namespace live {
 
-static constexpr float G = 1.35f, R = 287.0f, P0 = 101325.0f, T0 = 300.0f, PI = 3.14159265f;
-static constexpr float CV = R / (G - 1.0f), CP = G * CV;
+static constexpr float G = 1.35f, R = 287.0f, P0 = 101325.0f, PI = 3.14159265f;
+static constexpr float CV = R / (G - 1.0f);
 static constexpr int MOST_CELLS = 256;
 
 // --- Sound -------------------------------------------------------------------------------------
