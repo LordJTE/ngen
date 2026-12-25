@@ -216,11 +216,15 @@ let look = null;
 let player = null;
 const onlook = m => {
 	look = m.look;
+	// Drawing takes from the same phone as the sound, and is missed less.
+	if (m.holes > holes || m.load > 0.7) calm_until = performance.now() + 8000;
+	holes = m.holes;
 	slow = m.load > 0.92 ? slow + 1 : Math.max(0, slow - 1);
 	if (slow == 90) trouble('This device can hardly keep up with this engine, so the sound may stutter.');
 	if (slow == 0 && !$('warn').hidden && started) trouble('');
 	mind();
 };
+let holes = 0, calm_until = 0, drawn = 0;
 let slow = 0, started = false, measurer = null, presets = {}, spec = null, engine = null, curve = null;
 let points = [], ghost = null, preset = false, rate = 48000;
 
@@ -571,6 +575,7 @@ let glow = 0;
 const scales = new Map();
 function paint() {
 	requestAnimationFrame(paint);
+	if (performance.now() < calm_until && ++drawn % 3) return;
 	turn3d();
 	if ($('drive').hidden || !look || !engine) return;
 	const [c, w, h] = sheet($('dial'));
@@ -781,11 +786,11 @@ document.fonts?.ready.then(() => { if (!$('dyno').hidden) graph(); });
 let speaker = null;
 async function listen() {
 	try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
-	speaker = new AudioContext({ sampleRate: rate, latencyHint: 'interactive' });
+	speaker = new AudioContext({ sampleRate: rate, latencyHint: 'balanced' });
 	speaker.resume();
 	const { port1, port2 } = new MessageChannel();
 	// In the page itself, drawing gets in the way of the sound, so it needs more in store.
-	const ahead = Math.round(rate * (way == inPage ? 0.2 : 0.07)), enough = Math.round(ahead * 0.7);
+	const ahead = Math.round(rate * (way == inPage ? 0.2 : 0.1)), enough = Math.round(ahead * 0.7);
 	let node;
 	try {
 		await speaker.audioWorklet.addModule(URL.createObjectURL(new Blob([$('speaker').textContent], { type: 'text/javascript' })));
@@ -796,13 +801,17 @@ async function listen() {
 	}
 	node.connect(speaker.destination);
 	window.keep = node; // Some browsers throw away a node that nobody holds.
-	await player.ask('speaker', { port: port2, ahead }, [port2]);
+	await player.ask('speaker', { port: port2, ahead, rate: speaker.sampleRate }, [port2]);
 }
 // For browsers without a sound worklet, or a page that came over plain http.
 function old(port, enough) {
 	const node = speaker.createScriptProcessor(1024, 0, 1), blocks = [];
 	let at = 0, held = 0, played = 0, waiting = true;
-	port.onmessage = e => { blocks.push(e.data); held += e.data.length; };
+	port.onmessage = e => {
+		if (typeof e.data == 'number') { enough = e.data; return; }
+		blocks.push(e.data);
+		held += e.data.length;
+	};
 	node.onaudioprocess = e => {
 		const out = e.outputBuffer.getChannelData(0);
 		let dry = false;

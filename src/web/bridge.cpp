@@ -244,6 +244,21 @@ EMSCRIPTEN_KEEPALIVE void ngen_turbo(float loud) { world.turbo_loud = std::clamp
 // How much of the recordings is heard in sound 2.
 EMSCRIPTEN_KEEPALIVE void ngen_recordings(float share) { world.recordings = std::clamp(share, 0.0f, 1.0f); }
 
+// Goes on with fewer samples, when they take too long to make. The sound starts again, the car doesn't.
+EMSCRIPTEN_KEEPALIVE const char *ngen_rate(int rate) {
+	return safely([&] {
+		const int before = world.rate;
+		world.rate = rate;
+		try {
+			start_sound();
+		} catch (...) {
+			world.rate = before;
+			throw;
+		}
+		return json{ { "rate", rate } }.dump();
+	});
+}
+
 // 0 sounds like Gunkride, 1 more like a real car, and 2 is that one played through recordings of a real
 // pipe and street. The one fades into the other.
 EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int which) {
