@@ -131,6 +131,7 @@ int main(int count, char **words) {
 					const double worked = double(SDL_GetPerformanceCounter() - tick) / double(SDL_GetPerformanceFrequency());
 					if (frame > 5)
 						slowest = std::max(slowest, worked), total += worked;
+					app->save_to(tour);
 					auto snap = [&](const char *name) {
 						const auto &t = app->telemetry();
 						printf("%-8s %5.0f rpm %4.0f km/h, %u cylinders, broken %d, stalled %d\n", name, t.rpm, app->speed() * 3.6, t.cylinder_count, t.broken, t.stalled);
@@ -154,7 +155,7 @@ int main(int count, char **words) {
 						built_at = frame, app->show_panel(2);
 					if (frame > 700 && built_at == 1 << 30)
 						SDL_Delay(10);
-					if (frame == built_at + 200) snap("own"), app->show_plot(1), app->show_panel(3);
+					if (frame == built_at + 200) snap("own"), app->save_sounds(), app->show_plot(1), app->show_panel(3);
 					if (frame == built_at + 260) {
 						// Off, and on again in first gear, where the wheels hold the engine.
 						snap("health"), app->pretend(0, 0), app->put_in(1), app->turn_key();
@@ -164,7 +165,13 @@ int main(int count, char **words) {
 							puts("the key doesn't stop it"), result = 1;
 						app->turn_key();
 					}
+					// The sounds are saved beside the pictures.
+					if (frame == built_at + 610 && app->saving_sounds())
+						built_at++, SDL_Delay(10);
 					if (frame == built_at + 620) {
+						if (app->sounds_file().empty())
+							puts("the sounds aren't saved"), result = 1;
+						printf("sounds: %s\n", app->sounds_file().c_str());
 						snap("started");
 						printf("frames: %.1f ms of work each, the slowest %.1f ms\n", total / (frame - 5) * 1000, slowest * 1000);
 						running = 0;

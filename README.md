@@ -39,7 +39,7 @@ for more of it.
 
 **Build your own engine**, in the desktop app or on the phone page: pick *Your own engine* at the top of the list, or the *Build* tab, which is *Tune* on the phone. Choose the shape: in one row,
 V, VR, W, flat, radial or rotary. Then the number of cylinders or rotors, petrol or diesel, four stroke or two stroke, bore, stroke, revs, a turbo, a supercharger (Roots,
-screw or centrifugal) or trumpets, and the length of every kind of pipe. A two stroke with petrol breathes through its crankcase and can have expansion chambers, and one with diesel has a blower. Press **BUILD**, and it plays a moment later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
+screw or centrifugal) or trumpets, and the length of every kind of pipe. A two stroke with petrol breathes through its crankcase and can have expansion chambers, and one with diesel has a blower. Press **BUILD**, and it plays a moment later and the dyno measures it. **Download sounds** then saves it as a zip of sounds for any game, see [below](#use-it-in-a-game). *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
 `ngen_cli` can load. The *Health* tab breaks things, and the plots on the right show the pressure waves in the pipes.
 
 Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.
@@ -69,8 +69,11 @@ esim_render_audio(engine, samples, count);
 One engine takes roughly an eighth to a third of a core of a desktop computer, so simulate the player's car and
 use loops for the others. `Ngen-Loops.zip` has them for all 15 engines: seamless pieces from idle to the limiter, on
 and off the gas, with the revs in the name of the file. Play the two around the engine's revs, with the pitch at
-`rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that, and in Unreal the component *Ngen Loops*. For an engine of
-your own: `ngen_cli --json my.json --sound real --loops my_loops`.
+`rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that, and in Unreal the component *Ngen Loops*.
+**For an engine of your own**, or one that you tuned, press **Download sounds**: in the *Build* or *Sound* tab of the desktop
+app, or in *Tune* on the phone. The zip has the same kind of loops with the sound, place and seat that you hear, and a
+README. The realistic sound needs no credit in your game. The one with real recordings does, and then the text for it
+is in `CREDITS.txt`. `ngen_cli --json my.json --sound real --zip my_sounds.zip` makes the same file.
 
 ## Build
 

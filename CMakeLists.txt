@@ -34,6 +34,8 @@ set(NGEN_CORE_SOURCES
     src/core/engine_body.cpp
     src/core/drivetrain.cpp
     src/core/cfd_dyno.cpp
+    src/core/loops.cpp
+    src/core/sound_pack.cpp
     src/core/c_api.cpp
 )
 
@@ -116,7 +118,7 @@ if(EMSCRIPTEN)
     target_compile_options(ngen_web PRIVATE -Wall -Wextra -fwasm-exceptions)
     target_link_options(ngen_web PRIVATE -fwasm-exceptions -sMODULARIZE=1 -sEXPORT_NAME=NgenCore
         -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576
-        -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32 -sEXPORTED_FUNCTIONS=_malloc,_free --no-entry)
+        -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32,HEAPU8 -sEXPORTED_FUNCTIONS=_malloc,_free --no-entry)
     return()
 endif()
 
@@ -144,7 +146,7 @@ if(NGEN_BUILD_GODOT)
 endif()
 
 if(NGEN_BUILD_CLI)
-    add_executable(ngen_cli src/cli/main.cpp src/cli/loops.cpp)
+    add_executable(ngen_cli src/cli/main.cpp)
     target_include_directories(ngen_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(ngen_cli PRIVATE ngen_core_static nlohmann_json::nlohmann_json)
     if(WIN32)
@@ -262,6 +264,7 @@ if(NGEN_BUILD_STUDIO)
         src/studio/engine_view.cpp
         src/studio/rotary_view.cpp
         src/studio/parts.cpp
+        src/studio/downloads.cpp
         src/studio/explain.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/fonts.cpp
     )
@@ -283,7 +286,7 @@ if(NGEN_BUILD_STUDIO)
         if(TARGET SDL2::SDL2main)
             target_link_libraries(ngen_studio PRIVATE SDL2::SDL2main)
         endif()
-        target_link_libraries(ngen_studio PRIVATE opengl32 ole32)
+        target_link_libraries(ngen_studio PRIVATE opengl32 ole32 shell32 uuid)
         target_link_options(ngen_studio PRIVATE -static -static-libgcc -static-libstdc++)
     else()
         find_package(OpenGL REQUIRED)

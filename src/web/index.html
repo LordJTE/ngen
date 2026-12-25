@@ -56,6 +56,7 @@ label b{font-weight:700}
 #plan select,#place{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b1716' stroke-width='2'/%3E%3C/svg%3E");color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);min-width:0;height:40px;margin:3px 0;padding-block:0}
 label[hidden]{display:none}
 #build{position:sticky;bottom:-14px;flex:none;z-index:1;width:100%;min-height:52px;font-size:22px;font-weight:700;background:#f4c21b;color:var(--ink)}
+#sounds{flex:1;font-weight:700}
 #build:disabled{background:var(--steel);color:var(--soft);cursor:default;opacity:1}
 #plan label:has(select),#mix label:has(select){align-items:center;gap:10px;grid-template-columns:1fr 1.4fr}
 input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ground);touch-action:pan-y}
@@ -130,6 +131,8 @@ h1{display:none}
 <div id="mix" class="sliders"><label for="turbo" data-tip="turbo"><span id="charger" class="what">Turbo sound</span><b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="tyres" data-tip="tyres"><span class="what">Tyres</span><b></b><input id="tyres" type="range" min="0" max="1" step="0.01"></label><label for="gears" data-tip="gears"><span class="what">Gears</span><b></b><input id="gears" type="range" min="0" max="1" step="0.01"></label><label for="wind" data-tip="wind"><span class="what">Wind</span><b></b><input id="wind" type="range" min="0" max="1" step="0.01"></label><label for="place" data-tip="place"><span class="what">Place</span><select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings" data-tip="recordings"><span class="what">Real recordings</span><b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
 <button type="button" id="build" hidden>BUILD</button>
+<div class="row"><button type="button" id="sounds" data-tip="download"><span>Download sounds</span></button></div>
+<p class="note" id="packed" role="status">A zip of this engine's sounds for any game, as it sounds now.</p>
 <div id="sliders"></div>
 <div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
 <p class="note" id="tuned">Changes play right away. The dyno then measures the engine again.</p>
@@ -280,6 +283,7 @@ function shift(way) {
 $('up').onclick = () => shift(1);
 $('down').onclick = () => shift(-1);
 function toggles() {
+	packer();
 	$('auto').setAttribute('aria-pressed', saved.automatic);
 	$('seat').setAttribute('aria-pressed', saved.seat);
 	$('sound').setAttribute('aria-pressed', saved.sound == 2);
@@ -450,6 +454,53 @@ $('copy').onclick = async () => {
 	let fine = true;
 	try { await navigator.clipboard.writeText(JSON.stringify(spec, null, 2)); } catch { fine = false; }
 	$('tuned').textContent = fine ? 'Copied. Save it as engine.json for ngen_cli --json.' : "This browser doesn't let the page copy.";
+};
+// --- The sounds of this engine as a zip file for a game. They sound as the page does now, but the turbo and the rest of
+// the car aren't in them. Workers of their own make them, so that the engine plays on.
+let packing = false, packed = null;
+function packer() {
+	$('sounds').disabled = packing || !presets[saved.name];
+	if (!packing) $('sounds').firstElementChild.textContent = 'Download sounds';
+}
+$('sounds').onclick = async () => {
+	const wanted = build(), heard = [saved.sound, saved.place, saved.recordings, saved.seat ? 1 : 0];
+	const progress = part => { $('sounds').firstElementChild.textContent = `Making the sounds: ${Math.round(100 * part)}%`; };
+	const say = (...what) => $('packed').replaceChildren(...what);
+	const helpers = [];
+	packing = true;
+	packer();
+	progress(0);
+	say('You can drive on meanwhile.');
+	try {
+		const fine = answer => { if (answer.error) throw new Error(answer.error); return answer; };
+		helpers.push(await hire());
+		const { count } = fine(await helpers[0].ask('loops', { spec: wanted })), files = [];
+		// More of them would take from the engine that plays. In the page itself they would only take turns.
+		const most = way == inPage ? 1 : Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 4));
+		while (helpers.length < most) helpers.push(await hire());
+		let next = 0, done = 0;
+		await Promise.all(helpers.map(async helper => {
+			while (next < count) {
+				const which = next++;
+				files[which] = fine(await helper.ask('loop', { spec: wanted, which, heard }));
+				progress(++done / count);
+			}
+		}));
+		const { name, bytes } = fine(await helpers[0].ask('pack', { spec: wanted, heard, files }));
+		if (packed) URL.revokeObjectURL(packed.href);
+		packed = document.createElement('a');
+		packed.href = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+		packed.download = `ngen_${name}.zip`;
+		packed.textContent = packed.download;
+		// The link stays, for browsers that only save after a tap.
+		say(packed, `, ${(bytes.length / 1e6).toFixed(1)} MB, is in your downloads. If not, tap its name. README.txt in it says how to use the sounds.` + (heard[0] == 2 && heard[2] > 0 ? ' A game with them has to name who recorded the echoes: copy that from CREDITS.txt.' : ''));
+		packed.click();
+	} catch (error) {
+		say("The sounds can't be made: " + error.message + '.');
+	}
+	for (const helper of helpers) helper.fire();
+	packing = false;
+	packer();
 };
 const changed = () => Object.keys(tune()).length > 0;
 

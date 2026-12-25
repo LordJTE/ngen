@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <future>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,8 @@ struct ImFont;
 struct ImVec2;
 
 namespace ngen {
+
+struct LoopWork; // Its header and that of Windows, which main.cpp needs, don't go together.
 
 class StudioApp {
 public:
@@ -39,6 +42,10 @@ public:
 	void show_plot(int which) { ask_plot = which; }
 	void show_panel(int which) { ask_panel = which; }
 	void set_plan(const EnginePlan &wanted); // And builds it.
+	void save_sounds(); // Of the engine as it is now, as a zip file for a game.
+	void save_to(const std::string &folder) { save_folder = folder; } // And not in the downloads.
+	const std::string &sounds_file() const { return packed; }
+	bool saving_sounds() const { return packing.valid(); }
 	bool building() const { return in_work.valid() || plan_waits; }
 	const std::string &problem() const { return trouble; }
 	const esim_telemetry_t &telemetry() const { return now; }
@@ -55,6 +62,8 @@ private:
 	void parts_tab();
 	void build_tab();
 	void health_tab();
+	void sounds_button();
+	void work_on_sounds();
 	void pipes_plot();
 	void pressure_plots(int flags);
 	void sound_plots(int flags);
@@ -90,6 +99,12 @@ private:
 	EnginePlan plan, built_plan;
 	bool ever_built = false, plan_waits = false, unwanted = false;
 	std::future<EngineSpec> in_work;
+	float build_foot = 92; // How much room there is under its choices.
+	// Its sounds for a game, which are also made beside the window. The work outlives the future that uses it.
+	std::unique_ptr<LoopWork> pack_work;
+	std::future<std::string> packing;
+	std::string save_folder;
+	std::string packed, pack_trouble; // Where the last ones are, or why they aren't.
 	float condition = 1, misfire = 0, radiator = 0;
 	double since_change = 0, since_dyno = 0;
 	std::string trouble;

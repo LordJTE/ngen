@@ -6,13 +6,17 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <stdexcept>
 
 #include <imgui.h>
 #include <implot.h>
 #include <nlohmann/json.hpp>
 
 #include "core/cfd_dyno.hpp"
+#include "core/loops.hpp"
 #include "core/real_voice.hpp"
+#include "core/sound_pack.hpp"
+#include "downloads.hpp"
 #include "explain.hpp"
 #include "parts.hpp"
 
@@ -67,9 +71,10 @@ constexpr ImGuiWindowFlags PANEL = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlag
 
 } // namespace
 
-StudioApp::StudioApp() = default;
+StudioApp::StudioApp() : pack_work(std::make_unique<LoopWork>()) {}
 
 StudioApp::~StudioApp() {
+	pack_work->stop = true;
 	audio.stop(); // First, because it uses the engine.
 	if (sim)
 		esim_destroy(sim);
@@ -176,6 +181,33 @@ void StudioApp::work_on_plan() {
 				spec.name.clear();
 			return spec;
 		});
+	}
+}
+
+void StudioApp::save_sounds() {
+	if (packing.valid())
+		return;
+	pack_work->done = pack_work->all = 0;
+	packed.clear(), pack_trouble.clear();
+	const Heard heard{ sound == ESIM_SOUND_RECORDED ? Sound::Recorded : Sound::Real, Place(place), recordings, inside ? 1.0f : 0.0f };
+	packing = std::async(std::launch::async, [this, heard, folder = save_folder, spec = with_parts(built, values)] {
+		const std::vector<Loop> loops = make_loops(spec, heard, AudioWorker::RATE, pack_work.get());
+		if (pack_work->stop)
+			return std::string();
+		for (const Loop &loop : loops)
+			if (loop.broken)
+				throw std::runtime_error("The gas sums went wrong in " + loop.file + ".");
+		return save_download(folder, "ngen_" + pack_name(spec), ".zip", pack_sounds(spec, heard, loops, AudioWorker::RATE));
+	});
+}
+
+void StudioApp::work_on_sounds() {
+	if (!packing.valid() || packing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+		return;
+	try {
+		packed = packing.get();
+	} catch (const std::exception &e) {
+		pack_trouble = e.what();
 	}
 }
 
@@ -441,6 +473,7 @@ void StudioApp::look_like_the_page() {
 void StudioApp::frame(double seconds) {
 	drive(seconds);
 	work_on_plan();
+	work_on_sounds();
 	if (dirty && (since_change += seconds) > 0.15)
 		tune();
 	// A new curve comes when the dyno in the background is done.
@@ -609,6 +642,30 @@ void StudioApp::sound_tab() {
 		audio.volume = volume;
 	if (ImGui::Checkbox("In the car", &inside))
 		save();
+	ImGui::Spacing();
+	sounds_button();
+}
+
+// For games: this engine as it sounds now, in a zip file.
+void StudioApp::sounds_button() {
+	char text[64] = "Download sounds###sounds";
+	if (packing.valid())
+		snprintf(text, sizeof text, "Making the sounds: %d%%###sounds", 100 * pack_work->done / std::max(int(pack_work->all), 1));
+	ImGui::BeginDisabled(packing.valid());
+	if (ImGui::Button(text, { -FLT_MIN, 0 }))
+		save_sounds();
+	ImGui::EndDisabled();
+	explain("download");
+	if (!pack_trouble.empty())
+		ImGui::TextWrapped("%s", pack_trouble.c_str());
+	if (packed.empty())
+		return;
+	ImGui::PushStyleColor(ImGuiCol_Text, SOFT);
+	ImGui::TextWrapped("Saved: %s", packed.c_str());
+	ImGui::PopStyleColor();
+	explain_text("README.txt in it says how to use the sounds. When there is a CREDITS.txt too, a game has to name those people.");
+	if (ImGui::Button("Open its folder", { -FLT_MIN, 0 }))
+		open_folder_of(packed);
 }
 
 void StudioApp::parts_tab() {
@@ -644,8 +701,7 @@ void StudioApp::parts_tab() {
 }
 
 void StudioApp::build_tab() {
-	const float foot = 92;
-	ImGui::BeginChild("choices", { 0, std::max(ImGui::GetContentRegionAvail().y - foot, 60.0f) });
+	ImGui::BeginChild("choices", { 0, std::max(ImGui::GetContentRegionAvail().y - build_foot, 60.0f) });
 	ImGui::PushItemWidth(-FLT_MIN);
 	bool done = false;
 	auto pick = [&](const char *title, const char *key, int now_, std::initializer_list<const char *> all) {
@@ -743,6 +799,7 @@ void StudioApp::build_tab() {
 		save();
 
 	// Nothing above changes the engine that runs. This does.
+	const float foot = ImGui::GetCursorPosY();
 	EnginePlan drawn = plan;
 	ImGui::TextDisabled("%s", build(drawn).about.c_str());
 	const bool same = name == OWN && ever_built && to_json(plan) == to_json(built_plan);
@@ -757,6 +814,10 @@ void StudioApp::build_tab() {
 	ImGui::PopFont();
 	ImGui::PopStyleColor(2);
 	ImGui::EndDisabled();
+	// Another engine has this button in the Sound tab.
+	if (name == OWN)
+		sounds_button();
+	build_foot = ImGui::GetCursorPosY() - foot + ImGui::GetStyle().ItemSpacing.y;
 }
 
 void StudioApp::health_tab() {

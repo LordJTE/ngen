@@ -6,6 +6,11 @@ let ahead = 0, sent = 0, played = 0, timer = 0, frames = 0, busy = 0, made = 0;
 let heard = 48000, between = 0, before = [[0, 0, 0], [0, 0, 0]], dries = [], heavy = 0, holes = 0, load_now = 0;
 
 const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
+// The same for those that make a file: its bytes come along.
+const file = (...how) => {
+	const made = text(...how), at = made.error ? 0 : core._ngen_file();
+	return made.error ? made : { ...made, bytes: core.HEAPU8.slice(at, at + made.size) };
+};
 const load = (spec, curve, mass, keep) => text('ngen_load', ['string', 'string', 'number', 'number', 'number'],
 	[JSON.stringify(spec), curve ? JSON.stringify(curve) : '', rate, mass, keep ? 1 : 0]);
 
@@ -143,6 +148,17 @@ const jobs = {
 	},
 	plan: m => text('ngen_plan', ['string'], [JSON.stringify(m.plan)]),
 	loudness: m => text('ngen_loudness', ['string'], [JSON.stringify(m.spec)]),
+	loops: m => text('ngen_loops', ['string'], [JSON.stringify(m.spec)]),
+	loop: m => file('ngen_loop', ['string', 'number', 'number', 'number', 'number', 'number'], [JSON.stringify(m.spec), m.which, ...m.heard]),
+	pack(m) {
+		for (const { name, bytes } of m.files) {
+			const at = core._malloc(bytes.length);
+			core.HEAPU8.set(bytes, at);
+			core.ccall('ngen_pack_add', null, ['string', 'number', 'number'], [name, at, bytes.length]);
+			core._free(at);
+		}
+		return file('ngen_pack', ['string', 'number', 'number', 'number', 'number'], [JSON.stringify(m.spec), ...m.heard]);
+	},
 	curve: m => text('ngen_use_curve', ['string'], [JSON.stringify(m.curve)]),
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
 	sound: m => text('ngen_sound', ['number'], [m.sound]),

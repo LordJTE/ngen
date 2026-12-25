@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,8 +17,10 @@
 #include "core/drivetrain.hpp"
 #include "core/engine_body.hpp"
 #include "core/live_core.h"
+#include "core/loops.hpp"
 #include "core/simple_car.hpp"
 #include "core/sound_feed.hpp"
+#include "core/sound_pack.hpp"
 #include "core/topology.hpp"
 #include "core/engine_plan.hpp"
 #include "core/turbo_sound.hpp"
@@ -55,6 +58,13 @@ struct World {
 World world;
 std::string answer;
 std::vector<float> samples, other_ear, shown, corners; // Samples are for the left ear.
+
+std::string file; // The last one that was made to download.
+std::vector<ngen::PackedFile> to_pack;
+
+ngen::Heard heard_as(int sound, int place, float recordings, float seat) {
+	return { ngen::Sound(std::clamp(sound, 0, 2)), ngen::Place(std::clamp(place, 0, 2)), std::clamp(recordings, 0.0f, 1.0f), std::clamp(seat, 0.0f, 1.0f) };
+}
 
 const char *say(std::string text) {
 	answer = std::move(text);
@@ -227,6 +237,40 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_loudness(const char *text) {
 		return json{ { "spec", json::parse(ngen::to_json(spec)) } }.dump();
 	});
 }
+
+// --- The sounds of an engine to download. Other workers make the loops, a few at the same time, and one packs them.
+// What these make is in ngen_file(), and the answer says how long it is.
+EMSCRIPTEN_KEEPALIVE const char *ngen_loops(const char *spec) {
+	return safely([&] { return json{ { "count", ngen::list_loops(read(spec)).size() } }.dump(); });
+}
+
+EMSCRIPTEN_KEEPALIVE const char *ngen_loop(const char *text, int which, int sound, int place, float recordings, float seat) {
+	return safely([&] {
+		constexpr int RATE = 48000; // Whatever this phone can play live.
+		const ngen::EngineSpec spec = read(text);
+		ngen::Loop loop = ngen::list_loops(spec).at(size_t(which));
+		ngen::play_loop(loop, spec, heard_as(sound, place, recordings, seat), RATE);
+		if (loop.broken)
+			throw std::runtime_error("the gas sums went wrong at " + std::to_string(int(loop.rpm)) + " rpm");
+		file = ngen::wav_file(loop.sound, RATE, true);
+		return json{ { "name", loop.file }, { "size", file.size() } }.dump();
+	});
+}
+
+EMSCRIPTEN_KEEPALIVE void ngen_pack_add(const char *name, const char *bytes, int size) { to_pack.push_back({ name, std::string(bytes, size_t(size)) }); }
+
+EMSCRIPTEN_KEEPALIVE const char *ngen_pack(const char *text, int sound, int place, float recordings, float seat) {
+	return safely([&] {
+		const ngen::EngineSpec spec = read(text);
+		std::vector<ngen::PackedFile> all = ngen::pack_papers(spec, heard_as(sound, place, recordings, seat));
+		std::move(to_pack.begin(), to_pack.end(), std::back_inserter(all));
+		to_pack.clear();
+		file = ngen::zip_file(ngen::pack_name(spec), all);
+		return json{ { "name", ngen::pack_name(spec) }, { "size", file.size() } }.dump();
+	});
+}
+
+EMSCRIPTEN_KEEPALIVE const char *ngen_file() { return file.data(); }
 
 EMSCRIPTEN_KEEPALIVE const char *ngen_use_curve(const char *curve) {
 	return safely([&] {
