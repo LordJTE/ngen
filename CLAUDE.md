@@ -26,6 +26,7 @@
 - Any optional extra cues (turbo spool whine, BOV/flutter sound) must be synthesized **outside** `live::Engine::sample()` and toggleable.
 
 - `RealVoice` (`real_voice.*`) is a second, more realistic sound beside `sample()`. It takes the raw sources from `Engine::listen()` and a recipe of its own (`make_real_recipe`). Tune realism there, from the engine's own parts and never for one engine alone. With `recorded` it plays the simulated exhaust through short recordings of a real pipe, street and car cabin (`recordings.*`, sources in `CREDITS.md`). Only add recordings whose license allows sharing them.
+- `RealVoice` also plays in stereo. The side signal is worked out beside the mono sound and never changes it: both ears together must stay the mono sound, and low notes stay in the middle.
 
 - `engine_plan.*` is the engine of one's own: a few choices, from which `build()` makes a whole `EngineSpec`. Studio's *Build* tab and `src/web/plan.js` show the same choices and limits, so change them together. Nothing is built until somebody presses BUILD.
 

@@ -3,7 +3,7 @@
 let core, call, port = null, rate = 48000, loaded = false;
 let ahead = 0, sent = 0, played = 0, timer = 0, frames = 0, busy = 0, made = 0;
 // The speaker keeps the rate that it started with, the engine may have to go lower.
-let heard = 48000, between = 0, before = [0, 0, 0], dries = [], heavy = 0, holes = 0, load_now = 0;
+let heard = 48000, between = 0, before = [[0, 0, 0], [0, 0, 0]], dries = [], heavy = 0, holes = 0, load_now = 0;
 
 const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
 const load = (spec, curve, mass, keep) => text('ngen_load', ['string', 'string', 'number', 'number', 'number'],
@@ -17,9 +17,8 @@ function fill() {
 	while (sent - played < ahead && steps < 12) {
 		const count = core._ngen_step();
 		if (!count) return;
-		const from = core._ngen_samples() >> 2;
-		const sound = to_speaker(core.HEAPF32.slice(from, from + count));
-		sent += sound.length; // Before it is given away, because then it is empty.
+		const sound = to_speaker([core._ngen_samples(), core._ngen_right()].map(at => core.HEAPF32.subarray(at >> 2, (at >> 2) + count)));
+		sent += sound.length / 2; // Before it is given away, because then it is empty.
 		port.postMessage(sound, [sound.buffer]);
 		made += count;
 		steps++;
@@ -28,16 +27,26 @@ function fill() {
 	if (steps && ++frames % 2 == 0) show();
 }
 
-// From the rate of the engine to that of the speaker, with a curve through four samples.
-function to_speaker(sound) {
-	if (rate == heard) return sound;
-	const step = rate / heard, all = [...before, ...sound], out = [];
-	for (; between < sound.length; between += step) {
-		const i = Math.floor(between), t = between - i, [a, b, c, d] = [all[i], all[i + 1], all[i + 2], all[i + 3]];
-		out.push(b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))));
+// One block for the speaker: first all of the left ear, then all of the right one. From the rate of the
+// engine to that of the speaker it goes with a curve through four samples.
+function to_speaker(ears) {
+	const count = ears[0].length;
+	if (rate == heard) {
+		const block = new Float32Array(2 * count);
+		ears.forEach((ear, n) => block.set(ear, n * count));
+		return block;
 	}
-	between -= sound.length;
-	before = all.slice(-3);
+	const step = rate / heard, out = [];
+	let at;
+	ears.forEach((ear, n) => {
+		const all = [...before[n], ...ear];
+		for (at = between; at < count; at += step) {
+			const i = Math.floor(at), t = at - i, a = all[i], b = all[i + 1], c = all[i + 2], d = all[i + 3];
+			out.push(b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))));
+		}
+		before[n] = all.slice(-3);
+	});
+	between = at - count;
 	return new Float32Array(out);
 }
 
@@ -48,7 +57,7 @@ function ease() {
 	if (text('ngen_rate', ['number'], [lower]).error) return;
 	rate = lower;
 	between = heavy = 0;
-	before = [0, 0, 0];
+	before = [[0, 0, 0], [0, 0, 0]];
 	dries = [];
 }
 

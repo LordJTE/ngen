@@ -805,21 +805,23 @@ async function listen() {
 }
 // For browsers without a sound worklet, or a page that came over plain http.
 function old(port, enough) {
-	const node = speaker.createScriptProcessor(1024, 0, 1), blocks = [];
+	const node = speaker.createScriptProcessor(1024, 0, 2), blocks = [];
 	let at = 0, held = 0, played = 0, waiting = true;
 	port.onmessage = e => {
 		if (typeof e.data == 'number') { enough = e.data; return; }
 		blocks.push(e.data);
-		held += e.data.length;
+		held += e.data.length / 2;
 	};
 	node.onaudioprocess = e => {
-		const out = e.outputBuffer.getChannelData(0);
+		const out = e.outputBuffer.getChannelData(0), right = e.outputBuffer.getChannelData(1);
 		let dry = false;
 		if (held >= enough) waiting = false;
 		for (let i = 0; i < out.length; i++) {
-			if (waiting || !blocks.length) { dry ||= !waiting; waiting = true; out[i] = 0; continue; }
+			if (waiting || !blocks.length) { dry ||= !waiting; waiting = true; out[i] = right[i] = 0; continue; }
+			const half = blocks[0].length / 2;
+			right[i] = blocks[0][at + half];
 			out[i] = blocks[0][at++]; held--; played++;
-			if (at == blocks[0].length) { blocks.shift(); at = 0; }
+			if (at == half) { blocks.shift(); at = 0; }
 		}
 		port.postMessage({ played, ran_dry: dry });
 	};

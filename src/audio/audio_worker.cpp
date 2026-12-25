@@ -9,6 +9,8 @@
 
 #include "audio_worker.hpp"
 
+#include <algorithm>
+
 namespace ngen {
 
 AudioWorker::AudioWorker() : context(std::make_unique<ma_context>()), device(std::make_unique<ma_device>()) {}
@@ -24,7 +26,7 @@ bool AudioWorker::start(esim_handle_t *engine, bool silent) {
 	if (has_context) {
 		ma_device_config wanted = ma_device_config_init(ma_device_type_playback);
 		wanted.playback.format = ma_format_f32;
-		wanted.playback.channels = 1;
+		wanted.playback.channels = 2;
 		wanted.sampleRate = RATE;
 		wanted.periodSizeInMilliseconds = 10;
 		wanted.periods = 3;
@@ -55,13 +57,19 @@ void AudioWorker::stop() {
 void AudioWorker::ask(ma_device *device, void *out, const void *, unsigned int frames) {
 	AudioWorker &self = *static_cast<AudioWorker *>(device->pUserData);
 	float *sound = static_cast<float *>(out);
-	esim_render_audio(self.sim, sound, int32_t(frames));
+	std::array<float, 1024> left, right;
 	const float wanted = self.volume;
 	unsigned at = self.at.load(std::memory_order_relaxed);
-	for (unsigned i = 0; i < frames; i++) {
-		self.seen[at++ % SEEN].store(sound[i], std::memory_order_relaxed);
-		self.loud += (wanted - self.loud) * 0.002f;
-		sound[i] *= self.loud;
+	for (unsigned done = 0; done < frames;) {
+		const unsigned count = std::min(unsigned(left.size()), frames - done);
+		esim_render_audio_stereo(self.sim, left.data(), right.data(), int32_t(count));
+		for (unsigned i = 0; i < count; i++) {
+			self.seen[at++ % SEEN].store(0.5f * (left[i] + right[i]), std::memory_order_relaxed);
+			self.loud += (wanted - self.loud) * 0.002f;
+			*sound++ = left[i] * self.loud;
+			*sound++ = right[i] * self.loud;
+		}
+		done += count;
 	}
 	self.at.store(at, std::memory_order_release);
 }

@@ -49,17 +49,40 @@ static std::vector<float> play_back(const Recording &from, float rate, float fas
 	}
 }
 
+// The same recording for the side: every echo in it comes from a direction of its own, a little one after the other.
+static std::vector<float> from_around(std::vector<float> ring, float rate) {
+	uint32_t luck = 2463534242u;
+	auto direction = [&] {
+		luck ^= luck << 13, luck ^= luck >> 17, luck ^= luck << 5;
+		return float(luck) / 2147483648.0f - 1;
+	};
+	const float each = 0.0017f * rate;
+	float from = direction(), to = -from, t = 0;
+	for (float &sample : ring) {
+		sample *= 1.6f * (from + (to - from) * t * t * (3 - 2 * t));
+		if ((t += 1 / each) >= 1) {
+			t -= 1, from = to;
+			// Mostly from the other side than the one before, so that neither ear gets more.
+			to = 0.5f * direction() - 0.6f * from;
+			to += to < 0 ? -0.25f : 0.25f;
+		}
+	}
+	return ring;
+}
+
 // From one sound to another that is as loud but has nothing to do with it, without a dip on the way.
 static float turned(float from, float to, float share) {
 	return std::sqrt(std::max(1 - share * share, 0.0f)) * from + share * to;
 }
 
-float RealVoice::noise() {
+static float next_noise(uint64_t &luck) {
 	luck ^= luck << 13;
 	luck ^= luck >> 7;
 	luck ^= luck << 17;
 	return float(int32_t(luck >> 32)) * (1.0f / 2147483648.0f);
 }
+float RealVoice::noise() { return next_noise(luck); }
+float RealVoice::side_noise() { return next_noise(side_luck); }
 
 void RealVoice::Scatter::make(float rate, float size) {
 	// No two of them fit into each other.
@@ -147,12 +170,14 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 		const size_t straight = size_t(0.0015f * rate) + Convolver::LATE;
 		place.add(play_back(STREET, rate, 1, straight));
 		place.add(play_back(CABIN, rate, 1, straight));
+		place.add(from_around(play_back(STREET, rate, 1, straight), rate), true);
+		place.add(from_around(play_back(CABIN, rate, 1, straight), rate), true);
 	}
 	return true;
 }
 
 // The ground right behind the car, and then everything further away.
-float RealVoice::made_up_room(float dry, float seat) {
+float RealVoice::made_up_room(float dry, float seat, float &side) {
 	ground_line[ground_at] = dry;
 	const float first = ground[0].pass(read(ground_line, ground_at, 0.0013f * rate), part_of(3800, rate));
 	const float second = ground[1].pass(read(ground_line, ground_at, 0.0047f * rate), part_of(2200, rate));
@@ -163,15 +188,19 @@ float RealVoice::made_up_room(float dry, float seat) {
 		back[i] = echoes[i].dull.pass(echoes[i].line[echoes[i].at], part_of(2600, rate));
 		sum += back[i];
 	}
-	float far = 0;
+	// Where each of them comes from, 1 is all the way to the left.
+	constexpr float FROM[8] = { 0.9f, 0.7f, -0.8f, -0.9f, 0.6f, -0.7f, 0.9f, 0.8f };
+	float far = 0, around = 0;
 	for (size_t i = 0; i < echoes.size(); i++) {
 		// Every one of them hears all others, and a part gets lost in the open.
 		echoes[i].line[echoes[i].at] = dry + 0.62f * (back[i] - 0.25f * sum);
 		echoes[i].at = (echoes[i].at + 1) % echoes[i].line.size();
 		far += (i & 1 ? -1.0f : 1.0f) * back[i];
+		around += FROM[i] * (i & 1 ? -1.0f : 1.0f) * back[i];
 	}
 	// The far echoes stay well below the engine. They still have the note of a moment ago, so while the
 	// revs fall, louder ones beat against the new note and chop it up.
+	side += (0.035f - 0.015f * seat) * 1.6f * around;
 	return 0.28f * first + 0.14f * second + (0.035f - 0.015f * seat) * far;
 }
 
@@ -209,7 +238,7 @@ float RealVoice::starter(const live::Sources &now) {
 	return strong * work * top * (0.045f * growl * even + 0.045f * whirr * (1 + 0.35f * std::sin(shaft)) + 0.16f * rub * (0.6f + 0.4f * std::sin(turn)) + 0.05f * ring);
 }
 
-float RealVoice::sample(const live::Controls &asked) {
+float RealVoice::sample(const live::Controls &asked, float *right) {
 	// --- The revs hunt a little, most at idle, where nothing but luck holds them.
 	const float slow = part_of(1.3f, rate);
 	const float hunt = hunt_slower.pass(hunt_slow.pass(noise(), slow), slow) * std::sqrt(rate) * 0.42f;
@@ -254,6 +283,13 @@ float RealVoice::sample(const live::Controls &asked) {
 	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
 	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
 	const float torn = 2.6f * mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
+	// It is a whole cloud behind the pipe, so each ear hears other parts of it.
+	float torn_side = 0;
+	if (right) {
+		const float other = side_noise(), over_side = other - side_rush_low.pass(other, part_of(260, rate));
+		const float rush_side = 1.5f * side_rush_dark.pass(side_rush_high.pass(over_side, part_of(tone, rate)), part_of(2.5f * tone, rate));
+		torn_side = 0.5f * 2.6f * mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush_side;
+	}
 
 	// --- Metal. It is hit as hard as the gas hits it, whatever the exhaust does. So with the pedal up
 	// or behind a good silencer more of it is heard.
@@ -292,21 +328,30 @@ float RealVoice::sample(const live::Controls &asked) {
 	}
 	const float muffled = seat_dull.pass(behind, part_of(480, rate));
 	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
-	dry += breath * (1 + 0.5f * wanted.seat) + mix.metal * clatter;
+	const float front = breath * (1 + 0.5f * wanted.seat) + mix.metal * clatter;
+	// One stands beside the back of the car, with its nose to the right. In the seat all of that is on one line.
+	const float outside = 1 - wanted.seat;
+	float side = outside * (0.1f * dry - 0.35f * front) + (1 - 0.75f * wanted.seat) * torn_side;
+	dry += front;
 
 	float sound;
 	if (recorded) {
 		// --- The street, about as loud as it was recorded: any louder, and it chops up falling revs. In the
 		// seat it is the cabin that rings.
 		const float street = heard * mix.street;
-		const float loud_place[2] = { street * 1.2f * (1 - 0.8f * wanted.seat), street * 0.45f * wanted.seat };
-		sound = dry + place.pass(dry, loud_place);
+		const float walls = street * 1.2f * (1 - 0.8f * wanted.seat), cabin = street * 0.45f * wanted.seat;
+		const float loud_place[4] = { walls, cabin, right ? walls : 0, right ? cabin : 0 };
+		sound = dry + place.pass(dry, loud_place, &side);
 		// The recordings have no low notes. Those come back from the ground as one with the engine.
 		sound += heard * 0.35f * street_ground.pass(dry, part_of(250, rate));
 		// The made up echoes always listen, so that they are there when they are asked for.
-		sound += (1 - heard) * mix.room * made_up_room(dry, wanted.seat);
+		float around = 0;
+		sound += (1 - heard) * mix.room * made_up_room(dry, wanted.seat, around);
+		side += (1 - heard) * mix.room * around;
 	} else {
-		sound = dry + mix.room * made_up_room(dry, wanted.seat);
+		float around = 0;
+		sound = dry + mix.room * made_up_room(dry, wanted.seat, around);
+		side += mix.room * around;
 	}
 
 	// --- A full low end as in live_core, and more of what the ear picks out than there: beside clips of
@@ -328,16 +373,29 @@ float RealVoice::sample(const live::Controls &asked) {
 	loudest = std::sqrt(out_power.of(ear_high, 1 / (0.22f * rate))) + 1e-9f;
 	const float even = 0.105f / top * std::pow(top / std::max(loudest, top * 0.004f), 0.5f);
 	fade = std::min(fade + 1 / (0.15f * rate), 1.0f);
-	return std::tanh(dc2 * even) * fade;
+	if (!right)
+		return std::tanh(dc2 * even) * fade;
+
+	// --- The two ears. Low notes go round a head, so they are the same in both. The rest gets the same tone as
+	// the middle.
+	side *= mix.wide;
+	side -= side_low.pass(side, part_of(220, rate));
+	side -= side_lower.pass(side, part_of(220, rate));
+	side += 0.8f * side_band_high.pass(side - side_band_low.pass(side, part_of(900, rate)), part_of(6500, rate));
+	*right = std::tanh((dc2 - side) * even) * fade;
+	return std::tanh((dc2 + side) * even) * fade;
 }
 
-void RealVoice::play(const live::Controls &wanted, float *out, int count) {
+void RealVoice::play(const live::Controls &wanted, float *out, int count, float *right) {
 	for (int i = 0; i < count; i++) {
-		out[i] = broken ? 0.0f : sample(wanted);
-		if (!std::isfinite(out[i])) {
+		float other = 0;
+		out[i] = broken ? 0.0f : sample(wanted, right ? &other : nullptr);
+		if (!std::isfinite(out[i]) || !std::isfinite(other)) {
 			broken = true;
-			out[i] = 0;
+			out[i] = other = 0;
 		}
+		if (right)
+			right[i] = other;
 	}
 }
 

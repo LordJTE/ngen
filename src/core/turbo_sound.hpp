@@ -22,8 +22,8 @@ TurboState turbo_state_from(const CarEngine &engine, float seat);
 class TurboSound {
 public:
 	static constexpr float USUAL = 0.6f;
-	// Adds it to what the engine plays. Loud goes from 0 to 1.
-	void add(const TurboState &wanted, float loud, float rate, float *out, int count);
+	// Adds it to what the engine plays. Loud goes from 0 to 1. With right, out is the left ear.
+	void add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right = nullptr);
 
 private:
 	// Lets through what is around one pitch.

@@ -114,18 +114,59 @@ static float turbo_heard(const char *name, float loudness) {
     return most;
 }
 
+/* How far both ears together are from the mono sound, and how far they are from each other. */
+static void stereo_heard(esim_sound_t sound, float *off_mono, float *apart) {
+    esim_handle_t *one = esim_create(RATE), *two = esim_create(RATE);
+    esim_controls_t c;
+    float mono[800], left[800], right[800];
+    int i, k;
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.ignition_on = 1;
+    c.gear = 3;
+    c.car_speed_mps = 30;
+    *off_mono = *apart = 0;
+    esim_set_sound(one, sound);
+    esim_set_sound(two, sound);
+    esim_load_preset(one, "mitsubishi_lancer_evo");
+    esim_load_preset(two, "mitsubishi_lancer_evo");
+    for (i = 0; i < 180; i++) {
+        c.throttle = i < 120 ? 1.0f : 0.0f;
+        esim_set_controls(one, &c);
+        esim_set_controls(two, &c);
+        esim_step_physics(one, 1 / 60.0f);
+        esim_step_physics(two, 1 / 60.0f);
+        esim_render_audio(one, mono, RATE / 60);
+        esim_render_audio_stereo(two, left, right, RATE / 60);
+        for (k = 0; k < RATE / 60; k++) {
+            const float off = fabsf((left[k] + right[k]) / 2 - mono[k]), far = fabsf(left[k] - right[k]);
+            *off_mono = off > *off_mono ? off : *off_mono;
+            *apart = far > *apart ? far : *apart;
+        }
+    }
+    esim_destroy(one);
+    esim_destroy(two);
+}
+
 int main(void) {
     esim_handle_t *sim = esim_create(RATE);
     esim_controls_t c;
     esim_telemetry_t t;
     esim_cyl_telemetry_t cylinders[16];
     esim_pipe_summary_t pipes[64];
-    float pressure[256], velocity[256], loud;
+    float pressure[256], velocity[256], loud, off, apart;
+    int sound;
 
     check(sim != NULL, "create");
     loud = turbo_heard("mitsubishi_lancer_evo", 0.6f);
     check(loud > 0.01f && loud < 0.5f, "the turbo is heard");
     check(turbo_heard("mitsubishi_lancer_evo", 0) == 0 && turbo_heard("nissan_primera", 1) == 0, "and leaves the engine alone");
+    for (sound = ESIM_SOUND_GAME; sound <= ESIM_SOUND_RECORDED; sound++) {
+        stereo_heard((esim_sound_t)sound, &off, &apart);
+        printf("sound %d: %.4f off mono, ears %.3f apart\n", sound, off, apart);
+        check(off < 0.06f, "both ears together are the mono sound");
+        check(sound == ESIM_SOUND_GAME ? apart < 0.2f : apart > 0.05f, "the ears hear different things");
+    }
     check(esim_create(0) == NULL, "no sample rate gives no handle");
     check(!esim_load_preset(sim, "no_such_engine"), "an unknown preset is refused");
     check(!esim_load_json(sim, "{ not json"), "broken JSON is refused");
