@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Turns the recordings named in CREDITS.md into src/core/recordings.cpp.
 
-    make_recordings.py <folder>     with pipe_open.wav, pipe_boxed.wav, street.wav and cabin.wav in it
+    make_recordings.py <folder>     with pipe_open.wav, pipe_boxed.wav, street.wav, cabin.wav, garage.wav
+                                    and tunnel.wav in it
 
 Needs numpy, scipy and ffmpeg. The build does not need this: it is here to show what was done to them.
 """
@@ -62,7 +63,8 @@ made = {}
 for name, seconds, half in (('pipe_open', 0.16, 0.018), ('pipe_boxed', 0.16, 0.018)):
     made[name] = cut(even(read(name + '.wav'), 1.5), seconds, half, 250)
     made[name] /= np.sqrt(np.sum(made[name] ** 2))
-for name, seconds, half, above in (('street', 0.24, 1, 600), ('cabin', 0.12, 1, 250)):
+for name, seconds, half, above in (('street', 0.24, 1, 600), ('cabin', 0.12, 1, 250),
+                                   ('garage', 0.24, 1, 600), ('tunnel', 0.24, 1, 600)):
     sound = cut(even(read(name + '.wav'), 2), seconds, half, above)
     # Next to the sound that came straight at the microphone, which was a metre and a half away.
     made[name] = sound / np.sqrt(np.sum(sound[:RATE // 1000] ** 2))

@@ -16,6 +16,14 @@ enum class ENgenSound : uint8
 	RealRecordings UMETA(DisplayName = "With real recordings")
 };
 
+UENUM(BlueprintType)
+enum class ENgenPlace : uint8
+{
+	Street,
+	ParkingGarage,
+	Tunnel
+};
+
 /**
  * A car engine. Put it on the car, set the pedals each tick, and give WheelTorqueNm to the driven
  * wheels. It plays its own sound from where it sits.
@@ -37,9 +45,15 @@ public:
 	/** How much of the recordings is heard with that sound. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float Recordings = 1;
+	/** Where those are heard. The echoes are those of a real place. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen")
+	ENgenPlace Place = ENgenPlace::Street;
 	/** How loud the turbo is beside the engine: its whistle, and the air it lets out. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float TurboSound = 0.6f;
+	/** How loud the rest of the car is: its gears, tyres and the wind. 0 if your game has its own. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
+	float CarSound = 0.6f;
 
 	// --- What the driver does
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Input", meta = (ClampMin = 0, ClampMax = 1))
@@ -75,6 +89,9 @@ public:
 	/** Unreal's own units, forwards. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Input")
 	float ForwardSpeedCmPerS = 0;
+	/** How much of their grip the tyres use, for their squeal. From about 0.9 they start, and above 1 they slide. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Input", meta = (ClampMin = 0))
+	float TyreSlip = 0;
 
 	// --- What the engine does
 	/** Of all driven wheels together, in newton metres. Negative when the engine brakes. */
@@ -118,4 +135,5 @@ private:
 	FCriticalSection Door;
 	esim_handle* Handle = nullptr;
 	ENgenSound PlayingSound = ENgenSound::Gunkride;
+	ENgenPlace PlayingPlace = ENgenPlace::Street;
 };

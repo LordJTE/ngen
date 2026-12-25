@@ -109,6 +109,12 @@ typedef enum esim_sound {
                                   their makers when you share it, see CREDITS.md */
 } esim_sound_t;
 
+typedef enum esim_place {
+    ESIM_PLACE_STREET = 0,
+    ESIM_PLACE_GARAGE = 1,
+    ESIM_PLACE_TUNNEL = 2
+} esim_place_t;
+
 typedef struct esim_engine_info {
     float idle_rpm;
     float redline_rpm;
@@ -142,6 +148,8 @@ NGEN_API int esim_tune_json(esim_handle_t* ctx, const char* json_utf8);
 NGEN_API uint32_t esim_get_json(esim_handle_t* ctx, char* out_utf8, uint32_t size);
 /* Can be changed at any time, and fades over. */
 NGEN_API int esim_set_sound(esim_handle_t* ctx, esim_sound_t sound);
+/* Where the car is, for ESIM_SOUND_RECORDED. The echoes are those of a real place. Fades over too. */
+NGEN_API int esim_set_place(esim_handle_t* ctx, esim_place_t place);
 /* How much of the recordings is heard in ESIM_SOUND_RECORDED, from 0 to 1 (the usual). At 0 it sounds
    like the realistic one. Slides evenly, so it can follow a slider. */
 NGEN_API void esim_set_recordings(esim_handle_t* ctx, float share);
