@@ -82,6 +82,8 @@ public:
 	int get_place() const { return place; }
 	void set_car_sound(double loudness);
 	double get_car_sound() const { return car_sound; }
+	void set_wind_sound(double loudness);
+	double get_wind_sound() const { return wind_sound; }
 
 #define NGEN_WISH(TYPE, NAME, VALUE) \
 	TYPE NAME = VALUE; \
@@ -123,7 +125,7 @@ private:
 	String preset = "subaru_impreza_wrx";
 	int sound = ESIM_SOUND_REALISTIC;
 	int place = ESIM_PLACE_STREET;
-	double recordings = 1, turbo_sound = 0.6, car_sound = 0.6;
+	double recordings = 1, turbo_sound = 0.6, car_sound = 0.6, wind_sound = 0;
 	int in_gear = 0;
 };
 
