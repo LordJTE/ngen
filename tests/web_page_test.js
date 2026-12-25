@@ -58,6 +58,9 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 		await page.click(`#themes [data-key=${key}]`);
 		check(await worn() == `${key} ${ground} ${key}`, `wears ${key} and remembers it`);
 	}
+	// Text on the panels has to be readable wherever the slider stands.
+	const least = await page.evaluate(() => Math.min(...THEMES.flatMap(t => Array.from({ length: 101 }, (_, i) => { const p = with_panels(t, i / 100); return Math.min(...[[p.ink, p.face], [p.ink, p.field], [p.ink, p.steel], [p.ink, p.box], [p.soft, p.face]].map(c => apart(...c))); }))));
+	check(least >= 4.5, `the panels stay readable from dark to light, ${least.toFixed(2)} : 1 at worst`);
 	await page.click('#tab-engine');
 	await wait(1200);
 	const crank = () => page.evaluate(() => window.ngen.model && window.ngen.model.crank);

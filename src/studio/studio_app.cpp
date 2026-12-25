@@ -20,7 +20,6 @@
 #include "downloads.hpp"
 #include "explain.hpp"
 #include "parts.hpp"
-#include "themes.hpp"
 
 namespace ngen {
 
@@ -75,7 +74,7 @@ constexpr ImGuiWindowFlags PANEL = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlag
 
 } // namespace
 
-StudioApp::StudioApp() : pack_work(std::make_unique<LoopWork>()), theme(&themes().front()) {}
+StudioApp::StudioApp() : pack_work(std::make_unique<LoopWork>()) {}
 
 StudioApp::~StudioApp() {
 	pack_work->stop = true;
@@ -397,7 +396,7 @@ void StudioApp::save() const {
 		return;
 	std::ofstream file(path);
 	// Until the engine of one's own is there another one plays, and that isn't what was chosen.
-	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown }, { "theme", theme->key } }.dump(1);
+	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown }, { "theme", theme->key }, { "panels", panels } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -406,6 +405,8 @@ void StudioApp::load_saved() {
 	if (!saved.is_object())
 		return;
 	try {
+		for (const auto &[key, light] : saved.value("panels", panels))
+			panels[key] = std::clamp(light, 0.0f, 1.0f);
 		wear(saved.value("theme", theme->key));
 		EngineSpec known;
 		const std::string wanted = saved.value("engine", name);
@@ -478,23 +479,30 @@ void StudioApp::look_like_the_page() {
 
 void StudioApp::wear(const std::string &key) {
 	for (const Theme &each : themes())
-		if (each.key == key)
-			theme = &each;
+		if (each.key == key) {
+			const auto chosen = panels.find(key);
+			worn = with_panels(each, chosen == panels.end() ? own_light(each) : chosen->second);
+		}
 	look_like_the_page();
+}
+
+void StudioApp::set_panels(float light) {
+	panels[theme->key] = light;
+	wear(std::string(theme->key));
 }
 
 ImVec4 StudioApp::ground() const { return mix(theme->ground); }
 
-// A dot for each theme, in the corner over the engine.
+// A dot for each theme, in the corner over the engine, and how light its panels are.
 void StudioApp::theme_dots(float right, float top) {
 	const float one = 28;
-	const ImVec2 size{ one * float(themes().size()), one };
+	const ImVec2 size{ one * float(themes().size()), one + 22 };
 	ImGui::SetNextWindowPos({ right - size.x, top });
 	ImGui::SetNextWindowSize(size);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
 	ImGui::Begin("themes", nullptr, PANEL | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 	ImDrawList *draw = ImGui::GetWindowDrawList();
-	const std::string worn = theme->key;
+	const std::string now_worn = theme->key;
 	float x = right - size.x;
 	for (const Theme &each : themes()) {
 		ImGui::SetCursorScreenPos({ x, top });
@@ -502,13 +510,35 @@ void StudioApp::theme_dots(float right, float top) {
 			wear(each.key);
 			save();
 		}
-		const bool on = each.key == worn;
+		const bool on = each.key == now_worn;
 		const ImVec2 middle{ x + one / 2, top + one / 2 };
 		draw->AddCircleFilled(middle, 9, each.ground, 32);
 		draw->AddCircle(middle, on ? 11.0f : 9.0f, on || ImGui::IsItemHovered() ? theme->bright : theme->pale, 32, on ? 2.5f : 1.0f);
 		explain("theme", each.title.c_str());
 		x += one;
 	}
+	const Theme &plain = *std::find_if(themes().begin(), themes().end(), [&](const Theme &each) { return each.key == theme->key; });
+	const auto chosen = panels.find(plain.key);
+	float light = chosen == panels.end() ? own_light(plain) : chosen->second;
+	const ImVec2 from{ right - size.x + 5, top + one + 5 }, to{ right - 5, from.y + 12 };
+	ImGui::SetCursorScreenPos({ from.x, from.y - 3 });
+	ImGui::InvisibleButton("panels", { to.x - from.x, 18 });
+	if (ImGui::IsItemActive()) {
+		light = std::clamp((ImGui::GetIO().MousePos.x - from.x - 6) / (to.x - from.x - 12), 0.0f, 1.0f);
+		set_panels(light);
+	}
+	if (ImGui::IsItemDeactivated())
+		save();
+	const bool held = ImGui::IsItemActive() || ImGui::IsItemHovered();
+	const ImU32 dark_end = panel_end(plain, false), light_end = panel_end(plain, true);
+	draw->AddRectFilledMultiColor(from, to, dark_end, light_end, light_end, dark_end);
+	draw->AddRect(from, to, held ? theme->bright : theme->pale);
+	const ImVec2 knob{ from.x + 6 + light * (to.x - from.x - 12), (from.y + to.y) / 2 };
+	draw->AddCircleFilled(knob, 8, theme->bright, 32);
+	draw->AddCircleFilled(knob, 6, theme->face, 32);
+	char text[32];
+	snprintf(text, sizeof text, "%.0f%% light", light * 100);
+	explain("panels", text);
 	ImGui::End();
 	ImGui::PopStyleVar();
 }

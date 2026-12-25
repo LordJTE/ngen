@@ -39,7 +39,7 @@
 
 - `src/explain.inc` holds the words that explain each number, slider and choice, for people who learn from them. Studio (`explain()`) and the web page (`data-tip`, `src/web/explain.js`) both read them from there, so a new number or slider gets a line there. Torque and power below zero show as 0, and the explanation says what they really are.
 
-- `src/themes.inc` holds the colours to pick from, for Studio (`theme->`) and the web page (`var(--...)` and `theme.`) alike. Dark is the default, and the red one stays as a choice (Jax, 2026-12-25). Never write a colour of the window anywhere else, and look at a new screen in Dark, Sand and Red. The colours of the engine itself don't follow the theme.
+- `src/themes.inc` holds the colours to pick from, for Studio (`theme->`) and the web page (`var(--...)` and `theme.`) alike. Dark is the default, and the red one stays as a choice (Jax, 2026-12-25). Never write a colour of the window anywhere else, and look at a new screen in Dark, Sand and Red. The *Panels* slider takes the panels from dark to light: `with_panels()` in `src/studio/themes.cpp` and `src/web/index.html` has the same sums, and keeps the text readable all along. The colours of the engine itself don't follow the theme.
 
 - `loops.*` and `sound_pack.*` make the zip of *Download sounds* (Studio, the web page and `ngen_cli --zip`). `CREDITS.txt` goes in only when recordings are heard, and has to name every CC BY one that is, so a new recording needs a line there.
 
