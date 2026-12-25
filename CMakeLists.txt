@@ -258,6 +258,7 @@ if(NGEN_BUILD_STUDIO)
         src/studio/engine_view.cpp
         src/studio/rotary_view.cpp
         src/studio/parts.cpp
+        src/studio/explain.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/fonts.cpp
     )
     include(cmake/embed.cmake)
