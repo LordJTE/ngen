@@ -33,7 +33,7 @@ float TurboSound::noise() {
 
 // As loud at every pitch and every width.
 float TurboSound::Band::pass(float in, float hz, float narrow, float rate) {
-	hz = std::min(hz, 0.4f * rate);
+	hz = std::clamp(hz, 1.0f, 0.4f * rate);
 	const float g = std::tan(PI * hz / rate), k = 1 / narrow;
 	const float middle = (a + g * (in - b)) / (1 + g * (g + k));
 	const float low = b + g * middle;

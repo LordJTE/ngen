@@ -70,6 +70,7 @@ func use(preset: String) -> void:
 	car.hand_gear = 1
 	$Screen/Gauge.engine = engine
 	$Screen/Gauge.redline = info.redline_rpm
+	$Screen/Gauge.boosted = info.max_boost_bar > 0
 	$Screen/Gauge.most = ceilf(info.redline_rpm * 1.12 / 1000.0) * 1000.0
 	$Screen/Info.text = "%.1f litres, %d cylinders\n%d hp at %d rpm, %d Nm at %d rpm" % [info.litres, info.cylinders, info.max_power_hp, info.max_power_rpm, info.max_torque_nm, info.max_torque_rpm]
 

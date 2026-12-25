@@ -43,7 +43,8 @@ struct Measured {
 	double peak_pa = 0;
 };
 
-Measured measure(const std::string &recipe, double rpm, bool open, double boost_bar, const SweepOptions &options, int RATE = 48000) {
+// Turns is spec.turns(): a rotary needs more of its shaft's turns for a cycle.
+Measured measure(const std::string &recipe, double rpm, double turns, bool open, double boost_bar, const SweepOptions &options, int RATE = 48000) {
 	Measured out;
 	live::Engine engine;
 	if (!engine.load(recipe, RATE))
@@ -57,7 +58,7 @@ Measured measure(const std::string &recipe, double rpm, bool open, double boost_
 	const auto cancelled = [&] { return options.cancel && *options.cancel; };
 	float sound[256];
 	// Slow engines need more than a few bangs until they are steady.
-	const double settle = std::max(options.settle_s, 6 * 120 / rpm);
+	const double settle = std::max(options.settle_s, 6 * 120 / (rpm * turns));
 	for (int left = int(settle * RATE); left > 0; left -= 256) {
 		if (cancelled())
 			return out;
@@ -66,7 +67,7 @@ Measured measure(const std::string &recipe, double rpm, bool open, double boost_
 	const double start = engine.probe().angle_deg, end = start + 720.0 * options.cycles;
 	double before = start, work = 0, air = 0;
 	// The crank speeds up and slows down with the bangs, so the work goes by angle and not by time.
-	const int most = int(2.0 * options.cycles * 120 / rpm * RATE);
+	const int most = int(2.0 * options.cycles * 120 / (rpm * turns) * RATE);
 	for (int i = 0; i < most && before < end; i++) {
 		if ((i & 255) == 0 && cancelled())
 			return out;
@@ -166,7 +167,7 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 		// The last try has narrower pipes: a bit too little air is better than no answer.
 		for (int rate : { 48000, 96000, 0 })
 			if (!measured[i].ok)
-				measured[i] = measure(rate ? recipe : narrow, rpm_of(i / kinds), kind > 0, kind == 2 ? curve.boost_bar : 0, options, rate ? rate : 96000);
+				measured[i] = measure(rate ? recipe : narrow, rpm_of(i / kinds), spec.turns(), kind > 0, kind == 2 ? curve.boost_bar : 0, options, rate ? rate : 96000);
 	});
 	const bool all = std::all_of(measured.begin(), measured.end(), [](const Measured &m) { return m.ok; });
 	if (!all || (options.cancel && *options.cancel))

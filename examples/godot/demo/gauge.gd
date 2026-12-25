@@ -4,6 +4,7 @@ extends Control
 var engine: NgenEngine
 var most := 8000.0
 var redline := 7000.0
+var boosted := false
 var needle := 0.0
 
 
@@ -36,7 +37,7 @@ func _draw() -> void:
 	var gear := engine.current_gear
 	text(font, middle + Vector2(0, r * 0.38), "R" if gear < 0 else "N" if gear == 0 else str(gear), 40, Color.WHITE)
 	text(font, middle + Vector2(0, r * 0.68), "%d km/h" % roundi(absf(engine.speed) * 3.6), 20, Color(0.85, 0.87, 0.9))
-	if engine.get_info().max_boost_bar > 0:
+	if boosted:
 		text(font, middle - Vector2(0, r * 0.36), "%.1f bar" % engine.boost, 17, Color(0.55, 0.8, 1))
 	if engine.stalled:
 		text(font, middle - Vector2(0, r * 0.18), "hold T to start", 17, Color(1, 0.7, 0.2))

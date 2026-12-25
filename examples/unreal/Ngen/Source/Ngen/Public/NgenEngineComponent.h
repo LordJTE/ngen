@@ -137,6 +137,8 @@ protected:
 	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 
 private:
+	bool Loaded(bool bFine);
+	bool bHasStarted = false;
 	// Held while a block is rendered, so that the engine can't be taken away under the audio thread.
 	FCriticalSection Door;
 	esim_handle* Handle = nullptr;

@@ -46,6 +46,7 @@ struct Cylinder {
 	float dm = 0, de = 0, df = 0, p = 0, knock = 0;
 	int64_t cycle = -1;
 	bool lit = false;
+	float full = 1;   // Its strength with all of the fuel, for listen().
 	int from = -1;    // The room that its ports open to, in a two stroke without pipes for that.
 	float came = 0;   // Kilograms per second that just came through them.
 };

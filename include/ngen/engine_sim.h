@@ -24,6 +24,10 @@
 extern "C" {
 #endif
 
+/* Threads: one thread owns a handle, and only that one may call the functions below with it. The two that render,
+   esim_render_audio() and esim_render_audio_stereo(), are the exception: one other thread may call one of them at
+   the same time, and never waits for the owner. Stop that thread before esim_destroy(). Different handles have
+   nothing to do with each other. The esim_preset_*() functions need no handle and may be called from anywhere. */
 typedef struct esim_handle esim_handle_t;
 
 typedef enum esim_torque_mode {
@@ -33,12 +37,14 @@ typedef enum esim_torque_mode {
 
 typedef struct esim_controls {
     float throttle;        /* 0.0 .. 1.0 */
-    float brake;           /* 0.0 .. 1.0 (used in dyno/road load mode) */
+    float brake;           /* 0.0 .. 1.0. In neutral it is the brake of a dyno: it holds the engine
+                              back, and lets go at idle. In gear only an automatic looks at it */
     float clutch_pedal;    /* 0.0 = released/engaged, 1.0 = pressed/disengaged */
     float clutch_kick;     /* 0.0 .. 1.0 */
     float seat_blend;      /* 0.0 = outside/exhaust, 1.0 = driver cabin */
     float car_speed_mps;   /* Vehicle speed for intercooler/radiator airflow */
-    float road_load_nm;    /* External dyno/wheel load (0 when using built-in gearbox) */
+    float road_load_nm;    /* Load on the flywheel in neutral, which can stall it (0 when using the
+                              built-in gearbox) */
     int32_t gear;          /* -1 = R, 0 = N, 1..N = forward gears */
     uint8_t automatic;     /* 1 = automatic torque converter, 0 = manual clutch */
     uint8_t ignition_on;   /* 1 = on, 0 = kill engine */
@@ -94,7 +100,9 @@ typedef struct esim_telemetry {
     uint8_t spark_on;
     uint8_t on_limiter;
     uint8_t antilag_active;
-    uint8_t broken;            /* 1 if CFD solver hit non-finite state */
+    uint8_t broken;            /* 1 if CFD solver hit non-finite state. It starts again by itself. When
+                                  that doesn't help it stays silent, and this stays 1, until another engine
+                                  or sound is loaded */
     float pop_flash;           /* 0..1 exhaust backfire visual intensity */
     float bov_flash;           /* 0..1 BOV/flutter event intensity */
     uint8_t bov_chattering;
@@ -147,7 +155,7 @@ NGEN_API int esim_tune_json(esim_handle_t* ctx, const char* json_utf8);
 /* Writes the engine as JSON, ready to change and to load again. Returns the length without the final
    zero, also when that is more than fits in size. */
 NGEN_API uint32_t esim_get_json(esim_handle_t* ctx, char* out_utf8, uint32_t size);
-/* Can be changed at any time, and fades over. */
+/* Can be changed while it plays, and fades over. */
 NGEN_API int esim_set_sound(esim_handle_t* ctx, esim_sound_t sound);
 /* Where the car is, for ESIM_SOUND_RECORDED. The echoes are those of a real place. Fades over too. */
 NGEN_API int esim_set_place(esim_handle_t* ctx, esim_place_t place);

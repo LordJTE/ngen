@@ -112,13 +112,13 @@ void UNgenEngineComponent::BeginPlay()
 	Library->SetTyreSound(Handle, TyreSound);
 	Library->SetGearSound(Handle, GearSound);
 	Library->SetWindSound(Handle, WindSound);
-	if (LoadPreset(Preset))
-		Start();
+	LoadPreset(Preset);
 }
 
 void UNgenEngineComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Stop();
+	bHasStarted = false;
 	esim_handle* Old = nullptr;
 	{
 		FScopeLock Inside(&Door);
@@ -135,6 +135,17 @@ bool UNgenEngineComponent::LoadPreset(const FString& Name)
 	const bool bFine = Handle && Ngen()->LoadPreset(Handle, TCHAR_TO_UTF8(*Name));
 	if (!bFine)
 		UE_LOG(LogTemp, Error, TEXT("Ngen: can't load the engine %s"), *Name);
+	return Loaded(bFine);
+}
+
+// Starts the sound with the first engine that loads, also when that isn't the one of BeginPlay().
+bool UNgenEngineComponent::Loaded(bool bFine)
+{
+	if (bFine && !bHasStarted)
+	{
+		bHasStarted = true;
+		Start();
+	}
 	return bFine;
 }
 
@@ -149,7 +160,7 @@ TArray<FString> UNgenEngineComponent::GetPresetNames()
 
 bool UNgenEngineComponent::LoadJson(const FString& Json)
 {
-	return Handle && Ngen()->LoadJson(Handle, TCHAR_TO_UTF8(*Json));
+	return Loaded(Handle && Ngen()->LoadJson(Handle, TCHAR_TO_UTF8(*Json)));
 }
 
 void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

@@ -466,6 +466,8 @@ async function use(edited) {
 	const answer = await player.ask('load', { spec: wanted, curve: curve ?? (edited ? last : curves[saved.name]), mass: MASS[saved.name] ?? 1250, keep: edited });
 	if (mine != turn) return;
 	if (answer.engine.error) {
+		busy = false; // What was still being measured has stopped above.
+		showDyno();
 		$('tuned').textContent = "That can't be built: " + answer.engine.error;
 		return;
 	}
@@ -531,8 +533,9 @@ function graph() {
 	const [c, w, h] = sheet($('graph'));
 	if (!w || !points.length) return;
 	const all = [...points, ...(ghost ?? [])];
-	const most = Math.max(...all.map(p => Math.max(p[1], p[2]))) * 1.12, last = Math.max(...all.map(p => p[0])), first = Math.min(...all.map(p => p[0]));
-	const L = 38, B = 24, x = r => L + (r - first) / (last - first) * (w - L - 10), y = v => h - B - v / most * (h - B - 14);
+	const most = Math.max(...all.map(p => Math.max(p[1], p[2])), 1) * 1.12, last = Math.max(...all.map(p => p[0])), first = Math.min(...all.map(p => p[0]));
+	const wide = Math.max(last - first, 1); // One point alone has no width to divide by.
+	const L = 38, B = 24, x = r => L + (r - first) / wide * (w - L - 10), y = v => h - B - v / most * (h - B - 14);
 	c.font = `500 14px ${FONT}`;
 	c.fillStyle = '#5d5551';
 	c.strokeStyle = '#d5cfc4';
@@ -545,7 +548,7 @@ function graph() {
 		c.fillText(v, L - 6, y(v));
 	}
 	c.textAlign = 'center';
-	for (let s = nice((last - first) / Math.max(2, w / 90)), r = Math.ceil(first / s) * s; r <= last; r += s) c.fillText(r, Math.min(x(r), w - 16), h - 8);
+	for (let s = nice(wide / Math.max(2, w / 90)), r = Math.ceil(first / s) * s; r <= last; r += s) c.fillText(r, Math.min(x(r), w - 16), h - 8);
 	const line = (list, i, colour, dash) => {
 		c.strokeStyle = colour;
 		c.lineWidth = dash ? 1.5 : 3;
@@ -883,11 +886,14 @@ document.fonts?.ready.then(() => { if (!$('dyno').hidden) graph(); });
 let speaker = null;
 async function listen() {
 	try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
-	speaker = new AudioContext({ sampleRate: rate, latencyHint: 'balanced' });
+	const latencyHint = 'balanced';
+	// Some browsers refuse a rate that isn't the one of the speaker, and some take another one without saying so. The
+	// worker brings its sound from its own rate to that of the speaker, and a slow phone can't make more of it.
+	try { speaker = new AudioContext({ sampleRate: rate, latencyHint }); } catch { speaker = new AudioContext({ latencyHint }); }
 	speaker.resume();
 	const { port1, port2 } = new MessageChannel();
 	// In the page itself, drawing gets in the way of the sound, so it needs more in store.
-	const ahead = Math.round(rate * (way == inPage ? 0.2 : 0.1)), enough = Math.round(ahead * 0.7);
+	const ahead = Math.round(speaker.sampleRate * (way == inPage ? 0.2 : 0.1)), enough = Math.round(ahead * 0.7);
 	let node;
 	try {
 		await speaker.audioWorklet.addModule(URL.createObjectURL(new Blob([$('speaker').textContent], { type: 'text/javascript' })));

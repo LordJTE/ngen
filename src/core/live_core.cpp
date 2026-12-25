@@ -117,6 +117,7 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 		else if (word == "cyl") {
 			Cylinder c;
 			s >> c.at >> c.strength;
+			c.full = c.strength;
 			cylinders.push_back(c);
 		} else if (word == "case") {
 			// The room under a piston: its litres with the piston down, kelvin, walls, and whose it is.
@@ -394,12 +395,12 @@ void Engine::listen(const Controls &asked, Sources &to) {
 	rough_off += (std::min(rough_off, rough) - rough_off) * shut;
 	missed_off *= 1 - shut;
 	for (Cylinder &c : cylinders)
-		c.strength *= fed;
+		c.strength = c.full * fed;
 	step(wanted, nullptr, to.shared);
 	rough_off = lent_rough;
 	missed_off = lent_missed;
 	for (Cylinder &c : cylinders)
-		c.strength /= fed;
+		c.strength = c.full; // Dividing would leave it a hair off each time, and that adds up.
 	float now = 0, now_in = 0, area = 0;
 	flowing(now, now_in);
 	to.exhaust = (now - before) * rate / (4 * PI);

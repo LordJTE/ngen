@@ -93,6 +93,9 @@ ngen::CfdCurve curve_from(const json &from) {
 	return curve;
 }
 
+// How often the sums went wrong, how often in a row, and how many samples went well since the last time.
+int breaks = 0, in_a_row = 0, calm = 0;
+
 void start_sound(bool blend = false, ngen::Sound which = world.which) {
 	auto fresh = std::make_unique<ngen::Voice>();
 	if (!fresh->load(world.spec, float(world.rate), which, world.where))
@@ -106,6 +109,7 @@ void start_sound(bool blend = false, ngen::Sound which = world.which) {
 		world.leaving.reset();
 	}
 	world.sound = std::move(fresh);
+	in_a_row = 0;
 	world.gas.reserve();
 	world.now = ngen::controls_from(world.train.engine, world.seat);
 }
@@ -117,8 +121,6 @@ json dyno() {
 		points.push_back({ p.rpm, p.torque_nm, p.power_hp });
 	return points;
 }
-
-int breaks = 0, calm = 0; // And how many samples went well since the last one.
 
 } // namespace
 
@@ -365,17 +367,22 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data());
 	world.rest.add(ngen::car_state_from(world.train, float(world.car.speed), float(world.car.slip), world.seat), float(world.rate), samples.data(), count, other_ear.data());
 	calm = std::min(calm, 1 << 28) + count;
-	if (world.sound->broken()) {
+	// Once is bad luck. Parts that are too wild for the realistic sounds may still work in Gunkride's. When even that
+	// goes wrong at once it stays silent, or it would load a new one at every step. As in c_api.cpp.
+	if (world.sound->broken() && in_a_row <= 3) {
 		breaks++;
-		const bool again = calm < 2 * world.rate;
+		const int row = calm < 2 * world.rate ? in_a_row + 1 : 1;
 		calm = 0;
 		std::fill(samples.begin(), samples.end(), 0.0f);
 		std::fill(other_ear.begin(), other_ear.end(), 0.0f);
-		try {
-			// Once is bad luck. Parts that are too wild for the realistic sounds may still work in Gunkride's.
-			start_sound(false, again ? ngen::Sound::Gunkride : world.which);
-		} catch (...) {
-			world.sound.reset();
+		in_a_row = row;
+		if (row <= 3) {
+			try {
+				start_sound(false, row > 1 ? ngen::Sound::Gunkride : world.which);
+				in_a_row = row;
+			} catch (...) {
+				in_a_row = 4; // The broken one is silent, and the car drives on.
+			}
 		}
 	}
 	return count;

@@ -22,7 +22,8 @@ struct Voice {
 		if (real)
 			real->recordings = share;
 	}
-	bool load(const EngineSpec &spec, float rate, Sound which, Place where = Place::Street) {
+	// The loudness of the realistic sounds takes a moment to work out. It stays in the spec, so that this happens once.
+	bool load(EngineSpec &spec, float rate, Sound which, Place where = Place::Street) {
 		if (which == Sound::Gunkride) {
 			old = std::make_unique<live::Engine>();
 			return old->load(make_recipe(spec), rate);
@@ -30,8 +31,7 @@ struct Voice {
 		real = std::make_unique<RealVoice>();
 		real->recorded = which == Sound::Recorded;
 		real->where = where;
-		EngineSpec heard = spec;
-		return (heard.voice.real_top > 0 || calibrate_real(heard)) && real->load(heard, rate);
+		return (spec.voice.real_top > 0 || calibrate_real(spec)) && real->load(spec, rate);
 	}
 	void towards(live::Controls &now, const live::Controls &wanted, float *out, int count, float &loud, float *right = nullptr) {
 		if (real)

@@ -280,6 +280,15 @@ void CarEngine::settle() {
 	air = last_shaft_torque = 0;
 }
 
+void CarEngine::carry_on(const CarEngine &was) {
+	omega_rad_s = was.omega_rad_s;
+	stalled = was.stalled, cranking = was.cranking, switched_off = was.switched_off;
+	throttle_pos = was.throttle_pos, manifold_kpa = was.manifold_kpa;
+	coolant_c = was.coolant_c, oil_c = was.oil_c, exhaust_c = was.exhaust_c, intercooler = was.intercooler;
+	turbo.spin = was.turbo.spin, turbo.pressure = was.turbo.pressure, turbo.boost_bar = was.turbo.boost_bar;
+	vents = was.vents;
+}
+
 double CarEngine::temp_norm() const {
 	return std::clamp((coolant_c - AMBIENT_C) / (OVERHEAT_C - AMBIENT_C), 0.0, 1.3);
 }
@@ -672,16 +681,14 @@ Powertrain::Powertrain(const EngineSpec &spec) : engine(spec), gearbox(engine.dr
 }
 
 void Powertrain::carry_on(const Powertrain &old) {
-	CarEngine &e = engine;
-	const CarEngine &was = old.engine;
-	e.omega_rad_s = was.omega_rad_s;
-	e.stalled = was.stalled, e.cranking = was.cranking, e.manifold_kpa = was.manifold_kpa;
-	e.coolant_c = was.coolant_c, e.oil_c = was.oil_c, e.exhaust_c = was.exhaust_c, e.intercooler = was.intercooler;
-	e.turbo.spin = was.turbo.spin, e.turbo.pressure = was.turbo.pressure, e.turbo.boost_bar = was.turbo.boost_bar;
-	e.vents = was.vents;
+	engine.carry_on(old.engine);
 	gearbox = old.gearbox;
-	gearbox.drive = e.drive;
+	gearbox.drive = engine.drive;
+	// The new box may have fewer gears.
+	gearbox.gear = std::min(gearbox.gear, int(gearbox.drive.ratios.size()) - 1);
+	const double strongest = clutch.strongest;
 	clutch = old.clutch;
+	clutch.strongest = strongest;
 }
 
 void Powertrain::step(const DriverInput &in, double delta) {
@@ -700,9 +707,15 @@ void Powertrain::step(const DriverInput &in, double delta) {
 	gearbox.automatic = in.automatic;
 	gearbox.shift(in.car_speed, engine.drive.max_rpm, wheel_spin, in.throttle, in.brake, delta);
 
-	if (gearbox.neutral && in.load_nm != 0) {
-		// A dyno instead of a gearbox. It can stall the engine.
-		engine.step_manual(in.throttle, in.load_nm, in.car_speed, true, delta);
+	double load = in.load_nm;
+	if (in.hold_nm > 0) {
+		// What the engine gives, and what brings it down to idle within one step, but no more than that.
+		const double spare = engine.last_shaft_torque + (engine.omega_rad_s - engine.drive.idle_rpm * RPM_TO_RAD) * engine.drive.inertia / delta - load;
+		load += std::clamp(spare, 0.0, in.hold_nm);
+	}
+	if (gearbox.neutral && load != 0) {
+		// A dyno instead of a gearbox. Its load can stall the engine, its brake can't.
+		engine.step_manual(in.throttle, load, in.car_speed, true, delta);
 		if (engine.rpm() < engine.drive.stall_rpm)
 			engine.stalled = true;
 		wheel_nm = 0;

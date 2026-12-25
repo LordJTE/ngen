@@ -88,11 +88,12 @@ void NgenEngine::_physics_process(double delta) {
 		speed = car->get_linear_velocity().dot(car->get_global_transform().basis.get_column(2).normalized());
 	esim_controls_t c{};
 	c.throttle = float(throttle);
-	c.brake = float(brake);
 	c.clutch_pedal = float(clutch);
 	c.seat_blend = float(in_cabin);
 	c.car_speed_mps = float(speed);
 	c.gear = gear;
+	// In neutral the brake is that of a dyno, and the one of a car doesn't touch the engine.
+	c.brake = car && gear == 0 ? 0 : float(brake);
 	c.automatic = automatic;
 	c.ignition_on = ignition;
 	c.starter = starter;

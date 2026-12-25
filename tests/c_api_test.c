@@ -1,6 +1,7 @@
 /* Drives an engine through the C functions only, linked against the shared library. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ngen/engine_sim.h"
@@ -243,6 +244,194 @@ static float failed_share(esim_handle_t *sim, const esim_controls_t *c) {
     return (float)bad / (float)all;
 }
 
+/* How loud the turbo is just after the pedal goes up, on an engine that let its air out a few times before it was
+   loaded again. The sound counts those times and has to notice that the count starts over. */
+static float vent_heard(int before, int reset) {
+    esim_handle_t *with = esim_create(RATE), *without = esim_create(RATE);
+    esim_controls_t c;
+    float a[BLOCK], b[BLOCK], most = 0;
+    int i, k, round;
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.ignition_on = 1;
+    c.gear = 3;
+    c.car_speed_mps = 30;
+    esim_load_preset(with, "mitsubishi_lancer_evo");
+    esim_load_preset(without, "mitsubishi_lancer_evo");
+    esim_set_turbo_sound(with, 1);
+    esim_set_turbo_sound(without, 0);
+    for (round = 0; round <= before; round++) {
+        if (before && round == before) {
+            if (reset) {
+                esim_reset_state(with, 1);
+                esim_reset_state(without, 1);
+            } else {
+                esim_load_preset(with, "mitsubishi_lancer_evo");
+                esim_load_preset(without, "mitsubishi_lancer_evo");
+            }
+        }
+        for (i = 0; i < 300; i++) {
+            c.throttle = i < 240 ? 1.0f : 0.0f;
+            esim_set_controls(with, &c);
+            esim_set_controls(without, &c);
+            esim_step_physics(with, 1 / 120.0f);
+            esim_step_physics(without, 1 / 120.0f);
+            esim_render_audio(with, a, BLOCK);
+            esim_render_audio(without, b, BLOCK);
+            /* A little after the pedal, because the whistle of the shaft is quieter by then. */
+            for (k = 0; k < BLOCK && round == before && i >= 242; k++)
+                most = fabsf(a[k] - b[k]) > most ? fabsf(a[k] - b[k]) : most;
+        }
+    }
+    esim_destroy(with);
+    esim_destroy(without);
+    return most;
+}
+
+/* The brake in neutral is that of a dyno: it holds every engine back, and lets go before one stalls. */
+static void brake_in_neutral(void) {
+    uint32_t i;
+    int how, k, fine = 1, holds = 1, stalls = 1;
+    for (i = 0; i < esim_preset_count(); i++)
+        for (how = 0; how < 4; how++) {
+            esim_handle_t *sim = esim_create(RATE);
+            esim_controls_t c;
+            esim_telemetry_t t;
+            esim_engine_info_t info;
+            float least = 1e9f;
+            memset(&c, 0, sizeof c);
+            c.condition = 1;
+            c.ignition_on = 1;
+            c.automatic = how & 1;
+            esim_load_preset(sim, esim_preset_name(i));
+            esim_set_torque_mode(sim, how & 2 ? ESIM_TORQUE_GUNKRIDE_PRESET : ESIM_TORQUE_CFD_CALIBRATED);
+            esim_get_engine_info(sim, &info);
+            for (k = 0; k < 1200; k++) {
+                /* Idling, idling with the brake, also at full gas, and the gas gone with the brake still on. */
+                c.brake = k >= 120 ? 1.0f : 0.0f;
+                c.throttle = k >= 480 && k < 840 ? 1.0f : 0.0f;
+                esim_set_controls(sim, &c);
+                esim_step_physics(sim, 1 / 120.0f);
+                esim_get_telemetry(sim, &t);
+                if (t.stalled)
+                    fine = 0;
+                if (k >= 120 && t.rpm < least)
+                    least = t.rpm;
+                if (k >= 720 && k < 840 && t.rpm > info.idle_rpm * 1.3f)
+                    holds = 0;
+            }
+            if (t.stalled || least < info.idle_rpm * 0.6f) {
+                printf("%s, way %d: down to %.0f rpm, idles at %.0f\n", esim_preset_name(i), how, least, info.idle_rpm);
+                fine = 0;
+            }
+            /* A load is something else, and more than the engine can turn. */
+            c.brake = 0;
+            c.road_load_nm = 3000;
+            c.automatic = 0;
+            esim_set_controls(sim, &c);
+            esim_step_physics(sim, 0.2f);
+            esim_step_physics(sim, 0.2f);
+            esim_get_telemetry(sim, &t);
+            stalls = stalls && t.stalled;
+            esim_destroy(sim);
+        }
+    check(fine, "the brake in neutral stalls no engine");
+    check(holds, "it holds them back, also at full gas");
+    check(stalls, "a load that is too much still stalls them");
+}
+
+/* One cylinder whose pipes meet in rooms so small that the gas sums can't go right. */
+static const char *const WILD =
+    "engine 0.08 0.08 1.6 9 0\nvalves 342 588 128 380 8 7\nsound 0.3 0.2 0.07 0.25 1 1\nrevs 900 6000 2000 3000\n"
+    "cyl 0 1\nair 100000 300\nvol 0.00001 300 0\nvol 0.00001 900 0\ngap 0 1 1 12\n"
+    "pipe 0.3 9 320 0.02 0 v1 i0\npipe 0.4 8 900 0.02 0 e0 v2\npipe 1 14 700 0.02 0 v2 o0\nout 1\n";
+
+static void wild_engine(void) {
+    esim_handle_t *sim = esim_create(RATE);
+    esim_controls_t c;
+    esim_telemetry_t t;
+    float sound[BLOCK];
+    int i, k, again = 0, silent = 1;
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.ignition_on = 1;
+    c.throttle = 1;
+    check(esim_load_recipe(sim, WILD), "parts that are too wild load");
+    esim_set_controls(sim, &c);
+    for (i = 0; i < 600; i++) {
+        esim_get_telemetry(sim, &t);
+        k = t.broken;
+        esim_step_physics(sim, 1 / 120.0f);
+        esim_get_telemetry(sim, &t);
+        again += k && !t.broken;
+        esim_render_audio(sim, sound, BLOCK);
+        for (k = 0; k < BLOCK; k++)
+            silent = silent && isfinite(sound[k]) && (i < 300 || fabsf(sound[k]) < 0.01f);
+    }
+    esim_get_telemetry(sim, &t);
+    printf("       it started again %d times\n", again);
+    check(t.broken && silent && again >= 1 && again <= 3, "they go wrong, start again a few times and then stay silent");
+    check(esim_load_preset(sim, "nissan_primera"), "another engine loads after that");
+    c.throttle = 0;
+    check(drive(sim, &c, 1) > 0.01f, "and plays");
+    esim_get_telemetry(sim, &t);
+    check(!t.broken, "and is not broken");
+    esim_destroy(sim);
+}
+
+/* What an engine keeps when its parts change, and what it can't. */
+static void other_parts(void) {
+    static char race[65536], jeep[65536];
+    esim_handle_t *sim = esim_create(RATE);
+    esim_controls_t c;
+    esim_telemetry_t t;
+    char *top;
+    int gears;
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.automatic = 1;
+    esim_load_preset(sim, "jeep_willys");
+    esim_get_json(sim, jeep, sizeof jeep);
+    esim_load_preset(sim, "red_bull_rb1");
+    esim_get_json(sim, race, sizeof race);
+    /* Its loudness isn't known, so it has to be worked out, once. */
+    top = strstr(race, "\"real_top\": ");
+    check(top != NULL, "the loudness is in the JSON");
+    if (!top)
+        return;
+    top += 12;
+    *top++ = '0';
+    while (*top && *top != ',' && *top != '\n')
+        *top++ = ' ';
+    check(esim_load_json(sim, race) && esim_set_sound(sim, ESIM_SOUND_REALISTIC), "an engine of unknown loudness plays");
+    esim_get_json(sim, race, sizeof race);
+    top = strstr(race, "\"real_top\": ");
+    check(top && strtod(top + 12, NULL) > 0, "and keeps what was worked out");
+    /* Off with the key. */
+    drive(sim, &c, 0.5f);
+    check(esim_tune_json(sim, race), "other parts while it is off");
+    c.ignition_on = 1;
+    drive(sim, &c, 0.5f);
+    esim_get_telemetry(sim, &t);
+    check(t.stalled, "it still waits for the starter");
+    c.starter = 1;
+    drive(sim, &c, 1.5f);
+    c.starter = 0;
+    c.gear = 1;
+    c.throttle = 0.5f;
+    c.car_speed_mps = 90;
+    drive(sim, &c, 4);
+    check(esim_get_gear(sim) > 3, "it drives in a high gear");
+    /* The Jeep with only its first two gears. */
+    top = strstr(jeep, "\"ratios\": [");
+    for (gears = 0; top && *top != ']'; top++)
+        if ((*top == ',' && ++gears >= 2) || (gears >= 2 && *top != '\n'))
+            *top = ' ';
+    check(esim_tune_json(sim, jeep) && esim_get_gear(sim) == 2, "a box with fewer gears has no higher one in");
+    check(drive(sim, &c, 0.5f) > 0.01f && esim_get_gear(sim) == 2, "and drives on in its last one");
+    esim_destroy(sim);
+}
+
 int main(void) {
     esim_handle_t *sim = esim_create(RATE);
     esim_controls_t c;
@@ -254,6 +443,14 @@ int main(void) {
 
     check(sim != NULL, "create");
     both_ways();
+    brake_in_neutral();
+    wild_engine();
+    other_parts();
+    loud = vent_heard(0, 0);
+    off = vent_heard(4, 0);
+    apart = vent_heard(4, 1);
+    printf("       a vent: %.3f, after another engine %.3f, after a reset %.3f\n", loud, off, apart);
+    check(loud > 0.05f && off > loud / 2 && apart > loud / 2, "the turbo lets its air out right after a swap and a reset");
     loud = turbo_heard("mitsubishi_lancer_evo", 0.6f);
     check(loud > 0.01f && loud < 0.5f, "the turbo is heard");
     check(turbo_heard("mitsubishi_lancer_evo", 0) == 0 && turbo_heard("nissan_primera", 1) == 0, "and leaves the engine alone");

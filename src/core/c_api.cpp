@@ -104,6 +104,10 @@ struct esim_handle {
 	esim_controls_t controls{};
 	double time_left = 0;
 	bool loaded = false;
+	// How often the gas sums went wrong in a row, and how long they went well since the last time.
+	int breaks = 0;
+	double calm_s = 0;
+	bool gave_up = false;
 	ngen::Sound sound = ngen::Sound::Gunkride;
 	ngen::Place place = ngen::Place::Street;
 
@@ -121,7 +125,7 @@ struct esim_handle {
 
 	// --- What changes hands
 	Wishes wishes;
-	std::atomic<bool> broken{ false };
+	std::atomic<bool> broken{ false }; // The sums of the engine that plays went wrong.
 	std::mutex engine_door;
 	std::unique_ptr<ngen::Voice> coming, retired;
 	bool has_coming = false;
@@ -143,12 +147,12 @@ struct esim_handle {
 	}
 
 	// A fresh live engine for the audio thread, which picks it up at its next block.
-	bool send_engine() {
+	bool send_engine(ngen::Sound which) {
 		auto fresh = std::make_unique<ngen::Voice>();
-		if (!fresh->load(spec, rate, sound, place)) {
+		if (!fresh->load(spec, rate, which, place)) {
 			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
 			fresh = std::make_unique<ngen::Voice>();
-			if (sound == ngen::Sound::Gunkride || !fresh->load(spec, rate, ngen::Sound::Gunkride))
+			if (which == ngen::Sound::Gunkride || !fresh->load(spec, rate, ngen::Sound::Gunkride))
 				return false;
 		}
 		{
@@ -166,16 +170,41 @@ struct esim_handle {
 		return true;
 	}
 
+	// Because somebody asked for it, and not to mend the last one.
+	bool change_engine() {
+		if (!send_engine(sound))
+			return false;
+		breaks = 0, calm_s = 0;
+		gave_up = false;
+		return true;
+	}
+
+	// Once is bad luck, so then it starts again. Parts that are too wild for the realistic sounds may still work in
+	// Gunkride's. When even that goes wrong at once it stays silent, or it would load a new one at every step.
+	void mend() {
+		{
+			std::lock_guard<std::mutex> inside(engine_door);
+			// One that waits for the audio thread may do better than the one that still plays.
+			if (!broken || has_coming || gave_up)
+				return;
+		}
+		breaks = calm_s < 2 ? breaks + 1 : 1;
+		calm_s = 0;
+		if (breaks > 3 || !send_engine(breaks > 1 ? ngen::Sound::Gunkride : sound))
+			gave_up = true;
+	}
+
 	bool use(ngen::EngineSpec wanted, bool keep = false) {
 		if (wanted.voice.top <= 0 && !ngen::calibrate(wanted))
 			return false;
-		stop_sweep();
 		const ngen::EngineSpec before = std::move(spec);
 		spec = std::move(wanted);
-		if (!send_engine()) {
+		if (!change_engine()) {
 			spec = before;
 			return false;
 		}
+		// Not sooner: when the new one is refused, the old one still needs its curve.
+		stop_sweep();
 		loaded = true;
 		const ngen::Powertrain was = std::move(train);
 		train = ngen::Powertrain(spec);
@@ -225,8 +254,9 @@ struct esim_handle {
 			std::lock_guard<std::mutex> inside(engine_door);
 			old = std::move(retired);
 		}
-		if (broken && loaded)
-			send_engine();
+		calm_s += seconds;
+		if (loaded)
+			mend();
 		ngen::CarEngine &engine = train.engine;
 		engine.ignition = controls.ignition_on != 0;
 		engine.starter = controls.starter != 0;
@@ -243,8 +273,9 @@ struct esim_handle {
 		in.gear = controls.gear;
 		in.automatic = controls.automatic != 0;
 		in.handbrake = controls.handbrake != 0;
+		in.load_nm = controls.road_load_nm;
 		// In neutral the brake is that of the dyno, which can hold any engine.
-		in.load_nm = controls.road_load_nm + 1.5 * controls.brake * engine.strongest_nm();
+		in.hold_nm = 1.5 * controls.brake * engine.strongest_nm();
 		// A game that hung for a moment shouldn't make it hang longer.
 		time_left = std::min(time_left + seconds, 0.25);
 		while (time_left >= ngen::STEP_S - 1e-9) {
@@ -267,6 +298,7 @@ struct esim_handle {
 				leaving_part = leaving && !leaving->broken() ? 1.0f : 0.0f;
 				playing = std::move(coming);
 				has_coming = false;
+				broken = false;
 				now = wishes.get();
 			}
 		}
@@ -383,7 +415,7 @@ int esim_set_sound(esim_handle_t *ctx, esim_sound_t sound) {
 	if (before == wanted)
 		return 1;
 	ctx->sound = wanted;
-	if (!ctx->loaded || safely([&] { return ctx->send_engine(); }))
+	if (!ctx->loaded || safely([&] { return ctx->change_engine(); }))
 		return 1;
 	ctx->sound = before;
 	return 0;
@@ -396,7 +428,7 @@ int esim_set_place(esim_handle_t *ctx, esim_place_t place) {
 	if (before == wanted)
 		return 1;
 	ctx->place = wanted;
-	if (!ctx->loaded || ctx->sound != ngen::Sound::Recorded || safely([&] { return ctx->send_engine(); }))
+	if (!ctx->loaded || ctx->sound != ngen::Sound::Recorded || safely([&] { return ctx->change_engine(); }))
 		return 1;
 	ctx->place = before;
 	return 0;
@@ -514,7 +546,7 @@ void esim_reset_state(esim_handle_t *ctx, int cold_start) {
 	ctx->time_left = 0;
 	ctx->wishes.set(ctx->train, ctx->controls);
 	if (ctx->loaded)
-		safely([&] { return ctx->send_engine(); });
+		safely([&] { return ctx->change_engine(); });
 }
 
 void esim_set_controls(esim_handle_t *ctx, const esim_controls_t *controls) {
