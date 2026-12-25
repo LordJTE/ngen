@@ -7,6 +7,7 @@ class Speaker extends AudioWorkletProcessor {
 		super();
 		this.blocks = [];
 		this.at = this.played = this.count = this.held = 0;
+		this.least = Infinity; // How little there was left since it last told the worker.
 		this.waiting = true;
 		// What each ear heard last, as a ring.
 		this.past = [0, 1].map(() => new Float32Array(Math.ceil(sampleRate * 0.12)));
@@ -81,7 +82,11 @@ class Speaker extends AudioWorkletProcessor {
 			left[i] = one;
 			right[i] = two;
 		}
-		if (dry || ++this.count % 3 == 0) this.worker.postMessage({ played: this.played, ran_dry: dry });
+		if (!this.waiting) this.least = Math.min(this.least, this.held);
+		if (dry || ++this.count % 3 == 0) {
+			this.worker.postMessage({ played: this.played, ran_dry: dry, least: this.least });
+			this.least = Infinity;
+		}
 		return true;
 	}
 }
