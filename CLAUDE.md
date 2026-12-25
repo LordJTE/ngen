@@ -11,9 +11,10 @@
 ### 1. Separation of Layers
 - `src/core/` (`ngen_core`) MUST remain **100% free of UI, SDL2, OpenGL, and audio-device dependencies** so it compiles cleanly into a standalone shared/static library (`libngen_core.so` / `ngen_core.dll` / `libngen_core.a`) usable by any game engine via `include/ngen/engine_sim.h`.
 - `src/studio/` (`ngen_studio`) uses **SDL2 + OpenGL3 + Dear ImGui (built-in GL3 loader) + ImPlot + ImGui ImDrawList** for 2D cutaway/pipe rendering + **miniaudio** for audio output.
-- Keep `-ffast-math -fno-finite-math-only` scoped **only** to `live_core.cpp` (never globally on ImGui/ImPlot/JSON, which may rely on IEEE NaN/Inf checks). Always keep `-fno-finite-math-only` with `-ffast-math` so `std::isfinite()` in `Engine::play()` works.
+- Keep `-ffast-math -fno-finite-math-only` scoped **only** to `live_core.cpp` (never to `engine_step.cpp` or `pipe_gas*.cpp`, and never globally on ImGui/ImPlot/JSON, which may rely on IEEE NaN/Inf checks). Always keep `-fno-finite-math-only` with `-ffast-math` so `std::isfinite()` in `Engine::play()` works.
 
 ### 2. Sacred Audio Invariants (`live_core.cpp`)
+- The gas is in `engine_step.cpp` and `pipe_gas.*`, built without `-ffast-math` so that the order of the sums is what the source says. That order is the one the compiler once chose for the original, so every sample is the same as before they were made faster. Before changing anything there, dump the samples of all presets in all three sounds, and compare them bit by bit afterwards. `pipe_gas.inl` is built for 4 cells at once and, with AVX2, for 8; both have to give the same numbers, and nothing from the standard library may be used in it.
 - **NEVER alter the acoustic DSP chain in `live::Engine::sample()`:**
   - Nonlinear wave-steepening delay (`steep_at`, `rasp`)
   - Modal ringing `Bells` (`block`, per-cylinder `own`, `pipe_steel`, `valves`)

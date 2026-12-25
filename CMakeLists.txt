@@ -22,6 +22,8 @@ FetchContent_MakeAvailable(nlohmann_json)
 
 set(NGEN_CORE_SOURCES
     src/core/live_core.cpp
+    src/core/engine_step.cpp
+    src/core/pipe_gas.cpp
     src/core/real_voice.cpp
     src/core/recordings.cpp
     src/core/turbo_sound.cpp
@@ -34,6 +36,10 @@ set(NGEN_CORE_SOURCES
     src/core/cfd_dyno.cpp
     src/core/c_api.cpp
 )
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" AND NOT EMSCRIPTEN)
+    list(APPEND NGEN_CORE_SOURCES src/core/pipe_gas_avx2.cpp)
+endif()
 
 if(EMSCRIPTEN)
     # A page has no use for the libraries, see ngen_web below.
@@ -83,6 +89,21 @@ endif()
 set_source_files_properties(src/core/live_core.cpp PROPERTIES
     COMPILE_OPTIONS "-O3;${NGEN_CPU};-ffast-math;-fno-finite-math-only"
 )
+# The order of the sums is part of Gunkride's sound, so these never get -ffast-math, and nothing may be fused
+# into one step either.
+set(NGEN_EXACT -O3 -ffp-contract=off -fno-math-errno -fno-trapping-math)
+set_source_files_properties(src/core/engine_step.cpp PROPERTIES COMPILE_OPTIONS "${NGEN_EXACT};${NGEN_CPU}")
+set_source_files_properties(src/core/pipe_gas.cpp PROPERTIES COMPILE_OPTIONS "${NGEN_EXACT};${NGEN_CPU}")
+if("src/core/pipe_gas_avx2.cpp" IN_LIST NGEN_CORE_SOURCES)
+    # Eight cells at once instead of four, where the processor can.
+    set_source_files_properties(src/core/pipe_gas.cpp PROPERTIES COMPILE_DEFINITIONS NGEN_AVX2)
+    set(NGEN_WIDE "${NGEN_EXACT};${NGEN_CPU};-mavx2")
+    if(WIN32)
+        # GCC thinks that the stack is even enough for these on Windows, but it isn't.
+        list(APPEND NGEN_WIDE -Wa,-muse-unaligned-vector-move)
+    endif()
+    set_source_files_properties(src/core/pipe_gas_avx2.cpp PROPERTIES COMPILE_OPTIONS "${NGEN_WIDE}")
+endif()
 
 if(EMSCRIPTEN)
     # For phones and other browsers. build_web.sh packs this and the page into one file.

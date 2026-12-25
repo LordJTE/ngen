@@ -58,7 +58,7 @@ or `--json` in place of `--preset`.
   squealing tyres, set **Tyre Slip** on every tick: from about 0.9 they start, and above 1 they slide.
 - **Place** picks a street, a parking garage or a tunnel for the sound with real recordings.
 - For the sound to come from the car, give the component attenuation settings like any other sound.
-- The simulation takes up to two thirds of a core, for the V10. Use it for the player's car, and Ngen Loops for
+- The simulation takes up to a third of a core, for the V10. Use it for the player's car, and Ngen Loops for
   the others.
 
 To make the plugin yourself, run `./build.sh` and then `examples/unreal/pack.sh`.

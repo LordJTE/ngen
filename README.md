@@ -66,7 +66,7 @@ esim_render_audio(engine, samples, count);
 
 ![The demo in Godot](docs/godot.jpg)
 
-One engine takes roughly a quarter to two thirds of a core of a desktop computer, so simulate the player's car and
+One engine takes roughly an eighth to a third of a core of a desktop computer, so simulate the player's car and
 use loops for the others. `Ngen-Loops.zip` has them for all 15 engines: seamless pieces from idle to the limiter, on
 and off the gas, with the revs in the name of the file. Play the two around the engine's revs, with the pitch at
 `rpm / rpm of the file`, and fade from one to the other. In Godot the node `NgenLoops` does that, and in Unreal the component *Ngen Loops*. For an engine of
