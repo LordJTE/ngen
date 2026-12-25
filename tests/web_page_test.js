@@ -120,6 +120,18 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	await page.click('#build');
 	await page.waitForFunction(() => window.ngen.look[16] == 6 && !window.ngen.busy, { timeout: 60000 });
 	check(await peak() > 100 && await look(0) > 500, `and a rotary of one's own runs, ${(await peak()).toFixed(0)} hp`);
+	await page.select('#plan-shape', 'inline');
+	await page.select('#plan-cylinders', '2');
+	await page.select('#plan-strokes', '2');
+	await page.click('#build');
+	await page.waitForFunction(() => window.ngen.look[16] == 2 && !window.ngen.busy, { timeout: 60000 });
+	check(await peak() > 20 && await look(0) > 500, `and a two stroke, ${(await peak()).toFixed(0)} hp`);
+	await page.select('#plan-strokes', '4');
+	await page.select('#plan-cylinders', '4');
+	await page.select('#plan-breathing', 'roots');
+	await page.click('#build');
+	await page.waitForFunction(() => window.ngen.look[16] == 4 && !window.ngen.busy, { timeout: 60000 });
+	check(await peak() > small * 1.15 && await look(0) > 500, `and one with a supercharger, ${(await peak()).toFixed(0)} hp`);
 	await page.click('#key');
 	await wait(3500);
 	check(await look(10) == 1, 'the key stops it');

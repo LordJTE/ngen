@@ -543,7 +543,7 @@ void StudioApp::sound_tab() {
 	};
 	if (sound == ESIM_SOUND_RECORDED && share("Real recordings", "None sounds like the realistic sound.", recordings))
 		esim_set_recordings(sim, recordings);
-	if (built.turbo.boost_bar > 0 && share("Turbo sound", "Its whistle, and the air it lets out when you lift.", turbo))
+	if (built.turbo.boost_bar > 0 && share(built.turbo.kind == Charger::Turbo ? "Turbo sound" : "Supercharger sound", built.turbo.kind == Charger::Turbo ? "Its whistle, and the air it lets out when you lift." : "The whine of its lobes and gears.", turbo))
 		esim_set_turbo_sound(sim, turbo);
 	if (share("Tyres, wind and gears", "The rest of the car, once it rolls.", rest_of_car))
 		esim_set_car_sound(sim, rest_of_car);
@@ -618,7 +618,7 @@ void StudioApp::build_tab() {
 	int &amount = rotary ? plan.rotors : plan.cylinders;
 	auto amount_text = [&](int each) { return std::to_string(each) + (rotary ? " rotor" : " cylinder") + (each > 1 ? "s" : ""); };
 	if (ImGui::BeginCombo("##count", amount_text(amount).c_str())) {
-		for (int each : counts_of(plan.shape))
+		for (int each : counts_of(plan))
 			if (ImGui::Selectable(amount_text(each).c_str(), each == amount) && each != amount)
 				amount = each, done = true;
 		ImGui::EndCombo();
@@ -631,11 +631,25 @@ void StudioApp::build_tab() {
 		if (plan.fuel != before)
 			plan.compression = plan.fuel == Fuel::Diesel ? 17 : 9.5;
 	}
-	if (plan.shape == Rows::V90 && plan.cylinders == 8)
+	if (can_two_stroke(plan.shape))
+		plan.strokes = pick("##strokes", plan.strokes == 2, { "Four stroke: fires every second turn", "Two stroke: fires every turn" }) ? 2 : 4;
+	const bool ported = plan.strokes == 2 && plan.fuel == Fuel::Petrol;
+	if (plan.shape == Rows::V90 && plan.cylinders == 8 && plan.strokes == 4)
 		plan.cross_plane = pick("##crank", plan.cross_plane, { "Flat crank: screams", "Cross crank: burbles" });
-	plan.breathing = Feed(pick("##feed", int(plan.breathing), { "Turbo", "One throttle and an air box", "A trumpet for each cylinder" }, rotary ? 2 : 3));
-	if (plan.breathing == Feed::Turbo)
-		number("Boost", "How hard the turbo pushes. Too much with a high compression knocks.", plan.boost_bar, 0.2, 2, "%.2f bar");
+	put_right(plan);
+	static const char *const FEEDS[] = { "Turbo", "One throttle and an air box", "A trumpet for each cylinder", "Roots supercharger", "Screw supercharger", "Centrifugal supercharger" };
+	if (ImGui::BeginCombo("##feed", FEEDS[int(plan.breathing)], ImGuiComboFlags_HeightLargest)) {
+		for (Feed each : feeds_of(plan))
+			if (ImGui::Selectable(FEEDS[int(each)], each == plan.breathing) && each != plan.breathing)
+				plan.breathing = each, done = true;
+		ImGui::EndCombo();
+	}
+	if (ported && plan.breathing != Feed::Turbo)
+		plan.chambers = pick("##chambers", plan.chambers, { "Plain exhaust pipes", "Expansion chambers" });
+	const bool chambers = has_chambers(plan);
+	if (boosted(plan.breathing))
+		number("Boost", plan.breathing == Feed::Centrifugal ? "At the most revs. It makes far less below them. Too much with a high compression knocks."
+				: plan.breathing != Feed::Turbo ? "It is there at once, but the engine has to turn it. Too much with a high compression knocks." : "How hard the turbo pushes. Too much with a high compression knocks.", plan.boost_bar, 0.2, 2, "%.2f bar");
 	if (rotary) {
 		number("Rotor width", "Wider rotors move more air. Those of an RX-7 have 80 mm.", plan.rotor_width_mm, 50, 100, "%.0f mm");
 	} else {
@@ -647,13 +661,16 @@ void StudioApp::build_tab() {
 	number("Most revs", rotary ? "Its idle follows from the ports, and the rest from this." : "Limited by how fast the pistons may go. Its valves and cams follow.", plan.redline_rpm, revs.low, revs.high, "%.0f rpm");
 	number("Compression", plan.fuel == Fuel::Diesel ? "This has to be high, because only the heat of it lights the diesel." : "Squeezes more work out of the same petrol, until it knocks.", plan.compression, squeezed.low, squeezed.high, "%.1f : 1");
 	number("Intake pipes", "Long ones fill the engine at low revs, short ones at high revs.", plan.intake_cm, 5, 80, "%.0f cm");
-	number("Headers", "From the engine to where they meet.", plan.header_cm, 10, 120, "%.0f cm");
-	if (!rotary || plan.rotors > 1)
+	if (chambers)
+		number("Chambers made for", "At this share of the most revs they push the mixture back in. Below that it is weak, and then it takes off.", plan.tuned, 0.5, 1.1, "%.0f%%", 100);
+	else
+		number("Headers", "From the engine to where they meet.", plan.header_cm, 10, 120, "%.0f cm");
+	if (rotary ? plan.rotors > 1 : !chambers || plan.cylinders > 1)
 		number("Uneven headers", "Different lengths make the bangs arrive unevenly: the rumble of a Subaru.", plan.uneven, 0, 1, "%.0f%%", 100);
 	number("Header width", "Beside what fits its power.", plan.header_width, 0.5, 2, "%.0f%%", 100);
 	number("Exhaust", "From there to the back of the car.", plan.tail_m, 0.3, 4, "%.1f m");
 	number("Exhaust width", "Beside what fits its power.", plan.tail_width, 0.4, 2, "%.0f%%", 100);
-	if (two_sided(plan.shape) && ImGui::Checkbox("Two exhausts", &plan.two_exhausts))
+	if (two_sided(plan.shape) && !chambers && ImGui::Checkbox("Two exhausts", &plan.two_exhausts))
 		done = true;
 	ImGui::PopItemWidth();
 	ImGui::EndChild();
@@ -775,20 +792,22 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 void StudioApp::pressure_plots(int flags) {
 	const float half = (ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() * 2) / 2;
 	const float top = std::max(20.0f, *std::max_element(view.trace.begin(), view.trace.end()) / 1e5f * 1.12f);
-	ImGui::TextDisabled(built.block.rotors > 0 ? "Pressure on one side of a rotor, over three turns of the shaft" : "Pressure in one cylinder, over two turns of the crank");
+	ImGui::TextDisabled(built.block.rotors > 0 ? "Pressure on one side of a rotor, over three turns of the shaft" : built.block.two_stroke ? "Pressure in one cylinder, over one turn of the crank" : "Pressure in one cylinder, over two turns of the crank");
 	if (ImPlot::BeginPlot("##pressure", { -1, half }, flags)) {
+		// A two stroke is back where it was after one turn, and there is nothing in the rest.
+		const int spots = int(built.cycle() / 4);
 		std::array<float, 180> degrees, bars;
-		for (int i = 0; i < 180; i++) {
+		for (int i = 0; i < spots; i++) {
 			// Starts half a turn before the bang, so that it stands in the picture.
 			degrees[size_t(i)] = float(i * 4 - 180);
-			bars[size_t(i)] = view.trace[size_t((i + 135) % 180)] / 1e5f;
+			bars[size_t(i)] = view.trace[size_t((i + spots - 45) % spots)] / 1e5f;
 		}
 		ImPlot::SetupAxes("degrees after the spark plug's top", "bar");
-		ImPlot::SetupAxesLimits(-180, 540, 0, top, ImPlotCond_Always);
+		ImPlot::SetupAxesLimits(-180, built.cycle() - 180, 0, top, ImPlotCond_Always);
 		ImPlot::SetNextFillStyle(mix(GROUND), 0.25f);
-		ImPlot::PlotShaded("##fill", degrees.data(), bars.data(), 180);
+		ImPlot::PlotShaded("##fill", degrees.data(), bars.data(), spots);
 		ImPlot::SetNextLineStyle(mix(GROUND), 3);
-		ImPlot::PlotLine("##line", degrees.data(), bars.data(), 180);
+		ImPlot::PlotLine("##line", degrees.data(), bars.data(), spots);
 		ImPlot::EndPlot();
 	}
 	ImGui::TextDisabled("The same against the room above the piston: what is inside the loop is work");
@@ -797,15 +816,16 @@ void StudioApp::pressure_plots(int flags) {
 		const double r = b.stroke / 2, rod = b.stroke * b.rod_ratio, area = PI / 4 * b.bore * b.bore;
 		const double compression = std::max(with_parts(built, values).block.compression, 2.0), least = area * b.stroke / (compression - 1);
 		std::array<float, 181> room, bars;
-		for (int i = 0; i <= 180; i++) {
+		const int spots = int(built.cycle() / 4);
+		for (int i = 0; i <= spots; i++) {
 			const double a = i * 4 * PI / 180;
 			room[size_t(i)] = float((least + area * (r * (1 - cos(a)) + rod - sqrt(rod * rod - r * r * sin(a) * sin(a)))) * 1e6);
-			bars[size_t(i)] = view.trace[size_t(i % 180)] / 1e5f;
+			bars[size_t(i)] = view.trace[size_t(i % spots)] / 1e5f;
 		}
 		ImPlot::SetupAxes("cubic centimetres", "bar");
 		ImPlot::SetupAxesLimits(0, (least + area * b.stroke) * 1.04e6, 0, top, ImPlotCond_Always);
 		ImPlot::SetNextLineStyle(mix(INK), 2.5f);
-		ImPlot::PlotLine("##loop", room.data(), bars.data(), 181);
+		ImPlot::PlotLine("##loop", room.data(), bars.data(), spots + 1);
 		ImPlot::EndPlot();
 	}
 }

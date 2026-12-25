@@ -38,8 +38,8 @@ with a slider for how much. A gamepad works too. On a phone, press the gas high 
 for more of it.
 
 **Build your own engine**, in the desktop app or on the phone page: pick *Your own engine* at the top of the list, or the *Build* tab, which is *Tune* on the phone. Choose the shape: in one row,
-V, VR, W, flat, radial or rotary. Then the number of cylinders or rotors, petrol or diesel, bore, stroke, revs, turbo or
-trumpets, and the length of every kind of pipe. Press **BUILD**, and it plays a moment later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
+V, VR, W, flat, radial or rotary. Then the number of cylinders or rotors, petrol or diesel, four stroke or two stroke, bore, stroke, revs, a turbo, a supercharger (Roots,
+screw or centrifugal) or trumpets, and the length of every kind of pipe. A two stroke with petrol breathes through its crankcase and can have expansion chambers, and one with diesel has a blower. Press **BUILD**, and it plays a moment later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
 `ngen_cli` can load. The *Health* tab breaks things, and the plots on the right show the pressure waves in the pipes.
 
 Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.

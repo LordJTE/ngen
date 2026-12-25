@@ -33,15 +33,19 @@ struct Pipe {
 	int to[2] = {};
 	std::vector<float> r, m, e, f0, f1, f2;
 	std::vector<float> slow; // The steady part of the flow, which the wool lets through.
+	std::vector<float> wide;  // Only of a horn: how wide it is between its cells, n + 1 of them. Others are straight.
+	int wool_from = 0;        // Also of a horn: the first cell with wool around it.
 };
-struct Volume { float litres = 0, mass = 0, energy = 0, wall = 0, walls = 0, dm = 0, de = 0, push = 0; bool fixed = false; };
+struct Volume { float litres = 0, mass = 0, energy = 0, wall = 0, walls = 0, dm = 0, de = 0, push = 0; bool fixed = false; int under = -1; float dead = 0; };
 struct Cylinder {
 	float at = 0, strength = 1, mass = 0, energy = 0, fresh = 0, heat = 0, start = 0, length = 60, burnt = 0;
 	float dm = 0, de = 0, df = 0, p = 0, knock = 0;
 	int64_t cycle = -1;
 	bool lit = false;
+	int from = -1;    // The room that its ports open to, in a two stroke without pipes for that.
+	float came = 0;   // Kilograms per second that just came through them.
 };
-struct Gap { int a = 0, b = 0; float closed = 0, open = 0; };
+struct Gap { int a = 0, b = 0; float closed = 0, open = 0; bool reed = false; };
 struct Mouth { float q = 0, u = 0, last = 0, press = 0, density = 1, near = 0, far = 0, area = 0, gain = 0; };
 
 // A lot of small bells that ring together.
@@ -61,7 +65,7 @@ struct Ear {
 // Everything below is only read out of the gas after it moved. None of it feeds back into the sound.
 
 struct CylinderState {
-	float crank_deg = 0;      // 0 to 720, where 0 is the firing top dead centre.
+	float crank_deg = 0;      // 0 to 720, where 0 is the firing top dead centre. A two stroke only gets to 360.
 	float piston = 0;         // 0 at the bottom, 1 at the top.
 	float intake_lift = 0, exhaust_lift = 0; // 0 to 1
 	float pressure_pa = 0, temp_k = 0, volume_m3 = 0, burnt = 0;
@@ -137,6 +141,7 @@ private:
 	float metal = 0.3f, walls = 0.22f, clicks = 0.07f, rasp = 0.25f, trim = 1;
 	float idle = 900, redline = 7000, boost_from = 2200, boost_full = 3600, pops = 0, top = 1;
 	bool diesel = false;
+	bool two_stroke = false; // It fires at every top, and its valves count from 0 to 360.
 	int pop_at = -1;
 
 	std::vector<Pipe> pipes;
@@ -163,8 +168,10 @@ private:
 
 	float random();
 	float bell();
+	float since_bang(const Cylinder &c) const; // Degrees since it was at the top before its bang.
 	void step(const Controls &wanted, float &air, float &knock_shared);
 	void flow(Pipe &pipe);
+	void move_horn(Pipe &pipe);
 	float sample(const Controls &wanted);
 };
 

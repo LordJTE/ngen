@@ -33,7 +33,7 @@ Breathing::Breathing(const EngineSpec &spec) {
 	constexpr double PUSHED_BACK = 0.009, RAMMED_IN = 0.003, RAM_WIDTH = 0.28;
 	compression = spec.block.compression;
 	const double piston = TAU / 8 * spec.block.bore * spec.block.bore;
-	litres = piston * spec.block.stroke * spec.cylinders() * 1000 * spec.turns();
+	litres = piston * spec.block.stroke * spec.cylinders() * 1000 * spec.turns() * (spec.block.two_stroke ? 2 : 1);
 	const double into = piston / (spec.valves.intake_cm2 * 1e-4 * spec.drive.valve_flow);
 	const double out = piston / (spec.valves.exhaust_cm2 * 1e-4 * spec.drive.valve_flow);
 	const double overlap = spec.drive.cam_overlap;
@@ -84,7 +84,7 @@ void Turbocharger::fit(double its_full_air, double exhaust_c) {
 }
 
 void Turbocharger::stop() {
-	spin = pressure = boost_bar = vented = 0;
+	spin = pressure = boost_bar = vented = belt_load_nm = 0;
 	was_on_gas = false;
 }
 
@@ -121,6 +121,41 @@ void Turbocharger::step(double air, double exhaust_c, double gas, double upgrade
 		if (vent_wait <= 0) {
 			vent_wait = 0.25;
 			vented = std::clamp(spin * spin / upgrade, 0.0, 1.0);
+		}
+	}
+}
+
+double Turbocharger::belt_bar(double rpm, double upgrade) const {
+	const double fast = std::max(rpm / belt_full_rpm, 0.0);
+	// Air leaks back between the lobes, and at low revs it has more time for that. A wheel throws it outwards,
+	// which goes with the square of its speed.
+	const double share = kind == Charger::Centrifugal ? fast * fast : 1 - std::exp((kind == Charger::Screw ? -10 : -7) * fast);
+	return max_boost_bar * upgrade * share;
+}
+
+double Turbocharger::belt_nm(double rpm, double air, double bar) const {
+	const double omega = std::max(rpm, 100.0) * RPM_TO_RAD, fast = rpm / belt_full_rpm;
+	// Its bearings and gears always rub, about a fiftieth of what it takes at full pressure and revs.
+	const double rubs = 0.02 * squeeze_power(full_air, max_boost_bar) * fast * fast;
+	return (squeeze_power(air, bar) + rubs) / omega;
+}
+
+void Turbocharger::step_belt(double rpm, double air, double gas, double upgrade, double delta) {
+	vented = 0;
+	vent_wait = std::max(0.0, vent_wait - delta);
+	spin = rpm / belt_full_rpm;
+	pressure = belt_bar(rpm, upgrade);
+	// Off the gas a flap lets the air go round, or a centrifugal one lets it out. A two stroke that has nothing
+	// else to breathe with keeps all of it.
+	boost_bar = always ? pressure : pressure * std::clamp(gas, 0.0, 1.0);
+	belt_load_nm = belt_nm(rpm, air, boost_bar);
+	if (gas > 0.55) {
+		was_on_gas = true;
+	} else if (gas < 0.15 && was_on_gas) {
+		was_on_gas = false;
+		if (kind == Charger::Centrifugal && vent_wait <= 0 && pressure > 0.35 * max_boost_bar) {
+			vent_wait = 0.25;
+			vented = std::clamp(pressure / (max_boost_bar * upgrade), 0.0, 1.0);
 		}
 	}
 }
@@ -177,6 +212,10 @@ CarEngine::CarEngine(const EngineSpec &spec) :
 	turbo.full_shaft_rpm = drive.shaft_rpm;
 	turbo.taper = drive.taper;
 	turbo.chatters = drive.turbo_chatters;
+	turbo.kind = spec.turbo.kind;
+	turbo.always = spec.block.two_stroke && spec.block.crankcase == 0;
+	if (turbo.belt()) // How much of the work only warms the air.
+		turbo.compressor_efficiency = turbo.kind == Charger::Roots ? 0.6 : turbo.kind == Charger::Screw ? 0.72 : 0.75;
 	fit_turbo();
 	reset();
 }
@@ -211,6 +250,7 @@ double CarEngine::filling_at(double at_rpm, double boost_share) const {
 
 // Works out what full pressure takes from the engine it sits on.
 void CarEngine::fit_turbo() {
+	turbo.belt_full_rpm = drive.max_rpm;
 	const double kpa = air_and_fuel::ATMOSPHERE + turbo.max_boost_bar * 100;
 	turbo.fit(air_and_fuel::air(breathing.litres, filling_at(drive.boost_full_rpm, 1), drive.boost_full_rpm, kpa, 60), exhaust_at(1, drive.boost_full_rpm));
 }
@@ -245,18 +285,22 @@ double CarEngine::temp_norm() const {
 }
 
 double CarEngine::torque(double throttle, double at_rpm) const {
-	const double boosted = turbo.has_turbo ? std::clamp(turbo.pressure / full_boost(), 0.0, 1.0) : 1;
+	const double bar = turbo.belt() ? turbo.belt_bar(at_rpm, std::max(boost, 1.0)) : turbo.pressure;
+	const double boosted = turbo.has_turbo ? std::clamp(bar / full_boost(), 0.0, 1.0) : 1;
+	const double belt = turbo.belt() && at_rpm < drive.max_rpm
+			? turbo.belt_nm(at_rpm, air_and_fuel::air(breathing.litres, filling_at(at_rpm, boosted), at_rpm, air_and_fuel::ATMOSPHERE + 100 * bar, intercooler.intake_c), bar) * throttle
+			: 0;
 	const double power = boost * fuel_flow * condition * intercooler.density();
 	if (uses_cfd()) {
 		const CfdPoint p = curve.at(at_rpm);
 		if (at_rpm >= drive.max_rpm)
 			return p.closed_nm - p.friction_nm;
-		return lerp(p.closed_nm, lerp(p.open_nm, p.boosted_nm, boosted) * power, throttle) - p.friction_nm;
+		return lerp(p.closed_nm, lerp(p.open_nm, p.boosted_nm, boosted) * power, throttle) - p.friction_nm - belt;
 	}
 	if (at_rpm >= drive.max_rpm)
 		return -braking();
 	const double base = drive.peak_torque_nm * power * breathing.share(at_rpm) * (turbo.has_turbo ? 1 - drive.boost_share * (1 - boosted) : 1);
-	return base * throttle - braking() * inverse_lerp(drive.idle_rpm, drive.max_rpm, std::max(at_rpm, drive.idle_rpm)) * (1 - throttle);
+	return base * throttle - braking() * inverse_lerp(drive.idle_rpm, drive.max_rpm, std::max(at_rpm, drive.idle_rpm)) * (1 - throttle) - belt;
 }
 
 double CarEngine::take_petrol() {
@@ -417,7 +461,7 @@ double CarEngine::step_core(double gas, double external_load, double car_speed, 
 	else
 		pumping = (braking() * inverse_lerp(idle, drive.max_rpm, std::max(cur_rpm, idle)) + cold_friction) * lerp(0.22, 1, vacuum);
 	const double idle_assist = 42 * std::clamp((target_idle - cur_rpm) / (idle * 0.35), 0.0, 1.0) * (1 - opened) * condition;
-	const double net = indicated + idle_assist - pumping;
+	const double net = indicated + idle_assist - pumping - turbo.belt_load_nm;
 
 	// 9. Overrun and antilag pops.
 	update_pops(cur_rpm, delta);
@@ -435,14 +479,17 @@ double CarEngine::step_core(double gas, double external_load, double car_speed, 
 }
 
 void CarEngine::push_air(double throttle, double car_speed, double delta) {
-	turbo.step(air, exhaust_c, throttle, std::max(boost, 1.0), antilag_active, delta);
+	if (turbo.belt())
+		turbo.step_belt(stalled ? 0 : rpm(), air, throttle, std::max(boost, 1.0), delta);
+	else
+		turbo.step(air, exhaust_c, throttle, std::max(boost, 1.0), antilag_active, delta);
 	if (turbo.vented > 0) {
 		vent_flash = vented_share = turbo.vented;
 		vents++;
 		vent_chatters = turbo.chatters;
 	}
 	if (turbo.has_turbo)
-		intercooler.step(air, turbo.outlet_c(turbo.pressure), car_speed, delta);
+		intercooler.step(air, turbo.outlet_c(turbo.belt() ? turbo.boost_bar : turbo.pressure), car_speed, delta);
 }
 
 double CarEngine::full_boost() const {

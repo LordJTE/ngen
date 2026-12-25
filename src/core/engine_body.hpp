@@ -14,7 +14,8 @@ namespace ngen {
 struct EngineLayout {
 	std::vector<float> banks{ 0 }; // Degrees from upright, towards +Z.
 	std::vector<int> bank;         // For each cylinder, which of them it is in.
-	int valves = 4;                // In each cylinder.
+	int valves = 4;                // In each cylinder. None in a two stroke that has ports for all.
+	bool all_out = false;          // Every valve lets the exhaust out, in a two stroke with a blower.
 	bool single = false;           // One camshaft above a row of upright valves.
 	bool side = false;             // The valves stand upside down beside the cylinder.
 	bool star = false;             // All around the crank, each a bank of its own.
