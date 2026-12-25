@@ -25,6 +25,7 @@ set(NGEN_CORE_SOURCES
     src/core/real_voice.cpp
     src/core/recordings.cpp
     src/core/turbo_sound.cpp
+    src/core/car_sound.cpp
     src/core/topology.cpp
     src/core/engine_plan.cpp
     src/core/presets.cpp

@@ -86,6 +86,7 @@ bool StudioApp::start(bool silent, std::string &why) {
 	audio.volume = volume;
 	esim_set_recordings(sim, recordings);
 	esim_set_turbo_sound(sim, turbo);
+	esim_set_car_sound(sim, rest_of_car);
 	set_sound(sound);
 	const std::vector<double> kept = values;
 	if (name == OWN) {
@@ -301,6 +302,7 @@ void StudioApp::drive(double seconds) {
 		esim_step_physics(sim, float(step));
 		esim_get_telemetry(sim, &now);
 		car.roll(now.wheel_torque_nm, info.wheel_radius_m, brake, hand, step);
+		esim_set_tyre_slip(sim, float(car.slip));
 	}
 	cylinder_count = esim_get_cylinders(sim, cylinders.data(), unsigned(cylinders.size()));
 	view.learn(cylinders.data(), cylinder_count);
@@ -313,7 +315,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "car", rest_of_car }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -343,6 +345,7 @@ void StudioApp::load_saved() {
 		sound = std::clamp(saved.value("sound", int(saved.value("realistic", true))), 0, 2);
 		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
 		turbo = std::clamp(saved.value("turbo", turbo), 0.0f, 1.0f);
+		rest_of_car = std::clamp(saved.value("car", rest_of_car), 0.0f, 1.0f);
 		inside = saved.value("inside", inside);
 		automatic = saved.value("automatic", automatic);
 		volume = std::clamp(saved.value("volume", volume), 0.0f, 1.0f);
@@ -527,6 +530,8 @@ void StudioApp::sound_tab() {
 		esim_set_recordings(sim, recordings);
 	if (built.turbo.boost_bar > 0 && share("Turbo sound", "Its whistle, and the air it lets out when you lift.", turbo))
 		esim_set_turbo_sound(sim, turbo);
+	if (share("Tyres, wind and gears", "The rest of the car, once it rolls.", rest_of_car))
+		esim_set_car_sound(sim, rest_of_car);
 	if (share("Volume", "Of this app only.", volume))
 		audio.volume = volume;
 	if (ImGui::Checkbox("In the car", &inside))
