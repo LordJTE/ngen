@@ -51,7 +51,7 @@ typedef struct esim_controls {
 } esim_controls_t;
 
 typedef struct esim_cyl_telemetry {
-    float crank_deg;       /* 0..720 relative to firing TDC */
+    float crank_deg;       /* 0..720 relative to firing TDC, 0..360 in a two stroke */
     float piston_norm;     /* 0.0 = BDC, 1.0 = TDC */
     float intake_lift;     /* 0.0 .. 1.0 normalized valve lift */
     float exhaust_lift;    /* 0.0 .. 1.0 normalized valve lift */
@@ -153,7 +153,7 @@ NGEN_API int esim_set_place(esim_handle_t* ctx, esim_place_t place);
 /* How much of the recordings is heard in ESIM_SOUND_RECORDED, from 0 to 1 (the usual). At 0 it sounds
    like the realistic one. Slides evenly, so it can follow a slider. */
 NGEN_API void esim_set_recordings(esim_handle_t* ctx, float share);
-/* How loud the turbo is beside the engine: its whistle, and the air it lets out. From 0 to 1, and usually
+/* How loud the turbo or supercharger is beside the engine: its whistle or whine, and the air it lets out. From 0 to 1, and usually
    0.6. The sound of the engine itself stays the same. */
 NGEN_API void esim_set_turbo_sound(esim_handle_t* ctx, float loudness);
 /* How loud the rest of the car is: gearbox, tyres, road and wind. From 0 (the usual, because many games have

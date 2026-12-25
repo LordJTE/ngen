@@ -51,6 +51,8 @@
   - `gap <volA> <volB> <closed_cm2> <open_cm2>`: cm^2.
   - `out <gain>`: open mouth radiation gain.
 - **Rotary engines** (`block.rotors > 0`, `BlockSpec::set_rotors()`): each side of a rotor is one cylinder in `live_core`, so two rotors are six. Its cycle takes three turns of the shaft instead of two, so the recipe has `turns 0.6667` and `Engine::play()`/`listen()` scale the revs. Everything outside `live_core` counts turns of the real shaft. `valves` hold the port timing in shaft degrees / 1.5. `litres()` is what it pumps in two turns, `sold_litres()` what is on the badge.
+- **Two strokes** (`block.two_stroke`): a cycle is 360 degrees (`EngineSpec::cycle()`), the gaps add up to that and `valves` hold the ports from 0 to 360. `litres()` is what it pumps in two turns, `sold_litres()` half of that. With `block.crankcase` above 0 it breathes through reeds and the room under its piston (`case`, `reed`, `ports` in the recipe), and 0 needs a blower. An expansion chamber is one `horn` pipe: joints between pipes cost pressure in these sums, so never build a chamber from pieces.
+- **Superchargers** (`TurboSpec::kind`): `Turbocharger::step_belt()` instead of `step()`. The pressure follows the revs, and what the belt takes comes off the torque in the drivetrain, not in the CFD curve. `TurboSound::blower()` makes the whine.
 
 ### 4. Dual Torque & Drivetrain Model (`src/core/drivetrain.*` + `cfd_dyno.*`)
 - Port all 120 Hz mechanics from Gunkride (`reference/car/`):

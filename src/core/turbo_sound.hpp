@@ -1,4 +1,4 @@
-// The turbo, beside the engine: the whistle of its shaft, the air that it lets out when the gas closes, and
+// The turbo or supercharger, beside the engine: the whine of one on a belt, or the whistle of its shaft, the air that it lets out when the gas closes, and
 // the flutter of a turbo without a valve for that. It hears nothing of the engine and never changes it.
 #pragma once
 #include <cstdint>
@@ -16,6 +16,8 @@ struct TurboState {
 	uint32_t vents = 0;    // Goes up each time it lets air out.
 	float vented = 0;      // How much of the pressure there was then.
 	bool chatters = false;
+	Charger kind = Charger::Turbo;
+	float load = 0;        // Share of that pressure that it makes just now.
 };
 TurboState turbo_state_from(const CarEngine &engine, float seat);
 
@@ -37,6 +39,8 @@ private:
 	bool chatters = false;
 	uint32_t vents = 0;
 	Band rush, air, throat;
+	float load = 0, wobble = 0;
+	float blower(const TurboState &wanted, float rate, float hiss); // One on a belt.
 	float noise(); // -1 to 1.
 };
 

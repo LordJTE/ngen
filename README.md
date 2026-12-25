@@ -38,8 +38,8 @@ with a slider for how much. A gamepad works too. On a phone, press the gas high 
 for more of it.
 
 **Build your own engine**, in the desktop app or on the phone page: pick *Your own engine* at the top of the list, or the *Build* tab, which is *Tune* on the phone. Choose the shape: in one row,
-V, VR, W, flat, radial or rotary. Then the number of cylinders or rotors, petrol or diesel, bore, stroke, revs, turbo or
-trumpets, and the length of every kind of pipe. Press **BUILD**, and it plays a moment later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
+V, VR, W, flat, radial or rotary. Then the number of cylinders or rotors, petrol or diesel, four stroke or two stroke, bore, stroke, revs, a turbo, a supercharger (Roots,
+screw or centrifugal) or trumpets, and the length of every kind of pipe. A two stroke with petrol breathes through its crankcase and can have expansion chambers, and one with diesel has a blower. Press **BUILD**, and it plays a moment later and the dyno measures it. *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
 `ngen_cli` can load. The *Health* tab breaks things, and the plots on the right show the pressure waves in the pipes.
 
 Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.
@@ -92,10 +92,10 @@ The sound and the gas come from a one-dimensional simulation, as real engine sof
 runs live. It can't do everything:
 
 - The dyno measures a corrected copy of each engine. The corrections are fitted so that the peak torque and power come close to the real ones, and the curve between them is the simulation's.
-- What the moving intake air adds, and how much knock costs, are standard rules of thumb on top of the gas sums.
-- The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. Its corrections were set by hand.
+- What the moving intake air adds, and how much knock costs, are standard rules of thumb on top of the gas sums. So are the choking of the intake valves at high revs and the warm, lazy air at low ones.
+- The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. It needs far more heat from its petrol than a real one.
 - The RX-7's rotary has real rotary volumes, port timing and firing: six rooms, each firing once in three turns of the shaft. The three rooms of a rotor share its ports through a small chamber, how wide the ports are is an estimate, and the gas leaks past no seals. The flame burns as in a piston engine, from one place instead of two plugs.
-- Most engines have their peak power at higher revs than the real ones.
+- Peak power and torque land within about 6% of the maker's numbers, but where the torque peaks can be off by up to a third of the revs, because most of these curves are flat there.
 - In 3D, sizes, layout and timing come from the simulated engine. The outsides are drawn by hand from photos and descriptions, and simplified. The shapes of the moving parts are general ones.
 
 The names of cars only say which engine each one is modelled after. Their makers have nothing to do with this.

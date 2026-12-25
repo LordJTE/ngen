@@ -156,12 +156,12 @@ void main() {
 			dress(body);
 			return;
 		}
-		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = body.layout;
+		const cycle = spec.block.two_stroke ? 360 : 720, b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = body.layout;
 		const count = b.fires.length, V = plan.banks.length > 1, wide = V && !plan.star ? B * .2 : B * .28, pitch = B * plan.pitch, web = B * .11;
 		const pinR = max(B * .24, R * .35), mainR = B * .29, head = B * .34, skirt = B * .3; // Of the piston, above and below its pin.
 		const at = [];
 		let now = 0;
-		b.fires.forEach((c, i) => { at[c] = now; now += b.gaps?.length ? b.gaps[i] : 720 / count; });
+		b.fires.forEach((c, i) => { at[c] = now; now += b.gaps?.length ? b.gaps[i] : cycle / count; });
 		const deck = R + L + head + B * .012, open = B * .115;
 		// Each leans with its bank, and in some engines a little to its own side.
 		const cylinders = at.map((when, i) => ({ at: when, bank: plan.bank[i], tilt: (plan.banks[plan.bank[i]] + plan.lean[i]) * RAD, x: plan.x[i] * B }));
@@ -188,14 +188,14 @@ void main() {
 		const cup = lathe([[0, long + B * .012], [B * .13, long + B * .012], [B * .13, long - B * .05], [B * .105, long - B * .05], [B * .105, long - B * .01], [0, long - B * .01]], 26);
 		const base = B * .155, lobe = (opens, closes) => {
 			const o = [];
-			for (let i = 0; i < 72; i++) { const a = 2 * PI * i / 72, rr = base + open * lift(a / PI * 360, opens, closes); o.push([-cos(a) * rr, sin(a) * rr]); }
+			for (let i = 0; i < 72; i++) { const a = 2 * PI * i / 72, rr = base + open * lift(a / PI * cycle / 2, opens, closes); o.push([-cos(a) * rr, sin(a) * rr]); }
 			return slab(o.reverse(), B * .16);
 		};
 		const v = spec.valves, m = { cheek: mesh(slab(cheek.reverse(), web)), pin: mesh(along(rod(pinR, wide + web, 28), wide + web)), main: mesh(along(rod(mainR, 1, 32), 1)),
 			conrod: mesh(conrod), piston: mesh(lathe(line, 48)), grooves: mesh(grooves), wrist: mesh(along(ring(B * .06, B * .108, B * .8), B * .8)),
 			liner: mesh(lathe([[B * .502, 0], [B * .502, 1]], 56)), rim: mesh(ring(B * .502, B * .545, B * .03)), gas: mesh(lathe([[0, 0], [B * .488, 0], [B * .488, 1], [0, 1]], 40)),
 			in: mesh(valve(valveR.in)), out: mesh(valve(valveR.out)), cup: mesh(cup), spring: mesh(spring(B * .095, B * .013, 5)), shaft: mesh(along(rod(B * .1, 1, 24), 1)),
-			lobeIn: mesh(lobe(v.intake_opens, v.intake_closes)), lobeOut: mesh(lobe(v.exhaust_opens, v.exhaust_closes)), gear: null, wheel: null };
+			lobeIn: mesh(plan.all_out ? lobe(v.exhaust_opens, v.exhaust_closes) : lobe(v.intake_opens, v.intake_closes)), lobeOut: mesh(lobe(v.exhaust_opens, v.exhaust_closes)), gear: null, wheel: null };
 		const wheelR = max(R + pinR * 1.6, B * 1.25), teeth = [];
 		for (let i = 0; i < 180; i++) { const a = 2 * PI * i / 180, rr = wheelR * (i % 2 ? 1 : .975); teeth.push([cos(a) * rr, sin(a) * rr]); }
 		const wheel = [...slab(teeth.slice().reverse(), B * .1), ...put(along(ring(wheelR * .55, wheelR * .9, B * .2), B * .2), move(B * .05, 0, 0))];
@@ -204,8 +204,8 @@ void main() {
 		const pulley = [...along(lathe([[0, 0], [B * .62, 0], [B * .56, B * .07], [B * .62, B * .14], [B * .56, B * .21], [B * .62, B * .28], [0, B * .28]], 48), B * .28)];
 		for (let i = 0; i < 3; i++) pulley.push(...put(along(rod(B * .07, B * .34, 6), B * .34), all(turnX(2 * PI * i / 3), move(0, B * .32, 0))));
 		m.gear = mesh(pulley);
-		const high = plan.side ? deck : deck + long + base * 2, reach = max(...plan.banks.map(a => abs(sin(a * RAD)))) * high, tall = max(...plan.banks.map(a => cos(a * RAD))) * high;
-		e = { mid: (first + last) / 2 - B * .06, B, S, R, L, V, wide, web, mainR, pinR, head, deck, open, long, base, cylinders, first, last, m, v, plan, four, span: max(last - first + B * .9, 1.1 * (tall + wheelR), reach * 1.5 + B), up: (tall - wheelR) / 2, skirt, count, sizes: body };
+		const high = !plan.valves ? deck + B * .7 : plan.side ? deck : deck + long + base * 2, reach = max(...plan.banks.map(a => abs(sin(a * RAD)))) * high, tall = max(...plan.banks.map(a => cos(a * RAD))) * high;
+		e = { cycle, mid: (first + last) / 2 - B * .06, B, S, R, L, V, wide, web, mainR, pinR, head, deck, open, long, base, cylinders, first, last, m, v, plan, four, span: max(last - first + B * .9, 1.1 * (tall + wheelR), reach * 1.5 + B), up: (tall - wheelR) / 2, skirt, count, sizes: body };
 		if (plan.star) { e.span = 2.1 * high; e.up = 0; }
 		// Where the valves of one side stand, before the bank leans. In a V the intake is on the inside.
 		e.seat = (bank, sign) => {
@@ -315,7 +315,7 @@ void main() {
 		part(m.gear, all(move(dressed ? around.body.pulley_x : e.first - B * .2, 0, 0), main, size(1, pulley, pulley)), X.iron);
 		if (how == 'whole') return;
 		e.cylinders.forEach((c, i) => {
-			const deg = ((crank - c.at) % 720 + 720) % 720, t = deg * RAD;
+			const deg = ((crank - c.at) % e.cycle + e.cycle) % e.cycle, t = deg * RAD;
 			// All of this is upright, and then leans over with its bank.
 			const bank = all(move(c.x, 0, 0), turnX(c.tilt)), above = all(move(c.x, 0, 0), turnX(e.plan.banks[c.bank] * RAD)), y = R * cos(t), side = -R * sin(t), pin = y + sqrt(L * L - side * side);
 			const throwAt = all(bank, turnX(-t));
@@ -327,22 +327,22 @@ void main() {
 			part(m.grooves, piston, X.ringed);
 			part(m.wrist, all(piston), X.steel);
 			const ins = lift(deg, e.v.intake_opens, e.v.intake_closes), outs = lift(deg, e.v.exhaust_opens, e.v.exhaust_closes);
-			for (const [kind, sign, up] of [['in', 1, ins], ['out', -1, outs]]) {
+			for (const [kind, sign, up] of !e.plan.valves ? [] : [['in', 1, e.plan.all_out ? outs : ins], ['out', -1, outs]]) {
 				for (const x of e.four ? [-.2, .2] : [e.plan.single ? sign * .25 : 0]) {
 					// Beside the cylinder they stand upside down and open upwards.
 					const seat = e.plan.side ? all(above, move((sign * .27) * B, deck + B * .02, B * .78), turnX(PI)) : all(above, move(x * B, 0, 0), e.seat(c.bank, sign));
 					const v = all(seat, move(0, -up * e.open, 0));
-					part(m[kind], v, kind == 'in' ? X.inlet : X.outlet);
+					part(m[kind], v, kind == 'in' && !e.plan.all_out ? X.inlet : X.outlet);
 					part(m.cup, v, X.steel);
 					const low = B * .42, top = e.long - B * .03 - up * e.open;
 					part(m.spring, all(seat, move(0, low, 0), size(1, top - low, 1)), X.coil);
 					// The lobe touches the cup, so its middle is one small radius above the closed valve.
 					const axis = all(seat, move(0, e.long + B * .012 + e.base, 0));
-					part(m[kind == 'in' ? 'lobeIn' : 'lobeOut'], all(axis, turnX(-t / 2)), X.cam);
+					part(m[kind == 'in' ? 'lobeIn' : 'lobeOut'], all(axis, turnX(-t * 360 / e.cycle)), X.cam);
 				}
 			}
 			// What is in the cylinder: blue for fresh air, orange while it burns, brown on its way out.
-			const p = pressure(deg), hot = min(1, sqrt(max(0, p - 1.5e5) / 5e6)), burns = deg < 100 || deg > 700, roof = deck + B * .02, low = pin + e.head;
+			const p = pressure(deg), hot = min(1, sqrt(max(0, p - 1.5e5) / 5e6)), burns = deg < 100 || deg > e.cycle - 20, roof = deck + B * .02, low = pin + e.head;
 			const glow = burns ? [1.6 * hot, .62 * hot * hot + .1 * hot, .08 * hot] : ins > .02 ? [.02, .06, .16 * ins + .05] : outs > .02 ? [.16 * outs, .07 * outs, .04 * outs] : [.05 * hot, .05 * hot, .09 * hot];
 			soft.push({ m: m.gas, model: all(bank, move(0, low, 0), size(1, max(roof - low, .0005), 1)), look: [[.5, .5, .5], .3, 0], glow, glass: .015 });
 			const bottom = R + L - e.skirt - 2 * R + B * .08;
@@ -355,9 +355,9 @@ void main() {
 		for (let x = e.first; x <= e.last + .001; x += long / (e.plan.star ? 2 - e.count % 2 : e.V ? e.count / 2 : e.count)) part(m.main, all(move(x, 0, 0), main, size(B * .2, 1, 1)), X.steel);
 		e.plan.banks.forEach((tilt, bank) => {
 			const some = e.cylinders.find(c => c.bank == bank), deg = crank - some.at;
-			for (const sign of e.plan.single || e.plan.side ? [1] : [1, -1]) {
+			for (const sign of !e.plan.valves ? [] : e.plan.single || e.plan.side ? [1] : [1, -1]) {
 				const lean = turnX(tilt * RAD), seat = e.plan.side ? all(lean, move(0, deck + B * .02, B * .78), turnX(PI)) : all(lean, e.seat(bank, sign));
-				part(m.shaft, all(move(e.plan.star ? some.x : (e.first + e.last) / 2, 0, 0), seat, move(0, e.long + B * .012 + e.base, 0), turnX(-deg * RAD / 2), size(e.plan.star ? B * .7 : long, 1, 1)), X.cam);
+				part(m.shaft, all(move(e.plan.star ? some.x : (e.first + e.last) / 2, 0, 0), seat, move(0, e.long + B * .012 + e.base, 0), turnX(-deg * RAD * 360 / e.cycle), size(e.plan.star ? B * .7 : long, 1, 1)), X.cam);
 			}
 		});
 	}

@@ -31,8 +31,9 @@ struct Wishes {
 	std::atomic<float> rpm{ 900 }, gas{ 0 }, seat{ 0 }, recordings{ 1 }, boost_bar{ 0 }, warmth{ 0.8f }, condition{ 1 }, misfire{ 0 };
 	std::atomic<bool> spark{ true }, running{ true }, cranking{ false }, antilag{ false };
 
-	std::atomic<float> turbo_loud{ ngen::TurboSound::USUAL }, spin{ 0 }, full_hz{ 0 }, bar{ 0 }, vented{ 0 };
+	std::atomic<float> turbo_loud{ ngen::TurboSound::USUAL }, spin{ 0 }, full_hz{ 0 }, bar{ 0 }, vented{ 0 }, load{ 0 };
 	std::atomic<bool> chatters{ false };
+	std::atomic<ngen::Charger> charger{ ngen::Charger::Turbo };
 	std::atomic<uint32_t> vents{ 0 };
 
 	std::atomic<float> car_loud{ 0 }, speed{ 0 }, wheel_turns{ 0 }, ratio{ 0 }, pull{ 0 }, slip{ 0 };
@@ -54,12 +55,14 @@ struct Wishes {
 		set(ngen::controls_from(engine, its_seat));
 		const ngen::TurboState t = ngen::turbo_state_from(engine, its_seat);
 		spin = t.spin, full_hz = t.full_hz, bar = t.bar, vented = t.vented, chatters = t.chatters;
+		charger = t.kind, load = t.load;
 		vents = t.vents; // Last, because this one says that there is something new.
 	}
 	ngen::TurboState turbo() const {
 		ngen::TurboState t;
 		t.vents = vents;
 		t.spin = spin, t.full_hz = full_hz, t.bar = bar, t.vented = vented, t.chatters = chatters;
+		t.kind = charger, t.load = load;
 		t.gas = gas, t.seat = seat;
 		return t;
 	}

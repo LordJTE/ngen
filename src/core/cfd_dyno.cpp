@@ -90,7 +90,7 @@ Measured measure(const std::string &recipe, double rpm, bool open, double boost_
 double friction_nm(const EngineSpec &spec, double rpm, double peak_bar) {
 	const double speed = 2 * spec.block.stroke * rpm * spec.turns() / 60;
 	const double bar = 0.4 + 0.005 * peak_bar + 0.09 * speed + 0.0009 * speed * speed;
-	return bar * 1e5 * spec.litres() * 1e-3 / (4 * PI);
+	return bar * 1e5 * (spec.block.two_stroke ? 0.8 * spec.sold_litres() : spec.litres()) * 1e-3 / (4 * PI);
 }
 
 } // namespace
@@ -109,6 +109,8 @@ double knock_share(const EngineSpec &spec, double rpm, double boost_bar) {
 }
 
 double ram_share(const EngineSpec &spec, double rpm) {
+	if (spec.block.two_stroke) // Nothing swings in after its ports close, and its exhaust is in the sums.
+		return 0;
 	const BlockSpec &b = spec.block;
 	constexpr double SOUND = 345, DENSITY = 1.18, PORT = 0.09; // The port in the head belongs to the pipe.
 	const double piston = PI / 4 * b.bore * b.bore, area = spec.intake.runner_cm2 * 1e-4, length = spec.intake.runner_m + PORT;
@@ -127,6 +129,8 @@ double ram_share(const EngineSpec &spec, double rpm) {
 
 double breath_share(const EngineSpec &spec, double rpm) {
 	const BlockSpec &b = spec.block;
+	if (b.two_stroke) // What its ports let through is in the sums.
+		return 1;
 	constexpr double SOUND = 345, USUAL_DEG = 246;
 	const double piston = PI / 4 * b.bore * b.bore, speed = 2 * b.stroke * rpm * spec.turns() / 60;
 	// Taylor's Mach number of the intake valves: how fast the air has to go through them on average.

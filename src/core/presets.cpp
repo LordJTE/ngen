@@ -360,7 +360,7 @@ EngineSpec bull() {
 	b.e.drive.valve_flow = 0.45, b.e.drive.lies_along = true;
 	b.e.drive.wheel_radius_m = 0.36;
 	b.car(330, { 23.0, 16.6, 12.4, 9.4, 7.2 }, 11000, 10200, 7600);
-	b.real(3.6, 2.08, 0.775, 5, 0.9); // 370 Nm at 15500, 900 hp at 18000
+	b.real(3.6, 1.82, 0.78, -52, 0.42); // 370 Nm at 15500, 900 hp at 18000. Set by hand, so that its cams still matter
 	return b.done(10.99, 0.666, 0.4, 36.58);
 }
 
@@ -470,8 +470,8 @@ EngineSpec fc() {
 	b.shaft(3700, 0.36, 4.4e-5, 110000, 0.05, false, false);
 	b.e.drive.wheel_radius_m = 0.316, b.e.drive.reverse_ratio = 14.3;
 	b.car(248, { 14.28, 8.26, 5.70, 4.10, 3.12 }, 7000, 6700, 4300);
-	b.real(2.6, 1.02, 0.384, 0.663, 0.515, 3395); // 248 Nm at 3500, 182 hp at 6500
-	return b.done(0.118758, 0.942, 0.6, 0.4332);
+	b.real(2.6, 1.02, 0.384, 0.663, 0.505, 3395); // 248 Nm at 3500, 182 hp at 6500
+	return b.done(0.118758, 0.942, 0.6, 0.4312);
 }
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {

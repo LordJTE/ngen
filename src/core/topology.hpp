@@ -28,6 +28,10 @@ struct BlockSpec {
 	// Above 0 it is a rotary with so many rotors, and every side of a rotor counts as a cylinder: 0 to 2 are
 	// the first rotor's. Bore and stroke are then of a piston as big as that side, see set_rotors().
 	int rotors = 0;
+	// It fires every time a piston gets to the top. The gaps are then 360 degrees together, and the valves
+	// count from 0 to 360: where the piston uncovers its ports, or a blown one opens its exhaust valves.
+	bool two_stroke = false;
+	double crankcase = 1.4; // How much a two stroke squeezes the air under its pistons. 0 needs a blower instead.
 	double rotor_radius = 0, eccentricity = 0, rotor_width = 0;
 	void set_rotors(int count, double radius, double off_centre, double width);
 };
@@ -53,9 +57,14 @@ struct IntakeSpec {
 	double gain = 0.9;           // How much of the open mouths reaches the ear.
 };
 
+// What pushes the air in: a turbine in the exhaust, or a belt from the crank. Roots blowers and screws push as
+// much with each turn, and a centrifugal one much more the faster it goes.
+enum class Charger { Turbo, Roots, Screw, Centrifugal };
+
 struct TurboSpec {
 	double boost_bar = 0;        // 0 has no turbo.
 	double from_rpm = 2200, full_rpm = 3600;
+	Charger kind = Charger::Turbo;
 };
 
 // One piece of the exhaust. They are named, so pieces can be put together in any way.
@@ -67,6 +76,9 @@ struct ExhaustPart {
 		Gap,     // A tight squeeze between two volumes, such as a turbine: from, to, cm2.
 		Tail,    // Pipe, silencer and tail pipe: from, cm2, metres, box_m, after_m, wool, chamber...
 		Open,    // A pipe with an open end: from, metres, cm2, kelvin, gain.
+		// The whole exhaust of one cylinder of a two stroke: cylinder, metres up to the end of its chamber, cm2 at the
+		// port, belly, end_cm2 of the thin pipe after it, after_m of that, and box_m and wool of its silencer.
+		Chamber,
 	};
 	Kind kind = Volume;
 	std::string id, from, to;
@@ -75,6 +87,7 @@ struct ExhaustPart {
 	double walls = 30, rub = 0.012, soak = 0, gain = 1;
 	// Only for a tail. Wool soaks up the pulses, the chamber is empty litres after it, and there may
 	// be a second silencer: a pipe and another chamber.
+	double belly = 6, end_cm2 = 0; // Only for a chamber: how many times as wide as the port it gets.
 	double box_m = 0, after_m = 0, wool = 63, chamber_litres = 0, second_m = 0, second_litres = 0;
 };
 
@@ -140,9 +153,11 @@ struct EngineSpec {
 
 	int cylinders() const { return int(block.fires.size()); }
 	double litres() const;       // What it pumps in two turns of the shaft, like any four stroke.
-	double sold_litres() const;  // What it says on the car: a rotary counts only one side of each rotor.
+	double sold_litres() const;  // What it says on the car: a rotary counts only one side of each rotor, and a two stroke one turn.
 	// Turns of the crank in the gas sums for one of the real shaft.
 	double turns() const { return block.rotors > 0 ? 2.0 / 3 : 1; }
+	// Degrees of the crank from one bang of a cylinder to its next.
+	double cycle() const { return block.two_stroke ? 360 : 720; }
 };
 
 // The names of all built in engines, and one of them. False when there is none with that name.
