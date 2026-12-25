@@ -98,11 +98,13 @@ void Turbocharger::step(double air, double exhaust_c, double gas, double upgrade
 	}
 	const double target = upgrade * (1 - taper * smoothstep(1.0, 2.2, flow / upgrade));
 	const double full_power = squeeze_power(full_air, max_boost_bar);
-	// A turbine squeezes the gas harder the more flows through it, so its power rises steeply.
+	// A turbine squeezes the gas harder the more flows through it, so its power rises steeply. In the game that
+	// goes on for ever: more pressure makes more exhaust and that more pressure, and all of it comes at once. In a
+	// real one the gas gets close to the speed of sound, so it can't rise as steeply and the pressure builds up.
 	const double heat = kelvin / full_kelvin;
-	double turbine = full_power * surplus * std::min(std::pow(flow, 3) * heat * heat, 3.0);
-	// The wastegate opens as the pressure gets close.
-	turbine *= 1 - smoothstep(0.94, 1.06, spin * spin / target);
+	double turbine = full_power * (like_game ? surplus : 1.35) * std::min(std::pow(flow, like_game ? 3 : 2) * heat * heat, 3.0);
+	// The wastegate opens as the pressure gets close. A real one hangs on a spring that gives way little by little.
+	turbine *= 1 - (like_game ? smoothstep(0.94, 1.06, spin * spin / target) : smoothstep(0.65, 1.33, spin * spin / target));
 	// With the throttle closed the valve lets the air go round, and the wheel still churns it.
 	const double moved = std::max(flow, 0.22);
 	const double compressor = full_power * moved * spin * spin, drag = full_power * bearing_drag * spin * spin;
@@ -250,6 +252,7 @@ double CarEngine::filling_at(double at_rpm, double boost_share) const {
 
 // Works out what full pressure takes from the engine it sits on.
 void CarEngine::fit_turbo() {
+	turbo.like_game = mode == TorqueMode::Preset;
 	turbo.belt_full_rpm = drive.max_rpm;
 	const double kpa = air_and_fuel::ATMOSPHERE + turbo.max_boost_bar * 100;
 	turbo.fit(air_and_fuel::air(breathing.litres, filling_at(drive.boost_full_rpm, 1), drive.boost_full_rpm, kpa, 60), exhaust_at(1, drive.boost_full_rpm));
@@ -766,12 +769,12 @@ std::vector<DynoPoint> DynoBench::constant_rpm(double throttle) const {
 	CarEngine now = engine;
 	now.warm_up();
 	for (double rpm = first_rpm(); rpm < engine.drive.max_rpm * 0.99; rpm += grid()) {
-		// Every point starts as warm as the others. The turbo keeps its speed.
-		now.coolant_c = 88;
-		now.oil_c = 90;
 		constexpr int HOLD = int(4 / STEP_S), MEASURE = int(0.5 / STEP_S);
 		double sum = 0;
 		for (int i = 0; i < HOLD; i++) {
+			// The water of the test bench keeps it as warm at each speed. A big one would get too hot in this time.
+			now.coolant_c = 88;
+			now.oil_c = 90;
 			const double nm = now.step_locked(throttle, rpm * RPM_TO_RAD, FAN_MPS, STEP_S);
 			if (i >= HOLD - MEASURE)
 				sum += nm;

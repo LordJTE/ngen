@@ -605,7 +605,18 @@ function graph() {
 		c.lineWidth = dash ? 1.5 : 3;
 		c.setLineDash(dash ? [5, 5] : []);
 		c.beginPath();
-		list.forEach((p, k) => c[k ? 'lineTo' : 'moveTo'](x(p[0]), y(Math.max(0, p[i]))));
+		// Bent through the points without corners, and never past them. The same as even_line.hpp in the core.
+		const at = list.map(p => [x(p[0]), y(Math.max(0, p[i]))]), wide = k => at[k + 1][0] - at[k][0], steep = k => (at[k + 1][1] - at[k][1]) / wide(k);
+		const slope = k => {
+			if (!k || k == at.length - 1) return steep(k && k - 1);
+			const before = steep(k - 1), after = steep(k), a = 2 * wide(k) + wide(k - 1), b = wide(k) + 2 * wide(k - 1);
+			return before * after <= 0 ? 0 : (a + b) / (a / before + b / after);
+		};
+		c.moveTo(...at[0]);
+		for (let k = 0; k < at.length - 1; k++) {
+			const third = wide(k) / 3;
+			c.bezierCurveTo(at[k][0] + third, at[k][1] + slope(k) * third, at[k + 1][0] - third, at[k + 1][1] - slope(k + 1) * third, ...at[k + 1]);
+		}
 		c.stroke();
 		c.setLineDash([]);
 	};
