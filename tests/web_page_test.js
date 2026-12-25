@@ -52,6 +52,12 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	await wait(100);
 	check(await tip() == '', 'and stops when the mouse leaves');
 	check(await page.evaluate(() => [...document.querySelectorAll('label[data-tip]')].every(l => l.querySelector('.what'))), 'all the sliders can be explained');
+	await page.click('#tab-tune');
+	const worn = () => page.evaluate(() => [theme.key, getComputedStyle(document.body).backgroundColor, JSON.parse(localStorage.getItem('ngen')).theme].join(' '));
+	for (const [key, ground] of [['red', 'rgb(163, 35, 27)'], ['dark', 'rgb(22, 25, 28)']]) {
+		await page.click(`#themes [data-key=${key}]`);
+		check(await worn() == `${key} ${ground} ${key}`, `wears ${key} and remembers it`);
+	}
 	await page.click('#tab-engine');
 	await wait(1200);
 	const crank = () => page.evaluate(() => window.ngen.model && window.ngen.model.crank);

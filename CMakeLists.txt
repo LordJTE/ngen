@@ -266,6 +266,7 @@ if(NGEN_BUILD_STUDIO)
         src/studio/parts.cpp
         src/studio/downloads.cpp
         src/studio/explain.cpp
+        src/studio/themes.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/fonts.cpp
     )
     include(cmake/embed.cmake)

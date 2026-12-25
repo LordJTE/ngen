@@ -79,6 +79,7 @@
 { "wind", "Wind", "Around the car, louder the faster it goes." },
 { "place", "Place", "Walls throw the sound back. A garage and a tunnel ring on after you lift." },
 { "recordings", "Real recordings", "How much goes through the recorded pipe and street. None sounds like the realistic sound." },
+{ "theme", "Colours", "How it all looks. It is remembered on this device." },
 { "volume", "Volume", "Of this app only." },
 { "download", "Download sounds", "A zip file with this engine at fixed revs, on and off the gas, for any game. It sounds as it does now, with the same place and seat. Each sound repeats without a seam, and the game bends its pitch to the revs between them. That is how most games make their engines." },
 
