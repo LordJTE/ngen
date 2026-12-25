@@ -197,6 +197,23 @@ function ease() {
 	dries = [];
 }
 
+// What is in store is how late the pedals are heard. So it keeps as little as this phone can do with: it
+// starts careful, and looks every two seconds how much was not needed in the last eight.
+let least = Infinity, looked = 0, lowest = 0, spares = [];
+function tune(left, most) {
+	least = Math.min(least, left);
+	if (played - looked < heard * 2 || least == Infinity) return;
+	looked = played;
+	spares = [...spares.slice(-3), least - heard * 0.025];
+	least = Infinity;
+	const spare = Math.min(...spares);
+	const wanted = Math.min(most, Math.max(lowest, ahead - spare * (spare > 0 ? 0.4 : 1)));
+	if (Math.abs(wanted - ahead) < heard * 0.002) return;
+	spares = spares.map(s => s + wanted - ahead);
+	ahead = wanted;
+	port.postMessage(Math.round(ahead * 0.5));
+}
+
 function show() {
 	const size = core._ngen_look(), at = core._ngen_shown() >> 2;
 	const look = core.HEAPF32.slice(at, at + size);
@@ -273,18 +290,27 @@ const jobs = {
 		port = m.port;
 		ahead = m.ahead;
 		heard = m.rate;
-		sent = played = 0;
+		sent = played = looked = 0;
+		least = Infinity;
+		spares = [];
+		lowest = heard * 0.045;
+		const most = Math.max(m.ahead, heard * 0.3);
 		port.onmessage = e => {
 			played = e.data.played;
 			if (e.data.ran_dry) {
 				holes++;
-				ahead = Math.min(ahead * 1.5, Math.max(m.ahead, heard * 0.3));
+				// Never as little as this again.
+				lowest = Math.min(Math.max(lowest, ahead * 1.2), most);
+				ahead = Math.min(ahead * 1.5, most);
+				looked = played;
+				least = Infinity;
+				spares = [];
 				port.postMessage(Math.round(ahead * 0.5));
 				// Again and again, with that much in store, means that it can't keep up.
 				const now = performance.now();
 				dries = [...dries.filter(t => now - t < 8000), now];
 				if (dries.length >= 5) ease();
-			}
+			} else if (e.data.least !== undefined) tune(e.data.least, most);
 			fill();
 		};
 		clearInterval(timer);
@@ -320,6 +346,7 @@ class Speaker extends AudioWorkletProcessor {
 		super();
 		this.blocks = [];
 		this.at = this.played = this.count = this.held = 0;
+		this.least = Infinity; // How little there was left since it last told the worker.
 		this.waiting = true;
 		// What each ear heard last, as a ring.
 		this.past = [0, 1].map(() => new Float32Array(Math.ceil(sampleRate * 0.12)));
@@ -394,7 +421,11 @@ class Speaker extends AudioWorkletProcessor {
 			left[i] = one;
 			right[i] = two;
 		}
-		if (dry || ++this.count % 3 == 0) this.worker.postMessage({ played: this.played, ran_dry: dry });
+		if (!this.waiting) this.least = Math.min(this.least, this.held);
+		if (dry || ++this.count % 3 == 0) {
+			this.worker.postMessage({ played: this.played, ran_dry: dry, least: this.least });
+			this.least = Infinity;
+		}
 		return true;
 	}
 }
