@@ -135,6 +135,14 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	const plays = Date.now();
 	await page.waitForFunction(() => !window.ngen.busy, { timeout: 60000 });
 	check(await peak() > small * 1.6 && await look(0) > 400, `and as a big V8, ${(await peak()).toFixed(0)} hp, plays after ${((plays - planned) / 1000).toFixed(1)} s`);
+	await page.click('#sounds');
+	const asked = Date.now();
+	await page.waitForFunction(() => document.querySelector('#packed a'), { timeout: 120000 });
+	const zip = await page.evaluate(async () => {
+		const link = document.querySelector('#packed a'), bytes = new Uint8Array(await (await fetch(link.href)).arrayBuffer());
+		return { name: link.download, mb: bytes.length / 1e6, start: String.fromCharCode(...bytes.slice(0, 2)), on: window.ngen.look[0] };
+	});
+	check(/^ngen_.*v8.*\.zip$/.test(zip.name) && zip.start == 'PK' && zip.mb > 1.5 && zip.on > 400, `its sounds come as ${zip.name}, ${zip.mb.toFixed(1)} MB, after ${((Date.now() - asked) / 1000).toFixed(1)} s`);
 	await page.evaluate(() => { document.getElementById('tune').scrollTop = 0; });
 	await page.screenshot({ path: shots + '/build.png' });
 	await page.click('#tab-engine');

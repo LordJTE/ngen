@@ -22,7 +22,8 @@
 #include "core/topology.hpp"
 #include "core/engine_plan.hpp"
 #include "core/turbo_sound.hpp"
-#include "loops.hpp"
+#include "core/loops.hpp"
+#include "core/sound_pack.hpp"
 #include "core/voice.hpp"
 
 using namespace ngen;
@@ -42,6 +43,7 @@ What to do:
   --csv <file>           write that there and not to the screen
   --wav <file>           start it, idle, pull to the limiter, and let go
   --loops <folder>       pieces of a second and a half that repeat, on and off the gas from idle to the limiter
+  --zip <file>           those in one file, with how to use them and who to thank
   --mode <cfd|preset>    torque from the gas sums (the usual), or Gunkride's curve
   --throttle <0..1>      for the dyno
   --sound <gunkride|real|recorded>  the sound of the game (the usual), the more realistic one, or that one
@@ -96,28 +98,6 @@ static std::string csv(const CfdCurve &curve) {
 		text += line;
 	}
 	return text;
-}
-
-// 16 bit, and stereo with right. A loop says so in the file, for the programs that look for that.
-static std::string wav(const std::vector<float> &sound, int rate, bool loop = false, const std::vector<float> &right = {}) {
-	std::string bytes;
-	auto put = [&](uint32_t number, int size) {
-		for (int i = 0; i < size; i++)
-			bytes += char(number >> (8 * i) & 255);
-	};
-	const uint32_t ears = right.empty() ? 1 : 2, size = uint32_t(sound.size() * 2 * ears);
-	bytes += "RIFF", put(36 + size + (loop ? 68 : 0), 4), bytes += "WAVEfmt ";
-	put(16, 4), put(1, 2), put(ears, 2), put(uint32_t(rate), 4), put(uint32_t(rate) * 2 * ears, 4), put(2 * ears, 2), put(16, 2);
-	bytes += "data", put(size, 4);
-	for (size_t i = 0; i < sound.size(); i++)
-		for (uint32_t ear = 0; ear < ears; ear++)
-			put(uint16_t(int16_t(std::lround(std::clamp(ear ? right[i] : sound[i], -1.0f, 1.0f) * 32767))), 2);
-	if (loop) {
-		bytes += "smpl";
-		for (uint32_t number : { 60u, 0u, 0u, 1000000000u / uint32_t(rate), 60u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, uint32_t(sound.size() - 1), 0u, 0u })
-			put(number, 4);
-	}
-	return bytes;
 }
 
 struct Drive {
@@ -333,7 +313,7 @@ static int check_all(Sound sound) {
 
 
 int main(int count, char **words) {
-	std::string preset, plan, json, recipe, csv_path, wav_path, json_path, loops_path, dyno;
+	std::string preset, plan, json, recipe, csv_path, wav_path, json_path, loops_path, zip_path, dyno;
 	Sound sound = Sound::Gunkride;
 	bool print_recipe = false, loudness = false, sweep = false;
 	TorqueMode mode = TorqueMode::Cfd;
@@ -393,6 +373,8 @@ int main(int count, char **words) {
 			stereo = fine = true;
 		} else if (word == "--loops") {
 			fine = text(loops_path);
+		} else if (word == "--zip") {
+			fine = text(zip_path);
 		} else if (word == "--turbo") {
 			fine = number(turbo, 0, 1);
 		} else if (word == "--recordings") {
@@ -472,18 +454,22 @@ int main(int count, char **words) {
 		fputs(make_recipe(spec).c_str(), stdout);
 	if (!json_path.empty() && !write_file(json_path, to_json(spec)))
 		return fail("can't write " + json_path);
-	if (!loops_path.empty()) {
-		std::error_code wrong;
-		std::filesystem::create_directories(loops_path, wrong);
-		size_t count = 0;
-		for (const Loop &loop : make_loops(spec, sound, float(recordings), float(seat), int(rate))) {
-			if (loop.broken || look_at(loop.sound, int(rate)).strange > 0)
+	if (!loops_path.empty() || !zip_path.empty()) {
+		const Heard heard{ sound, place, float(recordings), float(seat) };
+		const std::vector<Loop> loops = make_loops(spec, heard, int(rate));
+		for (const Loop &loop : loops)
+			if (loop.broken)
 				return fail("the live engine broke in " + loop.file);
-			if (!write_file((std::filesystem::path(loops_path) / loop.file).string(), wav(loop.sound, int(rate), true)))
-				return fail("can't write " + loops_path + "/" + loop.file);
-			count++;
+		if (!loops_path.empty()) {
+			std::error_code wrong;
+			std::filesystem::create_directories(loops_path, wrong);
+			for (const Loop &loop : loops)
+				if (!write_file((std::filesystem::path(loops_path) / loop.file).string(), wav_file(loop.sound, int(rate), true)))
+					return fail("can't write " + loops_path + "/" + loop.file);
+			fprintf(stderr, "%s: %zu loops\n", loops_path.c_str(), loops.size());
 		}
-		fprintf(stderr, "%s: %zu loops\n", loops_path.c_str(), count);
+		if (!zip_path.empty() && !write_file(zip_path, pack_sounds(spec, heard, loops, int(rate))))
+			return fail("can't write " + zip_path);
 	}
 	if (dyno.empty() && wav_path.empty() && !sweep)
 		return 0;
@@ -518,7 +504,7 @@ int main(int count, char **words) {
 		const SoundStats s = look_at(played.sound, int(rate));
 		if (played.broken || s.strange > 0)
 			return fail("the live engine broke, so there is no sound");
-		if (!write_file(wav_path, wav(played.sound, int(rate), false, played.right)))
+		if (!write_file(wav_path, wav_file(played.sound, int(rate), false, played.right)))
 			return fail("can't write " + wav_path);
 		fprintf(stderr, "%s: %.1f s, idle %.0f rpm, up to %.0f rpm, peak %.2f, rms %.3f, %.0f%% of the power below 180 Hz, %d bangs, %.2f of a core\n",
 				wav_path.c_str(), played.sound.size() / rate, played.idle, played.fastest, s.peak, s.rms, 100 * s.low, played.bangs, played.busy);
