@@ -100,6 +100,7 @@ struct DynoSpec {
 	double overlap = 0.3;       // Share of the degrees that both valves are open together.
 	double intake_later = 10;   // Degrees that the intake closes later.
 	double octane = 12;         // The highest squeeze() that its petrol stands before it knocks.
+	double choke_mach = 0.6;    // How fast the intake valves let air through before they choke, see breath_share().
 	double boost_full_rpm = 0;  // Where the real turbo gives full pressure. 0 is as in Gunkride, see DriveSpec.
 };
 

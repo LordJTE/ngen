@@ -126,7 +126,7 @@ struct Builder {
 	// What makes the dyno's copy give the torque and power that the maker of the real engine gives, as
 	// `ngen_cli --fit` finds it. The numbers it was fitted to are next to each.
 	void real(double flow, double heat, double overlap, double intake_later, double boost_full_rpm = 0) {
-		e.dyno = { flow, heat, overlap, intake_later, 12, boost_full_rpm };
+		e.dyno = { flow, heat, overlap, intake_later, 12, 0.6, boost_full_rpm };
 		// Its maker chose petrol and timing that go with it.
 		e.dyno.octane = std::max(12.0, 1.02 * squeeze(e, e.turbo.boost_bar));
 	}

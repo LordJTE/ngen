@@ -460,7 +460,7 @@ int main(int count, char **words) {
 		const double off = fit_dyno(spec, fit);
 		if (off < 0)
 			return fail("couldn't fit this engine");
-		printf("flow %.3g heat %.3g overlap %.3g intake_later %.3g boost_full_rpm %.0f, %.1f%% off\n", spec.dyno.flow, spec.dyno.heat, spec.dyno.overlap, spec.dyno.intake_later, spec.dyno.boost_full_rpm, 100 * off);
+		printf("flow %.3g heat %.3g overlap %.3g intake_later %.3g choke_mach %.2f boost_full_rpm %.0f, %.1f%% off\n", spec.dyno.flow, spec.dyno.heat, spec.dyno.overlap, spec.dyno.intake_later, spec.dyno.choke_mach, spec.dyno.boost_full_rpm, 100 * off);
 	}
 	if (print_recipe)
 		fputs(make_recipe(spec).c_str(), stdout);

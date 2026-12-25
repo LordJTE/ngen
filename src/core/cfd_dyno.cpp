@@ -125,6 +125,20 @@ double ram_share(const EngineSpec &spec, double rpm) {
 	return late * (0.9 * push + 0.09 * std::exp(-off * off));
 }
 
+double breath_share(const EngineSpec &spec, double rpm) {
+	const BlockSpec &b = spec.block;
+	constexpr double SOUND = 345, USUAL_DEG = 246;
+	const double piston = PI / 4 * b.bore * b.bore, speed = 2 * b.stroke * rpm * spec.turns() / 60;
+	// Taylor's Mach number of the intake valves: how fast the air has to go through them on average.
+	// Longer cams give it more time.
+	const double open = spec.valves.intake_cm2 * 1e-4 * (spec.valves.intake_closes - spec.valves.intake_opens) / USUAL_DEG;
+	const double choked = 1 / (1 + std::pow(piston * speed / (open * SOUND) / spec.dyno.choke_mach, 6));
+	// Slow air has time to get warm on its way in, and the mixture burns lazily without a swirl. The
+	// room in a rotary is stretched along the housing, so it always swirls.
+	const double lazy = b.rotors > 0 ? 0 : 0.2 * std::exp(-speed / 3);
+	return choked * (1 - lazy);
+}
+
 CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 	CfdCurve curve;
 	curve.boost_bar = spec.turbo.boost_bar;
@@ -163,7 +177,7 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 		CfdPoint p;
 		p.rpm = rpm_of(step);
 		p.closed_nm = closed.nm;
-		const double ram = 1 + ram_share(spec, p.rpm);
+		const double ram = (1 + ram_share(spec, p.rpm)) * breath_share(spec, p.rpm);
 		p.open_nm = open.nm * ram * knock_share(spec, p.rpm, 0);
 		p.boosted_nm = boosted.nm * ram * knock_share(spec, p.rpm, curve.boost_bar);
 		p.peak_bar = boosted.peak_pa / 1e5;
@@ -176,14 +190,9 @@ CfdCurve run_cfd_sweep(const EngineSpec &spec, const SweepOptions &options) {
 }
 
 // How far off a curve is, squared.
-static double misses(const EngineSpec &spec, const DynoTarget &target) {
-	SweepOptions options;
-	options.steps = 9;
-	options.cycles = 3;
-	options.settle_s = 0.35;
-	options.closed = false;
+static double misses(const EngineSpec &spec, const CfdCurve &curve, const DynoTarget &target) {
 	CarEngine engine(spec);
-	engine.set_curve(run_cfd_sweep(spec, options));
+	engine.set_curve(curve);
 	if (!engine.uses_cfd())
 		return 1e3;
 	const std::vector<DynoPoint> points = DynoBench(engine).constant_rpm();
@@ -199,7 +208,43 @@ static double misses(const EngineSpec &spec, const DynoTarget &target) {
 	double over = 0;
 	for (const DynoPoint &p : points)
 		over += std::pow(std::max({ p.torque_nm / target.torque_nm - 1, p.power_kw / target.power_kw - 1, 0.0 }), 2);
-	return sum + over / double(points.size()) * 4;
+	// Where a maker gives the most power, there it is over: a bit further it has less. And without a turbo
+	// it takes some revs to get to the most torque.
+	const double past = std::min(1.12 * target.power_rpm, points.back().rpm);
+	const double too_strong = nm_at(past) * past / (power_nm * target.power_rpm) - (1 - 0.25 * (past / target.power_rpm - 1));
+	const double too_soon = spec.turbo.boost_bar > 0 ? 0 : nm_at(target.torque_rpm / 2) / target.torque_nm - 0.88;
+	return sum + over / double(points.size()) * 4 + std::pow(std::max(too_strong, 0.0), 2) + std::pow(std::max(too_soon, 0.0), 2);
+}
+
+// The same for an engine that wasn't measured yet. Where its valves choke needs no gas sums, so this
+// tries them all and keeps the best.
+static double misses(EngineSpec &spec, const DynoTarget &target) {
+	SweepOptions options;
+	options.steps = 9;
+	options.cycles = 3;
+	options.settle_s = 0.35;
+	options.closed = false;
+	const CfdCurve measured = run_cfd_sweep(spec, options);
+	if (!measured.ok())
+		return 1e3;
+	const EngineSpec before = spec;
+	double least = 1e3, best = before.dyno.choke_mach;
+	for (double mach = 0.36; mach < 0.905; mach += 0.02) {
+		spec.dyno.choke_mach = mach;
+		CfdCurve curve = measured;
+		for (CfdPoint &p : curve.points) {
+			const double change = breath_share(spec, p.rpm) / breath_share(before, p.rpm);
+			for (double *each : { &p.open_nm, &p.boosted_nm, &p.filling, &p.boosted_filling })
+				*each *= change;
+		}
+		const double cost = misses(spec, curve, target);
+		if (cost < least) {
+			least = cost;
+			best = mach;
+		}
+	}
+	spec.dyno.choke_mach = best;
+	return least;
 }
 
 // Nelder and Mead's search: a shape with one corner more than there are numbers crawls downhill.
@@ -217,7 +262,10 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 		test.dyno.intake_later = std::clamp(x[3] * 50, -30.0, 5.0);
 		return test;
 	};
-	auto cost = [&](const Place &x) { return misses(apply(x), target); };
+	auto cost = [&](const Place &x) {
+		EngineSpec test = apply(x);
+		return misses(test, target);
+	};
 	// It can't have its most torque before the turbo is there, whatever it breathes like.
 	if (spec.turbo.boost_bar > 0 && spec.drive.boost_full_rpm > target.torque_rpm)
 		spec.dyno.boost_full_rpm = std::round(target.torque_rpm * 0.97);
@@ -245,7 +293,7 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 		std::array<int, 5> order{ 0, 1, 2, 3, 4 };
 		std::sort(order.begin(), order.end(), [&](int a, int b) { return costs[a] < costs[b]; });
 		const int best = order[0], worst = order[4];
-		if (costs[best] < 1e-5 || costs[worst] - costs[best] < 1e-6)
+		if (costs[best] < 1e-5 || costs[worst] - costs[best] < 2e-5)
 			break;
 		Place middle{};
 		for (int i = 0; i < 4; i++)
@@ -288,7 +336,8 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 	const size_t best = size_t(std::min_element(costs.begin(), costs.end()) - costs.begin());
 	if (costs[best] >= 1e3)
 		return -1;
-	spec.dyno = apply(places[best]).dyno;
+	spec = apply(places[best]);
+	misses(spec, target); // Finds where its valves choke.
 	return std::sqrt(costs[best]);
 }
 
