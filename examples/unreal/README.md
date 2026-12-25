@@ -54,8 +54,9 @@ or `--json` in place of `--preset`.
   their makers in your game: they are in the plugin's `ThirdParty/ngen/LICENSE`.
 - `Rpm`, `CurrentGear`, `BoostBar` and `ExhaustFlash` are for the gauges and flames.
 - **Turbo Sound** is how loud the turbo whistles and lets its air out. 0 switches that off.
-- **Car Sound** does the same for the gears, the tyres and the wind. Set it to 0 if your game has its own. For
+- **Tyre Sound** and **Gear Sound** do the same for those. Set them to 0 if your game has its own. For
   squealing tyres, set **Tyre Slip** on every tick: from about 0.9 they start, and above 1 they slide.
+- **Wind Sound** is the wind around the car, and off until you turn it up.
 - **Place** picks a street, a parking garage or a tunnel for the sound with real recordings.
 - For the sound to come from the car, give the component attenuation settings like any other sound.
 - The simulation takes up to a third of a core, for the V10. Use it for the player's car, and Ngen Loops for

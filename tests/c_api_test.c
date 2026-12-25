@@ -128,7 +128,7 @@ static void both_ways(void) {
 }
 
 /* How much the rest of the car adds at this speed. */
-static float car_heard(float speed, float loudness, float slip) {
+static float car_heard(float speed, float tyres, float gears, float slip, float wind) {
     esim_handle_t *with = esim_create(RATE), *without = esim_create(RATE);
     esim_controls_t c;
     float a[800], b[800], most = 0;
@@ -140,7 +140,9 @@ static float car_heard(float speed, float loudness, float slip) {
     c.car_speed_mps = speed;
     esim_load_preset(with, "nissan_primera");
     esim_load_preset(without, "nissan_primera");
-    esim_set_car_sound(with, loudness);
+    esim_set_tyre_sound(with, tyres);
+    esim_set_gear_sound(with, gears);
+    esim_set_wind_sound(with, wind);
     esim_set_tyre_slip(with, slip);
     for (i = 0; i < 90; i++) {
         c.gear = speed == 0 ? 0 : i < 40 ? 2 : 3;
@@ -257,10 +259,12 @@ int main(void) {
     }
     check(!esim_set_place(sim, (esim_place_t)9), "a place that isn't there is refused");
     esim_set_sound(sim, ESIM_SOUND_GAME);
-    check(car_heard(20, 0, 2) == 0, "without the rest of the car nothing changes");
-    check(car_heard(0, 1, 0) < 0.001f, "it is silent when it stands still");
-    check(car_heard(20, 0.6f, 0) > 0.01f && car_heard(20, 1, 0) < 0.4f, "gears, tyres and wind are heard");
-    check(car_heard(20, 0.6f, 1.5f) > car_heard(20, 0.6f, 0), "tyres that slide are louder");
+    check(car_heard(20, 0, 0, 2, 0) == 0, "without the rest of the car nothing changes");
+    check(car_heard(0, 1, 1, 0, 0) < 0.001f, "it is silent when it stands still");
+    check(car_heard(20, 0.6f, 0.6f, 0, 0) > 0.01f && car_heard(20, 1, 1, 0, 0) < 0.4f, "gears and tyres are heard");
+    check(car_heard(20, 0.6f, 0, 0, 0) > 0.005f && car_heard(20, 0, 0.6f, 0, 0) > 0.0005f, "each has its own loudness");
+    check(car_heard(30, 0, 0, 0, 0.6f) > 0.003f && car_heard(0, 0, 0, 0, 1) < 0.001f, "the wind has its own loudness");
+    check(car_heard(20, 0.6f, 0.6f, 1.5f, 0) > car_heard(20, 0.6f, 0.6f, 0, 0), "tyres that slide are louder");
     check(esim_create(0) == NULL, "no sample rate gives no handle");
     check(!esim_load_preset(sim, "no_such_engine"), "an unknown preset is refused");
     check(!esim_load_json(sim, "{ not json"), "broken JSON is refused");

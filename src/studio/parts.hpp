@@ -8,7 +8,7 @@
 namespace ngen {
 
 struct Slider {
-	const char *name, *about;
+	const char *name, *about; // Its name, and its key in explain.inc.
 	double low, high;
 	const char *format; // What the number looks like. Shares are shown as percent.
 	double scale;       // From the number to what is shown.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ngen {
 
@@ -52,16 +53,18 @@ float CarSound::road(Ear &ear, float rate, float squeal_hz) {
 	const float tone = 700 + 500 * std::min(fast, 1.5f);
 	const float hiss = ear.road_high.pass(white - ear.road_low.pass(white, part_of(450, rate)), part_of(tone, rate));
 	const float drum = ear.deep_high.pass(other - ear.deep_low.pass(other, part_of(45, rate)), part_of(150, rate));
-	float sound = rolls * ((0.25f - 0.16f * seat) * hiss + (0.13f + 0.55f * seat) * drum);
+	float sound = tyres_now * rolls * ((0.25f - 0.16f * seat) * hiss + (0.13f + 0.55f * seat) * drum);
 
 	// --- The wind. Its noise grows with a high power of the speed, and it never blows evenly.
-	const float gust = 1 + std::clamp(ear.gust.pass(noise(), part_of(1.5f, rate)) * std::sqrt(rate / 1.5f) * 0.45f, -0.6f, 0.9f);
-	const float air = ear.wind_high.pass(other - ear.wind_low.pass(other, part_of(160, rate)), part_of(350 + 350 * fast, rate));
-	sound += fast * fast * std::min(fast, 1.6f) * gust * (0.16f + 0.05f * seat) * ear.wind_top.pass(air, part_of(1800, rate));
+	if (wind_now > 0) {
+		const float gust = 1 + std::clamp(ear.gust.pass(noise(), part_of(1.5f, rate)) * std::sqrt(rate / 1.5f) * 0.45f, -0.6f, 0.9f);
+		const float air = ear.wind_high.pass(other - ear.wind_low.pass(other, part_of(160, rate)), part_of(350 + 350 * fast, rate));
+		sound += wind_now * fast * fast * std::min(fast, 1.6f) * gust * (0.16f + 0.05f * seat) * ear.wind_top.pass(air, part_of(1800, rate));
+	}
 
 	// --- Tyres that slide hold on and let go some hundred times a second, never quite evenly.
 	const float slides = std::clamp((slip - 0.92f) / 0.35f, 0.0f, 1.0f);
-	if (slides > 0) {
+	if (slides > 0 && tyres_now > 0) {
 		const float moves = std::min(1.0f, 0.25f + speed / 8);
 		ear.wander += (noise() * std::sqrt(rate / 14) - ear.wander) * part_of(14, rate);
 		const float hz = squeal_hz * (1 + 0.05f * std::clamp(ear.wander, -2.5f, 2.5f)) * (1.1f - 0.2f * slides);
@@ -70,12 +73,12 @@ float CarSound::road(Ear &ear, float rate, float squeal_hz) {
 		const float turn = 2 * PI * ear.squeal, rough = 1 + 0.5f * std::clamp(ear.wander, -1.5f, 1.5f);
 		const float cry = std::sin(turn + 0.8f * std::sin(turn)) + 0.35f * std::sin(2 * turn + 1.1f) + 0.12f * std::sin(3 * turn);
 		const float skid = ear.skid_high.pass(white - ear.skid_low.pass(white, part_of(500, rate)), part_of(1500, rate));
-		sound += slides * moves * (1 - 0.6f * seat) * (0.028f * rough * cry + 0.22f * skid);
+		sound += tyres_now * slides * moves * (1 - 0.6f * seat) * (0.028f * rough * cry + 0.22f * skid);
 	}
 	return sound;
 }
 
-void CarSound::add(const CarState &wanted, float loud, float rate, float *out, int count, float *right) {
+void CarSound::add(const CarState &wanted, float rate, float *out, int count, float *right) {
 	if (!started) {
 		started = true;
 		place = wanted.place;
@@ -101,8 +104,13 @@ void CarSound::add(const CarState &wanted, float loud, float rate, float *out, i
 	}
 	if (way)
 		last_way = way;
-	if (loud <= 0 && loud_now < 1e-4f) {
-		loud_now = 0;
+	bool silent = true;
+	for (const auto &[wish, now] : { std::pair<float, float *>{ tyres, &tyres_now }, { gears, &gears_now }, { wind, &wind_now } }) {
+		if (wish <= 0 && *now < 1e-4f)
+			*now = 0;
+		silent = silent && wish <= 0 && *now <= 0;
+	}
+	if (silent) {
 		speed = wanted.speed, turns = wanted.wheel_turns, seat = wanted.seat;
 		hit = 0, second_in = -1;
 		return;
@@ -118,7 +126,9 @@ void CarSound::add(const CarState &wanted, float loud, float rate, float *out, i
 		pull += (wanted.pull - pull) * quicker;
 		slip += (std::min(wanted.slip, 1.6f) - slip) * grips;
 		seat += (wanted.seat - seat) * quick;
-		loud_now += (loud - loud_now) * quick;
+		tyres_now += (tyres - tyres_now) * quick;
+		gears_now += (gears - gears_now) * quick;
+		wind_now += (wind - wind_now) * quick;
 		mesh += ((wanted.ratio > 0 ? 1.0f : 0.0f) - mesh) * quicker;
 
 		// --- Teeth. Each one that takes over from the last bends a little, so it sings louder the harder it works.
@@ -149,16 +159,16 @@ void CarSound::add(const CarState &wanted, float loud, float rate, float *out, i
 			for (size_t m = 0; m < metal.size(); m++)
 				thud += L[m] * metal[m].pass(blow, HZ[m], S[m], rate);
 		}
-		const float gears = (0.5f + 0.9f * seat) * whine + (0.0017f + 0.0022f * seat) * thud;
+		const float box_sound = gears_now * ((0.5f + 0.9f * seat) * whine + (0.0017f + 0.0022f * seat) * thud);
 
 		// --- One pair of wheels for each ear. The gearbox is at the engine, see RealVoice::sample().
 		const float one = road(ears[0], rate, 690), two = road(ears[1], rate, 795);
 		if (right) {
 			const float aside = 0.2f * (1 - seat);
-			out[i] = std::clamp(out[i] + loud_now * (0.8f * one + 0.2f * two + (1 - aside) * gears), -1.0f, 1.0f);
-			right[i] = std::clamp(right[i] + loud_now * (0.8f * two + 0.2f * one + (1 + aside) * gears), -1.0f, 1.0f);
+			out[i] = std::clamp(out[i] + 0.8f * one + 0.2f * two + (1 - aside) * box_sound, -1.0f, 1.0f);
+			right[i] = std::clamp(right[i] + 0.8f * two + 0.2f * one + (1 + aside) * box_sound, -1.0f, 1.0f);
 		} else {
-			out[i] = std::clamp(out[i] + loud_now * (0.5f * (one + two) + gears), -1.0f, 1.0f);
+			out[i] = std::clamp(out[i] + 0.5f * (one + two) + box_sound, -1.0f, 1.0f);
 		}
 	}
 }
