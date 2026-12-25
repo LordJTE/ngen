@@ -245,8 +245,10 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 // How loud the turbo is beside the engine, 0 to 1.
 EMSCRIPTEN_KEEPALIVE void ngen_turbo(float loud) { world.turbo_loud = std::clamp(loud, 0.0f, 1.0f); }
 
-// How loud the gearbox, the tyres, the road and the wind are, 0 to 1.
+// How loud the gearbox, the tyres and the road are, 0 to 1.
 EMSCRIPTEN_KEEPALIVE void ngen_car(float loud) { world.car_loud = std::clamp(loud, 0.0f, 1.0f); }
+// And the wind, which is off until somebody wants it.
+EMSCRIPTEN_KEEPALIVE void ngen_wind(float loud) { world.rest.wind = std::clamp(loud, 0.0f, 1.0f); }
 
 // How much of the recordings is heard in sound 2.
 EMSCRIPTEN_KEEPALIVE void ngen_recordings(float share) { world.recordings = std::clamp(share, 0.0f, 1.0f); }
