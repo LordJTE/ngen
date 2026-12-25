@@ -233,7 +233,8 @@ struct esim_handle {
 		wishes.set(engine, controls.seat_blend);
 	}
 
-	void render(float *out, int frames) {
+	// With right it is stereo, and out is the left ear.
+	void render(float *out, int frames, float *right = nullptr) {
 		const ngen::DenormalGuard guard;
 		if (std::unique_lock<std::mutex> inside(engine_door, std::try_to_lock); inside && !retired) {
 			// The owner frees the old one. That could take too long here.
@@ -250,21 +251,25 @@ struct esim_handle {
 		}
 		if (!playing) {
 			std::fill(out, out + frames, 0.0f);
+			if (right)
+				std::fill(right, right + frames, 0.0f);
 			return;
 		}
 		playing->set_recordings(wishes.recordings);
-		playing->towards(now, wishes.get(), out, frames, loud);
+		playing->towards(now, wishes.get(), out, frames, loud, right);
 		for (int done = 0; done < frames && leaving && leaving_part > 0;) {
-			float under[256];
+			float under[256], under_right[256];
 			const int count = std::min(256, frames - done);
-			leaving->towards(leaving_now, wishes.get(), under, count, leaving_loud);
+			leaving->towards(leaving_now, wishes.get(), under, count, leaving_loud, right ? under_right : nullptr);
 			for (int i = 0; i < count; i++) {
 				leaving_part = leaving->broken() ? 0 : std::max(0.0f, leaving_part - 5 / rate);
 				out[done + i] = std::clamp(out[done + i] + under[i] * leaving_part, -1.0f, 1.0f);
+				if (right)
+					right[done + i] = std::clamp(right[done + i] + under_right[i] * leaving_part, -1.0f, 1.0f);
 			}
 			done += count;
 		}
-		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames);
+		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames, right);
 		if (playing->broken())
 			broken = true;
 		playing->gas().snapshot(heard);
@@ -485,6 +490,11 @@ void esim_step_physics(esim_handle_t *ctx, float dt_sec) {
 void esim_render_audio(esim_handle_t *ctx, float *mono_out, int32_t frame_count) {
 	if (ctx && mono_out && frame_count > 0)
 		ctx->render(mono_out, frame_count);
+}
+
+void esim_render_audio_stereo(esim_handle_t *ctx, float *left_out, float *right_out, int32_t frame_count) {
+	if (ctx && left_out && right_out && frame_count > 0)
+		ctx->render(left_out, frame_count, right_out);
 }
 
 void esim_get_telemetry(esim_handle_t *ctx, esim_telemetry_t *out_tel) {

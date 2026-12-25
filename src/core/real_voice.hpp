@@ -26,13 +26,16 @@ struct RealMix {
 	float scatter = 1;    // What the silencer and the engine bay smear out, so that an idle is no row of ticks.
 	// How much of the pipe and the street is a recording of a real one, see recordings.hpp.
 	float pipe = 1, street = 1;
+	float wide = 1;       // How far things are apart in stereo.
 };
 
 class RealVoice {
 public:
 	// False when it can't be played. A spec without real_top gets a rough loudness, see calibrate_real().
 	bool load(const EngineSpec &spec, float rate);
-	void play(const live::Controls &wanted, float *out, int count);
+	// With right it plays in stereo, and out is the left ear. Both ears together are the sound without it, so
+	// nothing gets lost on a phone with one speaker.
+	void play(const live::Controls &wanted, float *out, int count, float *right = nullptr);
 	bool broken = false;
 	RealMix mix;
 	// Plays the exhaust through recordings of real things instead of made up echoes. Set it before load().
@@ -96,9 +99,14 @@ private:
 	bool started = false;
 	float starter(const live::Sources &now);
 
+	// What the left ear hears more than the right one, before it is evened out.
+	Low side_rush_low, side_rush_high, side_rush_dark, side_low, side_lower, side_band_low, side_band_high;
+	uint64_t side_luck = 0xD1B54A32D192ED03ull; // Of its own, so that stereo changes nothing else.
+
 	float noise(); // Evenly spread, -1 to 1.
-	float made_up_room(float dry, float seat);
-	float sample(const live::Controls &wanted);
+	float side_noise();
+	float made_up_room(float dry, float seat, float &side);
+	float sample(const live::Controls &wanted, float *right);
 };
 
 // Runs the voice to find voice.real_top. About a second of work for one core.

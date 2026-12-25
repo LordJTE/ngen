@@ -154,6 +154,11 @@ NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
 NGEN_API void esim_set_controls(esim_handle_t* ctx, const esim_controls_t* controls);
 NGEN_API void esim_step_physics(esim_handle_t* ctx, float dt_sec);
 NGEN_API void esim_render_audio(esim_handle_t* ctx, float* mono_out, int32_t frame_count);
+/* The same with a left and a right ear, each in its own array: call one of the two, not both. The exhaust, the
+   engine and the echoes then come from different sides, as if you stand beside the back of the car. Both ears
+   together are what the other one plays. Only the realistic sounds have sides. A game that places the car in
+   its own world should keep to mono, or it is placed twice. */
+NGEN_API void esim_render_audio_stereo(esim_handle_t* ctx, float* left_out, float* right_out, int32_t frame_count);
 
 NGEN_API int esim_get_engine_info(esim_handle_t* ctx, esim_engine_info_t* out_info);
 /* Torque at full gas, held at each speed. Returns how many points there are, at most max_points. */

@@ -35,10 +35,22 @@ inline float loudness_for(const live::Controls &c) {
 	return share * share * (3 - 2 * share);
 }
 
+// Gunkride's sound has no sides, so both ears hear the same.
+inline void play_some(live::Engine &engine, const live::Controls &now, float *out, int count, float *right) {
+	engine.play(now, out, count);
+	if (right)
+		std::copy(out, out + count, right);
+}
+template <class Voice>
+inline void play_some(Voice &engine, const live::Controls &now, float *out, int count, float *right) {
+	engine.play(now, out, count, right);
+}
+
 // Moves evenly from what it did to what is wanted, in steps of 32 samples like Gunkride's ahead.cpp.
 // Loud belongs to the engine and starts at 1.
+// With right it plays in stereo, and out is the left ear.
 template <class Voice> // live::Engine or RealVoice.
-inline void play_towards(Voice &engine, live::Controls &now, const live::Controls &wanted, float *out, int frames, float &loud) {
+inline void play_towards(Voice &engine, live::Controls &now, const live::Controls &wanted, float *out, int frames, float &loud, float *right = nullptr) {
 	const float rpm = now.rpm, gas = now.gas, boost = now.boost_bar, seat = now.seat;
 	now = wanted;
 	now.rpm = rpm, now.gas = gas, now.boost_bar = boost, now.seat = seat;
@@ -50,12 +62,14 @@ inline void play_towards(Voice &engine, live::Controls &now, const live::Control
 		now.boost_bar += (wanted.boost_bar - now.boost_bar) * part;
 		now.seat += (wanted.seat - now.seat) * part;
 		const float before = loudness_for(now);
-		engine.play(now, out + done, next);
+		play_some(engine, now, out + done, next, right ? right + done : nullptr);
 		if (loud != 1 || before != 1)
 			for (int i = done; i < done + next; i++) {
 				// Over about 20 ms, so that a start or a stall never clicks.
 				loud += (before - loud) * 0.001f;
 				out[i] *= loud;
+				if (right)
+					right[i] *= loud;
 			}
 		if (before == 1 && loud > 0.999f)
 			loud = 1;

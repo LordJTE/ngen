@@ -50,7 +50,7 @@ struct World {
 
 World world;
 std::string answer;
-std::vector<float> samples, shown, corners;
+std::vector<float> samples, other_ear, shown, corners; // Samples are for the left ear.
 
 const char *say(std::string text) {
 	answer = std::move(text);
@@ -305,27 +305,31 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	const int count = int(world.left);
 	world.left -= count;
 	samples.resize(size_t(count));
+	other_ear.resize(size_t(count));
 	world.sound->set_recordings(world.recordings);
-	world.sound->towards(world.now, ngen::controls_from(engine, world.seat), samples.data(), count, world.loud);
+	world.sound->towards(world.now, ngen::controls_from(engine, world.seat), samples.data(), count, world.loud, other_ear.data());
 	if (world.leaving) {
-		static std::vector<float> under;
+		static std::vector<float> under, under_other;
 		under.resize(size_t(count));
-		world.leaving->towards(world.leaving_now, ngen::controls_from(engine, world.seat), under.data(), count, world.leaving_loud);
+		under_other.resize(size_t(count));
+		world.leaving->towards(world.leaving_now, ngen::controls_from(engine, world.seat), under.data(), count, world.leaving_loud, under_other.data());
 		for (int i = 0; i < count && world.leaving_part > 0; i++) {
 			world.leaving_part = std::max(0.0f, world.leaving_part - 4.0f / float(world.rate));
-			samples[size_t(i)] += under[size_t(i)] * world.leaving_part * (world.leaving->broken() ? 0 : 1);
-			samples[size_t(i)] = std::clamp(samples[size_t(i)], -1.0f, 1.0f);
+			const float part = world.leaving->broken() ? 0 : world.leaving_part;
+			samples[size_t(i)] = std::clamp(samples[size_t(i)] + under[size_t(i)] * part, -1.0f, 1.0f);
+			other_ear[size_t(i)] = std::clamp(other_ear[size_t(i)] + under_other[size_t(i)] * part, -1.0f, 1.0f);
 		}
 		if (world.leaving_part <= 0)
 			world.leaving.reset();
 	}
-	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count);
+	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data());
 	calm = std::min(calm, 1 << 28) + count;
 	if (world.sound->broken()) {
 		breaks++;
 		const bool again = calm < 2 * world.rate;
 		calm = 0;
 		std::fill(samples.begin(), samples.end(), 0.0f);
+		std::fill(other_ear.begin(), other_ear.end(), 0.0f);
 		try {
 			// Once is bad luck. Parts that are too wild for the realistic sounds may still work in Gunkride's.
 			start_sound(false, again ? ngen::Sound::Gunkride : world.which);
@@ -340,6 +344,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 EMSCRIPTEN_KEEPALIVE int ngen_breaks() { return breaks; }
 
 EMSCRIPTEN_KEEPALIVE const float *ngen_samples() { return samples.data(); }
+EMSCRIPTEN_KEEPALIVE const float *ngen_right() { return other_ear.data(); } // As many again.
 
 // Everything that moves on the screen, as one row of numbers: first 18 of the car, then 5 for each
 // cylinder, then for each pipe its kinds, ends, length, area, the number of cells and their pressures.
