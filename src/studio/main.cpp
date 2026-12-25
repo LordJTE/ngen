@@ -156,7 +156,16 @@ int main(int count, char **words) {
 						SDL_Delay(10);
 					if (frame == built_at + 200) snap("own"), app->show_plot(1), app->show_panel(3);
 					if (frame == built_at + 260) {
-						snap("health");
+						// Off, and on again in first gear, where the wheels hold the engine.
+						snap("health"), app->pretend(0, 0), app->put_in(1), app->turn_key();
+					}
+					if (frame == built_at + 380) {
+						if (!app->telemetry().stalled)
+							puts("the key doesn't stop it"), result = 1;
+						app->turn_key();
+					}
+					if (frame == built_at + 620) {
+						snap("started");
 						printf("frames: %.1f ms of work each, the slowest %.1f ms\n", total / (frame - 5) * 1000, slowest * 1000);
 						running = 0;
 					}

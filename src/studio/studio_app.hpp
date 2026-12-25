@@ -32,6 +32,8 @@ public:
 	// For --tour, which plays by itself.
 	void pretend(double gas_, double brake_) { fake_gas = gas_, fake_brake = brake_; }
 	void choose(const std::string &name);
+	void turn_key(); // Starts the engine, or stops it.
+	void put_in(int gear) { automatic = false, hand_gear = gear; }
 	void set_part(size_t which, double value);
 	void set_sound(int which);
 	void show_plot(int which) { ask_plot = which; }
@@ -93,6 +95,7 @@ private:
 	int sound = ESIM_SOUND_REALISTIC;
 	float recordings = 1, turbo = 0.6f;
 	bool inside = false, automatic = true, ignition = true, antilag = true;
+	bool starting = false, clutch_down = false;
 	int hand_gear = 1;
 	bool backwards = false, mouse_hand = false;
 	double gas = 0, brake = 0, mouse_gas = 0, mouse_brake = 0, fake_gas = -1, fake_brake = -1;
