@@ -198,6 +198,20 @@ int main(void) {
         check(off < 0.06f, "both ears together are the mono sound");
         check(sound == ESIM_SOUND_GAME ? apart < 0.2f : apart > 0.05f, "the ears hear different things");
     }
+    esim_set_sound(sim, ESIM_SOUND_RECORDED);
+    esim_load_preset(sim, "red_bull_rb1");
+    for (sound = ESIM_PLACE_TUNNEL; sound >= ESIM_PLACE_STREET; sound--) {
+        static float block[RATE / 2];
+        int k, fine = 1;
+        check(esim_set_place(sim, (esim_place_t)sound), "another place");
+        esim_step_physics(sim, 0.02f);
+        esim_render_audio(sim, block, RATE / 2);
+        for (k = 0; k < RATE / 2; k++)
+            fine = fine && block[k] >= -1 && block[k] <= 1;
+        check(fine, "it plays there");
+    }
+    check(!esim_set_place(sim, (esim_place_t)9), "a place that isn't there is refused");
+    esim_set_sound(sim, ESIM_SOUND_GAME);
     check(car_heard(20, 0, 2) == 0, "without the rest of the car nothing changes");
     check(car_heard(0, 1, 0) < 0.001f, "it is silent when it stands still");
     check(car_heard(20, 0.6f, 0) > 0.01f && car_heard(20, 1, 0) < 0.4f, "gears, tyres and wind are heard");

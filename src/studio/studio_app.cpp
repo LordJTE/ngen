@@ -85,6 +85,7 @@ bool StudioApp::start(bool silent, std::string &why) {
 		load_saved();
 	audio.volume = volume;
 	esim_set_recordings(sim, recordings);
+	esim_set_place(sim, esim_place_t(place));
 	esim_set_turbo_sound(sim, turbo);
 	esim_set_car_sound(sim, rest_of_car);
 	set_sound(sound);
@@ -315,7 +316,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "car", rest_of_car }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "car", rest_of_car }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -344,6 +345,7 @@ void StudioApp::load_saved() {
 		// It used to be a switch with two sides.
 		sound = std::clamp(saved.value("sound", int(saved.value("realistic", true))), 0, 2);
 		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
+		place = std::clamp(saved.value("place", place), 0, 2);
 		turbo = std::clamp(saved.value("turbo", turbo), 0.0f, 1.0f);
 		rest_of_car = std::clamp(saved.value("car", rest_of_car), 0.0f, 1.0f);
 		inside = saved.value("inside", inside);
@@ -526,6 +528,16 @@ void StudioApp::sound_tab() {
 			save();
 		return moved;
 	};
+	static const char *const PLACES[] = { "On a street", "In a parking garage", "In a tunnel" };
+	if (sound == ESIM_SOUND_RECORDED && ImGui::BeginCombo("##place", PLACES[place])) {
+		for (int i = 0; i < 3; i++)
+			if (ImGui::Selectable(PLACES[i], i == place)) {
+				place = i;
+				esim_set_place(sim, esim_place_t(place));
+				save();
+			}
+		ImGui::EndCombo();
+	}
 	if (sound == ESIM_SOUND_RECORDED && share("Real recordings", "None sounds like the realistic sound.", recordings))
 		esim_set_recordings(sim, recordings);
 	if (built.turbo.boost_bar > 0 && share("Turbo sound", "Its whistle, and the air it lets out when you lift.", turbo))

@@ -49,8 +49,8 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 #sliders,.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:2px 28px}
 label{display:grid;grid-template-columns:1fr auto}
 label b{font-weight:700}
-#plan select{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b1716' stroke-width='2'/%3E%3C/svg%3E");color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);min-width:0;height:40px;margin:3px 0;padding-block:0}
-#plan label:has(select){align-items:center;gap:10px;grid-template-columns:1fr 1.4fr}
+#plan select,#place{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b1716' stroke-width='2'/%3E%3C/svg%3E");color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);min-width:0;height:40px;margin:3px 0;padding-block:0}
+#plan label:has(select),#mix label:has(select){align-items:center;gap:10px;grid-template-columns:1fr 1.4fr}
 input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ground);touch-action:pan-y}
 footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:10px;height:clamp(118px,25vh,210px)}
 .pedal{position:relative;overflow:hidden;border-radius:12px;background:var(--steel);color:var(--ink);touch-action:none;cursor:pointer;display:grid;place-items:end center;padding-bottom:12px;font-weight:700;font-size:20px;box-shadow:inset 0 -6px 0 #0003}
@@ -108,12 +108,12 @@ h1{display:none}
 <p class="note" id="how"></p>
 </section>
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
-<div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
+<div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="place">Place<select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
 <div id="sliders"></div>
 <div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
 <p class="note" id="tuned">Changes play right away. The dyno then measures the engine again.</p>
-<p class="note">The sound with real recordings plays the simulated engine through a metal pipe recorded by newagesoup (CC0), and a street and a car cabin from the <a href="https://mcdermottlab.mit.edu/Reverb/IR_Survey.html" target="_blank" rel="noopener">MIT IR Survey</a> by J. Traer and J. H. McDermott (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, shortened and evened out).</p>
+<p class="note">The sound with real recordings plays the simulated engine through a metal pipe recorded by newagesoup (CC0), and the places and a car cabin from the <a href="https://mcdermottlab.mit.edu/Reverb/IR_Survey.html" target="_blank" rel="noopener">MIT IR Survey</a> by J. Traer and J. H. McDermott (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, shortened and evened out).</p>
 </section>
 </main>
 <footer>
@@ -144,7 +144,7 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6, car: 0.6 };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6, car: 0.6, place: 0 };
 const SOUNDS = ['Gunkride', 'realistic', 'real recordings'];
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
 // It used to be a switch with two sides.
@@ -267,6 +267,8 @@ function toggles() {
 		$(id).value = saved[id];
 		$(id).parentNode.querySelector('b').textContent = saved[id] > 0 ? Math.round(saved[id] * 100) + '%' : 'off';
 	}
+	$('place').parentNode.hidden = saved.sound != 2;
+	$('place').value = saved.place;
 	$('down').textContent = saved.automatic ? 'R / N' : 'Down';
 	$('up').textContent = saved.automatic ? 'N / D' : 'Up';
 }
@@ -282,6 +284,7 @@ $('sound').onclick = async () => {
 	const { error } = await player.ask('sound', { sound: saved.sound });
 	if (error) { saved.sound = 0; save(); toggles(); await player.ask('sound', { sound: 0 }); trouble("This engine can't play the realistic sounds."); }
 };
+$('place').onchange = e => { saved.place = +e.target.value; save(); player.ask('place', { place: saved.place }); };
 for (const id of ['turbo', 'car', 'recordings'])
 	$(id).oninput = e => { saved[id] = +e.target.value; save(); toggles(); player.ask(id, { share: saved[id] }); };
 $('key').onclick = () => {
@@ -838,6 +841,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	for (const name of ['own', ...answer.presets.map(p => p.name)]) $('engine').add(new Option(TITLES[name] ?? name, name, false, name == saved.name));
 	// The heaviest engine picks the rate, so that none of them stutters.
 	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
+	await player.ask('place', { place: saved.place });
 	await player.ask('sound', { sound: saved.sound });
 	for (const id of ['turbo', 'car', 'recordings']) await player.ask(id, { share: saved[id] });
 	toggles();

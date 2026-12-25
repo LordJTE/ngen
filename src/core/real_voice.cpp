@@ -105,10 +105,12 @@ float RealVoice::Scatter::pass(float in) {
 bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	const RealMix kept = mix;
 	const bool kept_recorded = recorded;
+	const Place kept_where = where;
 	const float kept_recordings = recordings;
 	*this = RealVoice();
 	mix = kept;
 	recorded = kept_recorded;
+	where = kept_where;
 	recordings = kept_recordings;
 	rate = new_rate;
 	if (!gas.load(make_real_recipe(spec), rate))
@@ -167,9 +169,27 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 		pipe_loud[1] = mix.pipe * 0.32f * boxed;
 		// What came straight at the microphone is the engine itself, so that is left out.
 		const size_t straight = size_t(0.0015f * rate) + Convolver::LATE;
-		place.add(play_back(STREET, rate, 1, straight));
+		// How loud the walls are beside the sound that comes straight, and how long a big room rings: the time
+		// until a millionth of it is left, as measured in the recording.
+		struct Room {
+			const Recording &recording;
+			float walls, ground, seconds;
+		};
+		const Room rooms[3] = { { STREET, 1.2f, 0.35f, 0 }, { GARAGE, 0.75f, 0.45f, 1.0f }, { TUNNEL, 0.38f, 0.5f, 1.3f } };
+		const Room &room = rooms[size_t(where)];
+		walls_loud = room.walls, ground_loud = room.ground;
+		if (room.seconds > 0) {
+			const float metres_there[8] = { 9.7f, 12.1f, 14.3f, 17.9f, 20.3f, 23.9f, 27.1f, 31.3f };
+			for (size_t i = 0; i < tail.size(); i++) {
+				tail[i].line.assign(size_t(metres_there[i] / 343 * rate) | 1, 0);
+				tail_keeps[i] = std::pow(10.0f, -3 * metres_there[i] / 343 / room.seconds);
+			}
+			// As much as the recording still had when it was cut.
+			tail_loud = std::pow(10.0f, -3 * 0.24f / room.seconds);
+		}
+		place.add(play_back(room.recording, rate, 1, straight));
 		place.add(play_back(CABIN, rate, 1, straight));
-		place.add(from_around(play_back(STREET, rate, 1, straight), rate), true);
+		place.add(from_around(play_back(room.recording, rate, 1, straight), rate), true);
 		place.add(from_around(play_back(CABIN, rate, 1, straight), rate), true);
 	}
 	return true;
@@ -201,6 +221,23 @@ float RealVoice::made_up_room(float dry, float seat, float &side) {
 	// revs fall, louder ones beat against the new note and chop it up.
 	side += (0.035f - 0.015f * seat) * 1.6f * around;
 	return 0.28f * first + 0.14f * second + (0.035f - 0.015f * seat) * far;
+}
+
+float RealVoice::ring_on(float in, float &side) {
+	float sum = 0, far = 0, around = 0;
+	std::array<float, 8> back;
+	for (size_t i = 0; i < tail.size(); i++) {
+		back[i] = tail_keeps[i] * tail[i].dull.pass(tail[i].line[tail[i].at], part_of(5000, rate));
+		sum += back[i];
+	}
+	for (size_t i = 0; i < tail.size(); i++) {
+		tail[i].line[tail[i].at] = in + back[i] - 0.25f * sum;
+		tail[i].at = (tail[i].at + 1) % tail[i].line.size();
+		far += (i & 1 ? -1.0f : 1.0f) * back[i];
+		around += (i & 2 ? -1.0f : 1.0f) * back[i];
+	}
+	side += tail_loud * 0.6f * around;
+	return tail_loud * 0.6f * far;
 }
 
 float RealVoice::starter(const live::Sources &now) {
@@ -338,11 +375,14 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 		// --- The street, about as loud as it was recorded: any louder, and it chops up falling revs. In the
 		// seat it is the cabin that rings.
 		const float street = heard * mix.street;
-		const float walls = street * 1.2f * (1 - 0.8f * wanted.seat), cabin = street * 0.45f * wanted.seat;
+		const float walls = street * walls_loud * (1 - 0.8f * wanted.seat), cabin = street * 0.45f * wanted.seat;
 		const float loud_place[4] = { walls, cabin, right ? walls : 0, right ? cabin : 0 };
-		sound = dry + place.pass(dry, loud_place, &side);
+		const float echoes = place.pass(dry, loud_place, &side);
+		sound = dry + echoes;
+		if (tail_loud > 0)
+			sound += ring_on(echoes, side);
 		// The recordings have no low notes. Those come back from the ground as one with the engine.
-		sound += heard * 0.35f * street_ground.pass(dry, part_of(250, rate));
+		sound += heard * ground_loud * street_ground.pass(dry, part_of(250, rate));
 		// The made up echoes always listen, so that they are there when they are asked for.
 		float around = 0;
 		sound += (1 - heard) * mix.room * made_up_room(dry, wanted.seat, around);
