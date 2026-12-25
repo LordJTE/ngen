@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "pipe_gas.hpp"
+
 namespace live {
 
 // What the driver does, for the next stretch of sound.
@@ -31,8 +33,7 @@ struct Pipe {
 	float dx = 0, area = 0, wall = 0, rub = 0, soak = 0;
 	char kind[2] = {};
 	int to[2] = {};
-	std::vector<float> r, m, e, f0, f1, f2;
-	std::vector<float> slow; // The steady part of the flow, which the wool lets through.
+	int first = 0; // Where its cells start in the lists of PipeGas.
 };
 struct Volume { float litres = 0, mass = 0, energy = 0, wall = 0, walls = 0, dm = 0, de = 0, push = 0; bool fixed = false; };
 struct Cylinder {
@@ -41,8 +42,12 @@ struct Cylinder {
 	int64_t cycle = -1;
 	bool lit = false;
 };
-struct Gap { int a = 0, b = 0; float closed = 0, open = 0; };
-struct Mouth { float q = 0, u = 0, last = 0, press = 0, density = 1, near = 0, far = 0, area = 0, gain = 0; };
+struct Gap {
+	int a = 0, b = 0;
+	float closed = 0, open = 0;
+	float gas = -1, area = 0; // How far it is open, and the pedal that this is for.
+};
+struct Mouth { float q = 0, u = 0, last = 0, press = 0, density = 1, near = 0, far = 0, area = 0, gain = 0, slow = 0, wide = 0; };
 
 // A lot of small bells that ring together.
 struct Bells {
@@ -140,6 +145,7 @@ private:
 	int pop_at = -1;
 
 	std::vector<Pipe> pipes;
+	PipeGas pipe_gas;
 	std::vector<Volume> volumes;
 	std::vector<Cylinder> cylinders;
 	std::vector<Gap> gaps;
@@ -161,10 +167,17 @@ private:
 	float band_low = 0, band_high = 0, rumble = 0, low_in = 0, low_out = 0, low_in2 = 0, low_out2 = 0, dull[3] = {}, mean = 0, seat_low = 0, rasp_power = 0;
 	float click = 0, fade_in = 0, steep_at = 1, starter = 0;
 
+	float follow_crank = 0, follow_rush = 0, loud_rush = 0, cools = 1; // See get_ready().
+
+	// In engine_step.cpp.
 	float random();
+	float six();
 	float bell();
-	void step(const Controls &wanted, float &air, float &knock_shared);
-	void flow(Pipe &pipe);
+	void bells(Bells &to, int notes, float low, float high, float lasts, float dark);
+	static float valve(float at, float from, float to, float snap);
+	void get_ready();
+	// Without air it leaves out what only sample() hears.
+	void step(const Controls &wanted, float *air, float &knock_shared);
 	float sample(const Controls &wanted);
 };
 
