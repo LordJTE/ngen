@@ -24,11 +24,12 @@ func _physics_process(_delta: float) -> void:
 That is all. It reads the speed of the car, and sets its `engine_force` for the wheels with **Use As Traction**. The
 front of the car has to be on its +Z side, as Godot's vehicles have it. The brakes and the steering stay yours.
 
-For another kind of car, turn off **Drives Vehicle**, set `speed` in metres per second, and use `wheel_torque`.
+For another kind of car, turn off **Drives Vehicle**, set `speed` in metres per second, and use `wheel_torque`. Set `tyre_slip`
+too if you want the tyres to squeal: from about 0.9 they start, and above 1 they slide.
 
 | | |
 |---|---|
-| To set | `preset`, `sound` (0 Gunkride, 1 realistic, 2 with real recordings), `recordings` (how much of them, 0 to 1), `turbo_sound` (how loud it is, 0 to 1), `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition` |
+| To set | `preset`, `sound` (0 Gunkride, 1 realistic, 2 with real recordings), `recordings` (how much of them, 0 to 1), `place` (where those are heard: 0 a street, 1 a parking garage, 2 a tunnel), `turbo_sound` (how loud it is, 0 to 1), `car_sound` (the same for the gears, tyres and wind; 0 if your game has its own), `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition` |
 | To read | `rpm`, `current_gear`, `boost`, `torque`, `wheel_torque`, `coolant`, `afr`, `exhaust_flash`, `stalled` |
 | To call | `NgenEngine.get_presets()`, `get_info()`, `get_dyno()`, `get_cylinders()`, `get_json()`, `tune_json()`, `load_json()`, `restart()` |
 
