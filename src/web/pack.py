@@ -5,6 +5,7 @@
 
 import json
 import os
+import re
 import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -13,6 +14,12 @@ here = os.path.dirname(os.path.abspath(__file__))
 def read(path):
     with open(path, encoding="utf-8") as file:
         return file.read()
+
+
+def explained():
+    """The words that Studio shows too: from the key to a title and a text."""
+    rows = re.findall(r"^\{ (.*) \},$", read(os.path.join(here, "..", "explain.inc")), re.M)
+    return {key: [title, text] for key, title, text in (json.loads(f"[{row}]") for row in rows)}
 
 
 core, curves, out = sys.argv[1:]
@@ -24,6 +31,7 @@ parts = {
     "ENGINE3D": read(os.path.join(here, "rotary3d.js")) + read(os.path.join(here, "engine3d.js")),
     "WORKER": read(os.path.join(here, "worker.js")),
     "SPEAKER": read(os.path.join(here, "speaker.js")),
+    "EXPLAIN": "const EXPLAIN = " + json.dumps(explained(), ensure_ascii=False, separators=(",", ":")) + ";\n" + read(os.path.join(here, "explain.js")),
     "CURVES": json.dumps(json.loads(read(curves)), separators=(",", ":")),
 }
 for name, text in parts.items():
