@@ -135,6 +135,9 @@ struct DriveSpec {
 	std::vector<double> ratios{ 17.0, 12.0, 9.0, 7.2, 6.0 }; // With the final drive in it.
 	double reverse_ratio = 16.0, wheel_radius_m = 0.33;
 	double shift_up_rpm = 6900, shift_down_rpm = 5400, shift_time_s = 0.14;
+	// Where an automatic shifts with hardly any gas, and in between with more. 0 shifts at the same revs always,
+	// as in Gunkride.
+	double calm_up_rpm = 0, calm_down_rpm = 0;
 };
 
 struct EngineSpec {

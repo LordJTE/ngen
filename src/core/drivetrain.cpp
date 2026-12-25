@@ -194,6 +194,8 @@ static DriveSpec for_own_revs(const EngineSpec &spec) {
 	d.converter_stall_rpm = std::max(d.converter_stall_rpm * fast, d.idle_rpm * 1.3);
 	d.shift_up_rpm *= fast;
 	d.shift_down_rpm *= fast;
+	d.calm_up_rpm *= fast;
+	d.calm_down_rpm *= fast;
 	// Shorter gears for faster engines, so the car drives as fast in each.
 	for (double &ratio : d.ratios)
 		ratio *= fast;
@@ -544,7 +546,7 @@ static double rpm_of(double wheel_spin, double ratio) {
 	return std::fabs(wheel_spin) * ratio * RAD_TO_RPM;
 }
 
-void Gearbox::shift(double speed, double max_rpm, double wheel_spin, double delta) {
+void Gearbox::shift(double speed, double max_rpm, double wheel_spin, double gas, double delta) {
 	constexpr double LIMITER_WAIT = 0.3;
 	time_left = std::max(0.0, time_left - delta);
 	if (!automatic || neutral || reverse || time_left > 0)
@@ -553,9 +555,11 @@ void Gearbox::shift(double speed, double max_rpm, double wheel_spin, double delt
 	const bool on = rpm_of(turning, drive.ratios[gear]) > max_rpm * 0.95;
 	on_limiter = on ? on_limiter + delta : std::max(0.0, on_limiter - delta);
 	const int top = int(drive.ratios.size()) - 1;
-	if (gear < top && (rpm_of(road_spin, drive.ratios[gear]) > drive.shift_up_rpm || on_limiter > LIMITER_WAIT))
+	const double hurry = drive.calm_up_rpm > 0 ? std::pow(std::clamp(gas, 0.0, 1.0), 2) : 1;
+	const double up = drive.calm_up_rpm + (drive.shift_up_rpm - drive.calm_up_rpm) * hurry, down = drive.calm_down_rpm + (drive.shift_down_rpm - drive.calm_down_rpm) * hurry;
+	if (gear < top && (rpm_of(road_spin, drive.ratios[gear]) > up || on_limiter > LIMITER_WAIT))
 		shift_to(gear + 1);
-	else if (gear > 0 && rpm_of(road_spin, drive.ratios[gear - 1]) < drive.shift_down_rpm && rpm_of(turning, drive.ratios[gear - 1]) < drive.shift_up_rpm)
+	else if (gear > 0 && rpm_of(road_spin, drive.ratios[gear - 1]) < down && rpm_of(turning, drive.ratios[gear - 1]) < drive.shift_up_rpm)
 		shift_to(gear - 1);
 }
 
@@ -685,7 +689,7 @@ void Powertrain::step(const DriverInput &in, double delta) {
 			clutch.take_over(engine, gearbox, wheel_spin);
 	}
 	gearbox.automatic = in.automatic;
-	gearbox.shift(in.car_speed, engine.drive.max_rpm, wheel_spin, delta);
+	gearbox.shift(in.car_speed, engine.drive.max_rpm, wheel_spin, in.throttle, delta);
 
 	if (gearbox.neutral && in.load_nm != 0) {
 		// A dyno instead of a gearbox. It can stall the engine.
