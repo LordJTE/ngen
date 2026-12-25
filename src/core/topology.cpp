@@ -554,7 +554,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim, real_top)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, choke_mach, boost_full_rpm)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, boost_full_rpm, choke_mach)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DriveSpec, idle_rpm, max_rpm, peak_torque_nm, engine_braking_nm, valve_flow, cam_peak_rpm, cam_overlap, inertia, stall_rpm, converter_stall_rpm, boost_full_rpm, boost_share, shaft_inertia, shaft_rpm, taper, turbo_chatters, antilag, hard_limiter, lies_along, pop_chance, cooling, clutch_nm, ratios, reverse_ratio, wheel_radius_m, shift_up_rpm, shift_down_rpm, shift_time_s)
 
 // Only what this kind of part uses, or the files would be full of zeros.

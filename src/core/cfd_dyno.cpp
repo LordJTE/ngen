@@ -229,7 +229,7 @@ static double misses(EngineSpec &spec, const DynoTarget &target) {
 		return 1e3;
 	const EngineSpec before = spec;
 	double least = 1e3, best = before.dyno.choke_mach;
-	for (double mach = 0.36; mach < 0.905; mach += 0.02) {
+	for (double mach = 0.14; mach < 0.905; mach += 0.02) {
 		spec.dyno.choke_mach = mach;
 		CfdCurve curve = measured;
 		for (CfdPoint &p : curve.points) {
