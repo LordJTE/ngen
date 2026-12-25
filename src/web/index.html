@@ -33,10 +33,14 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 #dyno,#tune{background:var(--face);color:var(--ink);border-radius:12px;padding:14px;overflow:auto;-webkit-overflow-scrolling:touch}
 #dyno canvas{min-height:150px}
 #parts3d{touch-action:none;cursor:grab}
-#slow input{accent-color:var(--face)}
-#how3d{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--deep);border-radius:8px}
+#slow input,#damage input{accent-color:var(--face)}
+#damage{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+#damage[hidden]{display:none}
+#repair{grid-column:1/-1}
+#repair[hidden]{display:none}
+#how3d{display:grid;grid-template-columns:repeat(4,auto);gap:0;background:var(--deep);border-radius:8px}
 #how3d button{background:none;padding:0 6px}
-#how3d button[aria-pressed=true]{background:var(--face);color:var(--ink);font-weight:700}
+#how3d button[aria-pressed=true],#hurt[aria-expanded=true]{background:var(--face);color:var(--ink);font-weight:700}
 #peaks{display:flex;flex-wrap:wrap;gap:4px 28px;margin:0}
 #peaks div{display:flex;gap:8px;align-items:baseline}
 #peaks b{font-size:34px;line-height:1}
@@ -101,7 +105,8 @@ h1{display:none}
 <section id="drive" role="tabpanel" aria-labelledby="tab-drive"><p id="warn" hidden></p><canvas id="dial" role="img" aria-label="Rev counter, pistons and the pressure in the pipes"></canvas></section>
 <section id="engine-view" role="tabpanel" aria-labelledby="tab-engine" hidden>
 <canvas id="parts3d" role="img" aria-label="The engine in 3D. Drag to turn it, pinch to zoom."></canvas>
-<div class="row" id="how3d"><button type="button" data-how="whole">Whole engine</button><button type="button" data-how="cut">Cut open</button><button type="button" data-how="inside">Moving parts</button></div>
+<div class="row" id="how3d"><button type="button" data-how="whole">Whole</button><button type="button" data-how="cut">Cut open</button><button type="button" data-how="inside">Moving parts</button><button type="button" id="hurt" aria-expanded="false" aria-controls="damage">Damage</button></div>
+<div id="damage" class="sliders" hidden><label for="condition">Condition<b></b><input id="condition" type="range" min="0.05" max="1" step="0.01" value="1"></label><label for="misfire">Misfires<b></b><input id="misfire" type="range" min="0" max="0.85" step="0.01" value="0"></label><label for="radiator">Radiator<b></b><input id="radiator" type="range" min="0" max="1" step="0.01" value="1"></label><button type="button" id="repair" hidden>Repair</button></div>
 <label id="slow"><span id="slowly">20 times slower</span><b id="turning"></b><input id="pace" type="range" min="0" max="100" value="43" aria-label="Slow motion"></label>
 </section>
 <section id="dyno" role="tabpanel" aria-labelledby="tab-dyno" hidden>
@@ -290,6 +295,21 @@ $('sound').onclick = async () => {
 	if (error) { saved.sound = 0; save(); toggles(); await player.ask('sound', { sound: 0 }); trouble("This engine can't play the realistic sounds."); }
 };
 $('place').onchange = e => { saved.place = +e.target.value; save(); player.ask('place', { place: saved.place }); };
+// What crashes do to an engine. It isn't saved, so the next visit starts with a sound one.
+const FINE = { condition: 1, misfire: 0, radiator: 1 }, health = { ...FINE };
+function hurt(change) {
+	Object.assign(health, change);
+	for (const [id, v] of Object.entries(health)) {
+		$(id).value = v;
+		$(id).parentNode.querySelector('b').textContent = Math.round(v * 100) + '%';
+	}
+	$('repair').hidden = Object.keys(FINE).every(id => health[id] == FINE[id]);
+	player?.tell('health', { ...health, radiator: 1 - health.radiator });
+}
+for (const id in health) $(id).oninput = e => hurt({ [id]: +e.target.value });
+$('hurt').onclick = () => { const open = $('damage').hidden; $('damage').hidden = !open; $('hurt').setAttribute('aria-expanded', open); };
+$('repair').onclick = () => hurt(FINE);
+hurt({});
 for (const id of ['turbo', 'car', 'recordings'])
 	$(id).oninput = e => { saved[id] = +e.target.value; save(); toggles(); player.ask(id, { share: saved[id] }); };
 $('key').onclick = () => {
@@ -557,9 +577,9 @@ async function dress(of) {
 }
 function how3d(how) {
 	if (model) model.eye.how = how;
-	for (const b of $('how3d').children) b.setAttribute('aria-pressed', b.dataset.how == how);
+	for (const b of document.querySelectorAll('[data-how]')) b.setAttribute('aria-pressed', b.dataset.how == how);
 }
-for (const b of $('how3d').children) b.onclick = () => { saved.view = b.dataset.how; save(); how3d(saved.view); };
+for (const b of document.querySelectorAll('[data-how]')) b.onclick = () => { saved.view = b.dataset.how; save(); how3d(saved.view); };
 const pace = () => { const v = +$('pace').value; return v >= 98 ? 1 : 1 / Math.round(300 ** (1 - v / 100) * 1.6); };
 function turn3d() {
 	if ($('engine-view').hidden || !look || !spec) return;
@@ -568,6 +588,8 @@ function turn3d() {
 	if (!model) { $('turning').textContent = "This device can't show 3D."; return; }
 	if (modelled != spec) { if (!modelled) how3d(saved.view ?? 'whole'); modelled = spec; dress(spec); }
 	model.learn(look);
+	model.health.condition = health.condition;
+	model.health.coolant = look[5];
 	const slower = pace();
 	model.slow = slower;
 	$('slowly').textContent = slower == 1 ? 'As fast as it really is' : Math.round(1 / slower) + ' times slower';
@@ -688,7 +710,7 @@ function works(c, x, y, w, h) {
 		c.fillStyle = '#c9ccce';
 		c.fillRect(l - 4, roof - 6, bore + 8, body * 0.66 + 6);
 		const crown = roof + body * (0.07 + 0.36 * (1 - piston));
-		const heat = Math.min(1, pressure / 4.5e6), lit = degrees < 60;
+		const heat = Math.min(1, pressure / 4.5e6), lit = degrees < 60 && look[look.length - count + i] > 0.5; // One that misfired stays blue.
 		c.fillStyle = `rgb(${mix([70, 60, 58], lit ? [255, 214, 70] : [120, 140, 165], Math.sqrt(heat))})`;
 		c.fillRect(l, roof, bore, crown - roof);
 		c.fillStyle = '#2b2523';
@@ -759,7 +781,7 @@ function rotors(c, block, x, y, w, h) {
 		for (let k = 0; k < 3; k++) {
 			// The rows are in the order of the firing, which goes the other way round the rotor.
 			const row = 18 + 15 * i + 5 * ((3 - k) % 3), degrees = look[row + 4], heat = Math.min(1, look[row + 3] / 4e6), side_of = steps.map(s => flank(k, s));
-			c.fillStyle = `rgb(${mix([70, 60, 58], degrees < 60 ? [255, 214, 70] : [120, 140, 165], Math.sqrt(heat))})`;
+			c.fillStyle = `rgb(${mix([70, 60, 58], degrees < 60 && look[look.length - look[16] + (row - 18) / 5] > 0.5 ? [255, 214, 70] : [120, 140, 165], Math.sqrt(heat))})`;
 			trace([...side_of, ...steps.map(s => wall(turn / 3 + (k + 1 - s) * 120 * RAD))]);
 			c.fill();
 			body.push(...side_of);

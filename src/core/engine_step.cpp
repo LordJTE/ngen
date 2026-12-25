@@ -344,6 +344,7 @@ void Engine::step(const Controls &wanted, float *air, float &knock_shared) {
 				if (wanted.running)
 					fuel += y.fresh * 2.55e6f;
 			}
+			y.bang = good;
 			// With the pedal up at high revs only part of the fuel still comes.
 			y.heat = y.strength * y.fresh * (strong * good);
 			if (antilag || (gas < 0.2f && share > 0.3f))

@@ -48,6 +48,7 @@ struct World {
 	ngen::TorqueMode mode = ngen::TorqueMode::Cfd;
 	bool key = true, starter = false, antilag = true;
 	float seat = 0;
+	float condition = 1, misfire = 0, radiator = 0; // What crashes did to it.
 	ngen::SimpleCar car;
 	double left = 0; // Samples that didn't fit in the last step.
 };
@@ -248,6 +249,13 @@ EMSCRIPTEN_KEEPALIVE void ngen_turbo(float loud) { world.turbo_loud = std::clamp
 // How loud the gearbox, the tyres, the road and the wind are, 0 to 1.
 EMSCRIPTEN_KEEPALIVE void ngen_car(float loud) { world.car_loud = std::clamp(loud, 0.0f, 1.0f); }
 
+// What is left of its power after crashes, how many of its bangs fail, and how broken its radiator is. 0 to 1.
+EMSCRIPTEN_KEEPALIVE void ngen_health(float condition, float misfire, float radiator) {
+	world.condition = std::clamp(condition, 0.0f, 1.0f);
+	world.misfire = std::clamp(misfire, 0.0f, 1.0f);
+	world.radiator = std::clamp(radiator, 0.0f, 1.0f);
+}
+
 // How much of the recordings is heard in sound 2.
 EMSCRIPTEN_KEEPALIVE void ngen_recordings(float share) { world.recordings = std::clamp(share, 0.0f, 1.0f); }
 
@@ -321,6 +329,9 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	engine.ignition = world.key;
 	engine.starter = world.starter;
 	engine.antilag_allowed = world.antilag;
+	engine.condition = world.condition;
+	engine.damage_misfire = world.misfire;
+	engine.radiator_damage = world.radiator;
 	world.driver.car_speed = world.car.speed;
 	world.train.step(world.driver);
 	world.car.roll(world.train.wheel_nm, world.train.gearbox.drive.wheel_radius_m, world.driver.brake, world.driver.handbrake, ngen::STEP_S);
@@ -371,7 +382,8 @@ EMSCRIPTEN_KEEPALIVE const float *ngen_samples() { return samples.data(); }
 EMSCRIPTEN_KEEPALIVE const float *ngen_right() { return other_ear.data(); } // As many again.
 
 // Everything that moves on the screen, as one row of numbers: first 18 of the car, then 5 for each
-// cylinder, then for each pipe its kinds, ends, length, area, the number of cells and their pressures.
+// cylinder, then for each pipe its kinds, ends, length, area, the number of cells and their pressures. The
+// last ones say for each cylinder how well its last charge burns, near 0 after a misfire.
 EMSCRIPTEN_KEEPALIVE int ngen_look() {
 	if (!world.sound)
 		return 0;
@@ -387,6 +399,8 @@ EMSCRIPTEN_KEEPALIVE int ngen_look() {
 		shown.insert(shown.end(), { float(p.kind[0]), float(p.kind[1]), float(p.to[0]), float(p.to[1]), p.length_m, p.area_m2, float(p.cells) });
 		shown.insert(shown.end(), s.pressure_pa.begin() + p.first_cell, s.pressure_pa.begin() + p.first_cell + p.cells);
 	}
+	for (const live::CylinderState &c : s.cylinders)
+		shown.push_back(c.bang);
 	return int(shown.size());
 }
 

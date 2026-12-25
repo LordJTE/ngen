@@ -114,9 +114,9 @@ function rotary3d(block, valves, kit) {
 	block.fires.forEach((c, i) => { at[c] = now; now += block.gaps?.length ? block.gaps[i] : 720 / block.fires.length; });
 	const open = (deg, from, until) => ((deg - from) % 720 + 720) % 720 < until - from;
 	return {
-		mid: (first + last) / 2 - W * .05, up: 0, span: max(last - first + W * 1.4, 2.5 * (R + E)),
+		cycle: 720, mid: (first + last) / 2 - W * .05, up: 0, span: max(last - first + W * 1.4, 2.5 * (R + E)),
 		// `crank` counts whole cycles of 720 degrees, in which the shaft turns three times.
-		draw(crank, pressure, soft) {
+		draw(crank, { bang, pressure, orange, brown }, soft) {
 			const shaft = crank * 1.5 * RAD, spin = turnX(shaft), long = last - first;
 			part(m.wheel, all(move(last + W * .16, 0, 0), spin), X.steel);
 			part(m.pulley, all(move(first - W * .24, 0, 0), spin), X.iron);
@@ -143,9 +143,9 @@ function rotary3d(block, valves, kit) {
 					// It fires when the middle of the first side is at the plugs, a quarter turn from the top.
 					const deg = ((mine + 240 * k) % 720 + 720) % 720;
 					fill(rooms[3 * i + k], turn, k);
-					const p = pressure(deg), hot = min(1, sqrt(max(0, p - 1.5e5) / 4e6)), burns = deg < 100 || deg > 700;
+					const good = bang(3 * i + k, deg), p = pressure(deg, good), hot = min(1, sqrt(max(0, p - 1.5e5) / 4e6)), burns = deg < 100 || deg > 700;
 					const ins = open(deg, valves.intake_opens, valves.intake_closes), outs = open(deg, valves.exhaust_opens, valves.exhaust_closes);
-					const glow = burns ? [1.6 * hot, .62 * hot * hot + .1 * hot, .08 * hot] : ins ? [.02, .07, .22] : outs ? [.2, .09, .05] : [.05 * hot + .01, .05 * hot + .02, .12 * hot + .05];
+					const glow = burns ? orange(hot, good) : ins ? [.02, .07, .22] : outs ? brown(1.2, good) : [.05 * hot + .01, .05 * hot + .02, .12 * hot + .05];
 					soft.push({ m: rooms[3 * i + k], model: move(x, 0, 0), look: [[.5, .5, .5], .3, 0], glow, glass: .02 });
 				}
 			}

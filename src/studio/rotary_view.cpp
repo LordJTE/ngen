@@ -181,7 +181,7 @@ void RotaryView::fill(Shape &room, float shaft, int side) const {
 	}
 }
 
-const std::vector<RotaryView::Drawn> &RotaryView::draw(double crank, const std::function<float(float)> &pressure) {
+const std::vector<RotaryView::Drawn> &RotaryView::draw(double crank, const Gas &gas) {
 	list.clear();
 	const M4 spin = turn_x(float(fmod(crank * 1.5, 360)) * RAD);
 	list.push_back({ WHEEL, move(last + W * .16f, 0, 0) * spin, STEEL });
@@ -214,14 +214,13 @@ const std::vector<RotaryView::Drawn> &RotaryView::draw(double crank, const std::
 		list.push_back({ MAIN, move(x + W * .5f, R * .42f, -R * .62f) * turn_x(.35f) * size(W * .02f, R * .3f, R * .17f), INLET });
 		for (int k = 0; k < 3; k++) {
 			// It fires when the middle of the first side is at the plugs, a quarter turn from the top.
-			const float deg = fmodf(mine + 240 * float(k), 720), p = pressure(deg);
+			const float deg = fmodf(mine + 240 * float(k), 720), good = gas.bang(3 * i + k, deg), p = gas.pressure(deg, good);
 			const size_t room = ROOMS + size_t(3 * i + k);
 			fill(shapes[room], turn, k);
-			// Blue for fresh air, orange while it burns, brown on its way out.
 			const float hot = std::min(1.0f, sqrtf(std::max(0.0f, p - 1.5e5f) / 4e6f));
-			const V3 glow = deg < 100 || deg > 700 ? V3{ 1.6f * hot, .62f * hot * hot + .1f * hot, .08f * hot }
+			const V3 glow = deg < 100 || deg > 700 ? gas.orange(hot, good)
 				: open(deg, ports.intake_opens, ports.intake_closes) ? V3{ .02f, .07f, .22f }
-				: open(deg, ports.exhaust_opens, ports.exhaust_closes) ? V3{ .2f, .09f, .05f } : V3{ .05f * hot + .01f, .05f * hot + .02f, .12f * hot + .05f };
+				: open(deg, ports.exhaust_opens, ports.exhaust_closes) ? gas.brown(1.2f, good) : V3{ .05f * hot + .01f, .05f * hot + .02f, .12f * hot + .05f };
 			list.push_back({ room, move(x, 0, 0), GAS, glow, .02f, true });
 		}
 	}

@@ -585,7 +585,7 @@ uint32_t esim_get_cylinders(esim_handle_t *ctx, esim_cyl_telemetry_t *out_cyls, 
 	const uint32_t count = std::min(max_cyls, uint32_t(ctx->shown.cylinders.size()));
 	for (uint32_t i = 0; i < count; i++) {
 		const live::CylinderState &c = ctx->shown.cylinders[i];
-		out_cyls[i] = { c.crank_deg, c.piston, c.intake_lift, c.exhaust_lift, c.pressure_pa, c.temp_k, c.volume_m3, c.burnt };
+		out_cyls[i] = { c.crank_deg, c.piston, c.intake_lift, c.exhaust_lift, c.pressure_pa, c.temp_k, c.volume_m3, c.burnt, c.bang };
 	}
 	return count;
 }

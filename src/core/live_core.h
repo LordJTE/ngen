@@ -42,6 +42,7 @@ struct Pipe {
 struct Volume { float litres = 0, mass = 0, energy = 0, wall = 0, walls = 0, dm = 0, de = 0, push = 0; bool fixed = false; int under = -1; float dead = 0; };
 struct Cylinder {
 	float at = 0, strength = 1, mass = 0, energy = 0, fresh = 0, heat = 0, start = 0, length = 60, burnt = 0;
+	float bang = 0; // How well its last charge burns: about 1, and near 0 when it misfired. Only for looking at.
 	float dm = 0, de = 0, df = 0, p = 0, knock = 0;
 	int64_t cycle = -1;
 	bool lit = false;
@@ -77,6 +78,7 @@ struct CylinderState {
 	float piston = 0;         // 0 at the bottom, 1 at the top.
 	float intake_lift = 0, exhaust_lift = 0; // 0 to 1
 	float pressure_pa = 0, temp_k = 0, volume_m3 = 0, burnt = 0;
+	float bang = 0;           // How well its last charge burns: about 1, and near 0 when it misfired.
 };
 struct PipeState {
 	uint32_t first_cell = 0, cells = 0; // Where its cells are in the lists of the snapshot.

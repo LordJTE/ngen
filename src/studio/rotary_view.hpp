@@ -22,9 +22,14 @@ public:
 		float glass = 0;    // Above 0 one sees through it.
 		bool moved = false; // The shape itself has changed since the last time.
 	};
-	// The crank counts whole cycles of 720 degrees, in which the shaft turns three times. The pressure is that
-	// of a room so many degrees after its plugs, in pascal.
-	const std::vector<Drawn> &draw(double crank, const std::function<float(float)> &pressure);
+	// What EngineView knows of the gas in a room.
+	struct Gas {
+		std::function<float(int, float)> bang;       // How well this room burns, so many degrees after its plugs.
+		std::function<float(float, float)> pressure; // In pascal, at these degrees and with such a bang.
+		std::function<V3(float, float)> orange, brown; // While it burns and on its way out: how much, and how well it burned.
+	};
+	// The crank counts whole cycles of 720 degrees, in which the shaft turns three times.
+	const std::vector<Drawn> &draw(double crank, const Gas &gas);
 
 	std::vector<Shape> shapes;
 	float span = 1, mid = 0; // How wide a picture of it is, and its middle along X.

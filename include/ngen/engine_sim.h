@@ -59,6 +59,7 @@ typedef struct esim_cyl_telemetry {
     float temp_k;          /* Cylinder gas temperature */
     float volume_m3;       /* Instantaneous cylinder volume */
     float burnt_frac;      /* 0.0 .. 1.0 Wiebe burn fraction */
+    float bang;            /* How well its last charge burns: about 1, near 0 after a misfire */
 } esim_cyl_telemetry_t;
 
 typedef struct esim_pipe_summary {

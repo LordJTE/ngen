@@ -2,7 +2,8 @@
 // are metres. X goes along the crankshaft and Y up. Needs only WebGL2.
 //
 // A real engine turns many times between two pictures, so this has its own, slower crank. What glows
-// in the cylinders is the pressure that the gas sums gave at the same degree of the crank.
+// in the cylinders is the pressure that the gas sums gave at the same degree of the crank. Whether a bang
+// comes is what really happened to the last one of that cylinder, so misfires are as many as one hears.
 //
 // What is around them, and how the cylinders stand, comes from src/core/engine_body.cpp.
 function engine3d(canvas) {
@@ -30,12 +31,17 @@ function engine3d(canvas) {
 	const program = gl.createProgram();
 	gl.attachShader(program, shader(gl.VERTEX_SHADER, `
 layout(location=0) in vec3 at; layout(location=1) in vec3 normal;
-uniform mat4 model, view; out vec3 n, p;
-void main() { vec4 w = model * vec4(at, 1.); p = w.xyz; n = transpose(inverse(mat3(model))) * normal; gl_Position = view * w; }`));
+uniform mat4 model, view; out vec3 n, p, q;
+void main() { q = at; vec4 w = model * vec4(at, 1.); p = w.xyz; n = transpose(inverse(mat3(model))) * normal; gl_Position = view * w; }`));
 	gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
-in vec3 n, p; out vec4 result;
-uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain;
+in vec3 n, p, q; out vec4 result;
+uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain, worn;
 vec3 dice(vec3 c) { c = fract(c * vec3(.1031, .103, .0973)); c += dot(c, c.yxz + 33.33); return fract((c.xxy + c.yxx) * c.zyx); }
+vec3 speckle(vec3 spot) {
+	vec3 c = floor(spot), k = smoothstep(0., 1., spot - c), sum = vec3(0.);
+	for (int i = 0; i < 8; i++) { vec3 o = vec3(i & 1, i >> 1 & 1, i >> 2); vec3 w = mix(1. - k, k, o); sum += dice(c + o) * w.x * w.y * w.z; }
+	return sum;
+}
 vec3 room(vec3 d, float r) {
 	vec3 c = mix(vec3(.10, .055, .05), vec3(.42, .43, .46), smoothstep(-.5, .9, d.y));
 	float wide = mix(.05, .55, r);
@@ -50,13 +56,16 @@ void main() {
 	if (grain > 0.) {
 		vec3 spot = p * 550.;
 		float fine = clamp(1.4 - length(fwidth(spot)), 0., 1.) * grain;
-		vec3 c = floor(spot), k = smoothstep(0., 1., spot - c), bump = vec3(0.);
-		for (int i = 0; i < 8; i++) { vec3 o = vec3(i & 1, i >> 1 & 1, i >> 2); vec3 w = mix(1. - k, k, o); bump += dice(c + o) * w.x * w.y * w.z; }
-		m = normalize(m + (bump - .5) * fine * .55);
+		m = normalize(m + (speckle(spot) - .5) * fine * .55);
 	}
 	if (dot(m, v) < 0.) { m = -m; if (cut.xyz != vec3(0.)) paint *= .3; }
 	if (cut.xyz != vec3(0.) && over > -.0022) paint = vec3(.95, .58, .03);
 	float f = pow(1. - max(dot(m, v), 0.), 5.), lamp = max(dot(m, normalize(vec3(.35, .8, .5))), 0.);
+	if (glass < 0.) { // Smoke, thick in the middle of a puff and gone at its edge.
+		float a = -glass * pow(abs(dot(m, v)), 2.);
+		result = vec4(pow(paint, vec3(.4545)) * a, a);
+		return;
+	}
 	if (glass > 0.) {
 		float rim = pow(1. - abs(dot(m, v)), 2.5);
 		vec3 c = room(reflect(-v, m), .15) * (.15 + rim) + paint * .1 + glow;
@@ -64,15 +73,23 @@ void main() {
 		result = vec4(pow(min(c, vec3(1.)), vec3(.4545)) * a, a);
 		return;
 	}
-	vec3 base = mix(vec3(.04), paint, metal);
-	vec3 c = room(reflect(-v, m), rough) * (base + (1. - base) * f * (1. - rough * .7));
-	c += paint * (1. - metal * .75) * (lamp * .9 + .22) + glow;
+	float dull = rough, bare = metal;
+	if (worn > 0.) { // Soot, oil and rust, in spots that grow together.
+		vec3 big = speckle(q * 60.), small = speckle(q * 260. + 7.);
+		float line = mix(.74, .2, worn), dirt = smoothstep(line, line + .3, big.x * .55 + small.x * .45) * .88;
+		paint = mix(paint, mix(vec3(.025, .02, .017), vec3(.13, .055, .026), smoothstep(.45, .75, big.y * .6 + small.y * .4)), dirt);
+		dull = mix(rough, .85, dirt);
+		bare = mix(metal, .15, dirt);
+	}
+	vec3 base = mix(vec3(.04), paint, bare);
+	vec3 c = room(reflect(-v, m), dull) * (base + (1. - base) * f * (1. - dull * .7));
+	c += paint * (1. - bare * .75) * (lamp * .9 + .22) + glow;
 	c = c / (1. + max(max(c.r, c.g), c.b) * .25);
 	result = vec4(pow(min(c, vec3(1.)), vec3(.4545)), 1.);
 }`));
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-	const at = Object.fromEntries(['model', 'view', 'eye', 'colour', 'glow', 'rough', 'metal', 'glass', 'grain', 'cut'].map(n => [n, gl.getUniformLocation(program, n)]));
+	const at = Object.fromEntries(['model', 'view', 'eye', 'colour', 'glow', 'rough', 'metal', 'glass', 'grain', 'worn', 'cut'].map(n => [n, gl.getUniformLocation(program, n)]));
 
 	// --- Shapes. Each is a list of corners with the way they face: x y z, nx ny nz.
 	const tri = (o, a, b, c) => o.push(...a, ...b, ...c);
@@ -146,11 +163,19 @@ void main() {
 	};
 
 	let e = null, crank = 0, slow = 1 / 20;
-	const trace = new Float32Array(180); // Pressure for every 4 degrees.
+	const trace = new Float32Array(180); // Pressure for every 4 degrees, of bangs that didn't fail.
+	// How well each cylinder burned last, and how well it burns on the screen. That one stays until its next bang.
+	let real = [], shown = [];
+	const health = { condition: 1, coolant: 90 };
+	// Bangs that are weaker than the others rock the engine on its rubbers and hold up the crank.
+	const shake = { lean: 0, speed: 0, lag: 0, usual: 1 };
+	let puff = null, time = 0;
 	function build(spec, body) {
 		for (const m of made) { gl.deleteVertexArray(m.box); gl.deleteBuffer(m.data); }
 		made = [];
 		trace.fill(1e5);
+		real = []; shown = [];
+		puff = mesh(lathe(Array.from({ length: 13 }, (_, i) => [sin(PI * i / 12), -cos(PI * i / 12)]), 20));
 		if (spec.block.rotors > 0) {
 			e = rotary3d(spec.block, spec.valves, { mesh, part, all, move, size, turnX, slab, along, rod, ring, lathe, put, looks: LOOKS });
 			dress(body);
@@ -270,14 +295,46 @@ void main() {
 	function learn(look) {
 		// Every picture shows some degrees of each cylinder. Together they make up a whole cycle.
 		for (let i = 0; i < look[16]; i++) {
-			const spot = Math.floor(look[22 + 5 * i] / 4) % 180;
+			real[i] = look[look.length - look[16] + i];
+			const deg = look[22 + 5 * i], spot = Math.floor(deg / 4) % 180;
+			if (real[i] < .5 && deg < (e?.cycle ?? 720) / 2) continue;
 			trace[spot] += (look[21 + 5 * i] - trace[spot]) * .5;
 		}
 	}
-	const pressure = deg => { const p = deg / 4, i = Math.floor(p) % 180, s = p - Math.floor(p); return trace[i] * (1 - s) + trace[(i + 1) % 180] * s; };
+	const usual = deg => { const p = deg / 4, i = Math.floor(p) % 180, s = p - Math.floor(p); return trace[i] * (1 - s) + trace[(i + 1) % 180] * s; };
+	// Without a bang the gas only gets its room back, so the way down is like the way up.
+	const pressure = (deg, bang) => {
+		if (deg >= e.cycle / 2) return usual(deg);
+		const squeezed = usual(e.cycle - .01 - deg) * .93;
+		return max(squeezed + (usual(deg) - squeezed) * bang, 5e4);
+	};
+	// How well a cylinder burns at this place of its cycle. Just before the top it hears of its next bang.
+	function bang(i, deg) {
+		const since = (deg + 24) % e.cycle, was = shown[i];
+		if (was && since >= was.since) { was.since = since; return was.bang; }
+		const now = min(real[i] ?? 1, 1.3);
+		shown[i] = { since, bang: now };
+		if (was) {
+			const less = (shake.usual - now) * min(1, sqrt(4 / max(1, real.length)));
+			shake.speed += less * .42;
+			shake.lag = min(.5, max(-.5, shake.lag + less * .3));
+			shake.usual += (now - shake.usual) * .12;
+		}
+		return now;
+	}
+	// What one sees of the gas: blue for fresh air, orange while it burns, brown on its way out. A charge that
+	// didn't burn stays blue all the way, and a worn engine burns dull and red.
+	const orange = (hot, burns) => { const dull = 1 - (1 - health.condition) * .45, k = min(1, burns), c = 1 - k; return [1.6 * hot * k * dull + .02 * c, (.62 * hot * hot * dull + .1 * hot) * k * dull + .07 * c, .08 * hot * k + (.1 + .16 * hot) * c]; };
+	const brown = (much, burns) => { const k = min(1, burns), c = 1 - k; return [(.16 * k + .02 * c) * much, .07 * much, (.04 * k + .2 * c) * much]; };
 	function frame(rpm, seconds) {
 		if (!e) return;
-		crank = (crank + rpm * 6 * (e.draw ? 2 / 3 : 1) * slow * min(seconds, .1)) % 720;
+		seconds = min(seconds, .1);
+		crank = (crank + rpm * 6 * (e.draw ? 2 / 3 : 1) * slow * (1 - shake.lag) * seconds) % 720;
+		time += seconds;
+		// A spring that swings three times a second. In small steps, because a slow phone draws only a few pictures.
+		for (let i = 0; i < 8; i++) { shake.speed -= (shake.lean * 355 + shake.speed * 7) * seconds / 8; shake.lean += shake.speed * seconds / 8; }
+		shake.lean = min(.05, max(-.05, shake.lean));
+		shake.lag *= Math.exp(-5 * seconds);
 		const dense = min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * dense), h = Math.round(canvas.clientHeight * dense);
 		if (!w || !h) return;
 		if (canvas.width != w || canvas.height != h) { canvas.width = w; canvas.height = h; }
@@ -292,13 +349,15 @@ void main() {
 		const [midX, midY, midZ] = dressed ? around.middle : [e.mid, e.up, 0], far = (dressed ? around.span : e.span) * zoom * .62 * max(1, min(1.7, h / w)) / eye.near, f = zoom, a = w / h, n = far * .05, z = far * 4;
 		const lens = new Float32Array([f / a * min(1, a) , 0, 0, 0, 0, f * min(1, a), 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]);
 		const from = [midX + far * cos(eye.tilt) * sin(eye.turn), far * sin(eye.tilt) + midY, midZ + far * cos(eye.tilt) * cos(eye.turn)];
-		gl.uniformMatrix4fv(at.view, false, all(lens, move(0, 0, -far), turnX(eye.tilt), turnY(-eye.turn), move(-midX, -midY, -midZ)));
+		gl.uniformMatrix4fv(at.view, false, all(lens, move(0, 0, -far), turnX(eye.tilt), turnY(-eye.turn), move(-midX, -midY, -midZ), turnX(shake.lean)));
 		gl.uniform3fv(at.eye, from);
 		gl.uniform4f(at.cut, 0, 0, 0, 1);
+		gl.uniform1f(at.worn, 1 - health.condition);
 		drawn(how);
 		const soft = [];
-		if (e.draw) e.draw(crank, pressure, soft);
+		if (e.draw) e.draw(crank, { bang, pressure, orange, brown }, soft);
 		else pistons(soft, how);
+		smoke(soft, rpm, dressed);
 		// See-through things last, from far to near.
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -307,15 +366,28 @@ void main() {
 		for (const s of soft.sort((a, b) => away(a) - away(b))) part(s.m, s.model, s.look, s.glow, s.glass);
 		gl.depthMask(true);
 	}
+	// Oil that burns makes blue smoke, and water that boils makes white steam.
+	function smoke(soft, rpm, dressed) {
+		const oil = min(1, max(0, .7 - health.condition) / .6) * min(1, rpm / 600), steam = min(1, max(0, health.coolant - 112) / 14), much = max(oil, steam);
+		if (much < .02) return;
+		const [x, y, z] = dressed ? around.middle : [e.mid, e.up, 0], span = dressed ? around.span : e.span, top = dressed ? around.body.high[1] - span * .08 : y + span * .2;
+		const long = dressed ? around.body.high[0] - around.body.low[0] : span * .7, white = steam / (oil + steam);
+		for (let i = 0; i < 18; i++) {
+			const age = (time * .28 + i * .618) % 1, from = i % 3 - 1, r = span * (.025 + .085 * age);
+			soft.push({ m: puff, model: all(move(x + long * .28 * from + sin(i * 5 + time * .7) * span * .04 * age, top + span * .42 * age, z + cos(i * 3 + time * .5) * span * .05 * age), size(r, r, r)),
+				look: [[.2 + .55 * white, .23 + .53 * white, .29 + .49 * white], 1, 0], glow: null, glass: -much * .5 * min(1, age * 7) * (1 - age) });
+		}
+	}
 	function pistons(soft, how) {
 		const { m, B, R, L, deck } = e, X = LOOKS, half = (e.wide + e.web) / 2, dressed = how != 'inside';
 		const main = turnX(-crank * RAD);
 		const { pulley, wheel } = e.sizes;
 		part(m.wheel, all(move(e.last + B * .12, 0, 0), main, size(1, wheel, wheel)), X.steel);
 		part(m.gear, all(move(dressed ? around.body.pulley_x : e.first - B * .2, 0, 0), main, size(1, pulley, pulley)), X.iron);
-		if (how == 'whole') return;
+		const degrees = c => ((crank - c.at) % e.cycle + e.cycle) % e.cycle;
+		if (how == 'whole') { e.cylinders.forEach((c, i) => bang(i, degrees(c))); return; } // It still shakes.
 		e.cylinders.forEach((c, i) => {
-			const deg = ((crank - c.at) % e.cycle + e.cycle) % e.cycle, t = deg * RAD;
+			const deg = degrees(c), t = deg * RAD;
 			// All of this is upright, and then leans over with its bank.
 			const bank = all(move(c.x, 0, 0), turnX(c.tilt)), above = all(move(c.x, 0, 0), turnX(e.plan.banks[c.bank] * RAD)), y = R * cos(t), side = -R * sin(t), pin = y + sqrt(L * L - side * side);
 			const throwAt = all(bank, turnX(-t));
@@ -341,9 +413,8 @@ void main() {
 					part(m[kind == 'in' ? 'lobeIn' : 'lobeOut'], all(axis, turnX(-t * 360 / e.cycle)), X.cam);
 				}
 			}
-			// What is in the cylinder: blue for fresh air, orange while it burns, brown on its way out.
-			const p = pressure(deg), hot = min(1, sqrt(max(0, p - 1.5e5) / 5e6)), burns = deg < 100 || deg > e.cycle - 20, roof = deck + B * .02, low = pin + e.head;
-			const glow = burns ? [1.6 * hot, .62 * hot * hot + .1 * hot, .08 * hot] : ins > .02 ? [.02, .06, .16 * ins + .05] : outs > .02 ? [.16 * outs, .07 * outs, .04 * outs] : [.05 * hot, .05 * hot, .09 * hot];
+			const good = bang(i, deg), p = pressure(deg, good), hot = min(1, sqrt(max(0, p - 1.5e5) / 5e6)), burns = deg < 100 || deg > e.cycle - 20, roof = deck + B * .02, low = pin + e.head;
+			const glow = burns ? orange(hot, good) : ins > .02 ? [.02, .06, .16 * ins + .05] : outs > .02 ? brown(outs, good) : [.05 * hot, .05 * hot, .09 * hot];
 			soft.push({ m: m.gas, model: all(bank, move(0, low, 0), size(1, max(roof - low, .0005), 1)), look: [[.5, .5, .5], .3, 0], glow, glass: .015 });
 			const bottom = R + L - e.skirt - 2 * R + B * .08;
 			soft.push({ m: m.liner, model: all(bank, move(0, bottom, 0), size(1, deck - bottom, 1)), look: [[.6, .7, .8], .1, 0], glow: null, glass: .03 });
@@ -376,5 +447,5 @@ void main() {
 	});
 	for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, ev => fingers.delete(ev.pointerId));
 	canvas.addEventListener('wheel', ev => { ev.preventDefault(); eye.near = min(4, max(.6, eye.near * Math.exp(-ev.deltaY * .001))); }, { passive: false });
-	return { build: show, frame, learn, eye, get crank() { return crank; }, set crank(v) { crank = v; }, set slow(v) { slow = v; } };
+	return { build: show, frame, learn, eye, health, shake, get crank() { return crank; }, set crank(v) { crank = v; }, set slow(v) { slow = v; } };
 }

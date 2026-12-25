@@ -452,6 +452,7 @@ void Engine::snapshot(TelemetrySnapshot &to) const {
 		c.pressure_pa = y.p;
 		c.temp_k = y.energy / (y.mass * CV);
 		c.burnt = y.burnt;
+		c.bang = y.bang;
 	}
 	size_t cells = 0;
 	for (const Pipe &q : pipes)
