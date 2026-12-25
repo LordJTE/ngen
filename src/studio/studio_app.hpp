@@ -17,9 +17,11 @@
 
 struct ImFont;
 struct ImVec2;
+struct ImVec4;
 
 namespace ngen {
 
+struct Theme;
 struct LoopWork; // Its header and that of Windows, which main.cpp needs, don't go together.
 
 class StudioApp {
@@ -31,6 +33,9 @@ public:
 	void event(const SDL_Event &event);
 	void frame(double seconds);
 	void draw_engine(int width, int height); // Before the window's own things, in pixels.
+
+	ImVec4 ground() const; // What is behind it all.
+	void wear(const std::string &key); // One of themes().
 
 	// For --tour, which plays by itself.
 	void pretend(double gas_, double brake_) { fake_gas = gas_, fake_brake = brake_; }
@@ -57,6 +62,7 @@ private:
 	void tune();
 	void read_dyno();
 	void look_like_the_page();
+	void theme_dots(float right, float top);
 	void side_panel(ImVec2 at, ImVec2 size);
 	void sound_tab();
 	void parts_tab();
@@ -125,6 +131,7 @@ private:
 	float pace = 0.33f, volume = 0.8f;
 	int ask_plot = -1, ask_panel = -1;
 	float hole[4] = {}; // Where the engine shows, as shares of the window from the lower left.
+	const Theme *theme;
 	ImFont *normal = nullptr, *big = nullptr;
 	std::array<float, AudioWorker::SEEN> wave{};
 	std::array<float, 160> spectrum{};

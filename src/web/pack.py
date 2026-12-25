@@ -22,6 +22,13 @@ def explained():
     return {key: [title, text] for key, title, text in (json.loads(f"[{row}]") for row in rows)}
 
 
+def themes():
+    """The colours that Studio has too: a list of objects, with the names that index.html and Studio use."""
+    names = "key title ground deep hover bright pale face ink soft field over line box lit lit_ink steel pedal accent red".split()
+    rows = re.findall(r"^\{ (.*) \},$", read(os.path.join(here, "..", "themes.inc")), re.M)
+    return [dict(zip(names, json.loads(f"[{row}]"), strict=True)) for row in rows]
+
+
 core, curves, out = sys.argv[1:]
 page = read(os.path.join(here, "index.html"))
 parts = {
@@ -32,6 +39,7 @@ parts = {
     "WORKER": read(os.path.join(here, "worker.js")),
     "SPEAKER": read(os.path.join(here, "speaker.js")),
     "EXPLAIN": "const EXPLAIN = " + json.dumps(explained(), ensure_ascii=False, separators=(",", ":")) + ";\n" + read(os.path.join(here, "explain.js")),
+    "THEMES": json.dumps(themes(), separators=(",", ":")),
     "CURVES": json.dumps(json.loads(read(curves)), separators=(",", ":")),
 }
 for name, text in parts.items():

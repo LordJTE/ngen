@@ -123,7 +123,8 @@ int main(int count, char **words) {
 				ImGui::Render();
 				SDL_GL_GetDrawableSize(window, &pixels, &high);
 				glViewport(0, 0, pixels, high);
-				glClearColor(163 / 255.f, 35 / 255.f, 27 / 255.f, 1);
+				const ImVec4 ground = app->ground();
+				glClearColor(ground.x, ground.y, ground.z, 1);
 				glClear(GL_COLOR_BUFFER_BIT);
 				app->draw_engine(pixels, high);
 				ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

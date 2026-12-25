@@ -20,13 +20,14 @@
 #include "downloads.hpp"
 #include "explain.hpp"
 #include "parts.hpp"
+#include "themes.hpp"
 
 namespace ngen {
 
 namespace {
 
-constexpr ImU32 GROUND = IM_COL32(163, 35, 27, 255), DEEP = IM_COL32(125, 23, 17, 255), FACE = IM_COL32(247, 245, 239, 255), INK = IM_COL32(27, 23, 22, 255),
-	SOFT = IM_COL32(93, 85, 81, 255), STEEL = IM_COL32(201, 204, 206, 255), GO = IM_COL32(244, 194, 27, 255), STOP = IM_COL32(224, 83, 63, 255);
+// The rest of the colours are those of the theme. Dark text goes on the yellow, and on the pedals.
+constexpr ImU32 GO = IM_COL32(244, 194, 27, 255), STOP = IM_COL32(224, 83, 63, 255), DARK = IM_COL32(27, 23, 22, 255);
 constexpr float PI = 3.14159265f;
 const char *const OWN = "own"; // What build() calls the engine of a plan.
 
@@ -34,6 +35,8 @@ ImVec4 mix(ImU32 colour, float light = 1) {
 	ImVec4 c = ImGui::ColorConvertU32ToFloat4(colour);
 	return { std::min(c.x * light, 1.0f), std::min(c.y * light, 1.0f), std::min(c.z * light, 1.0f), c.w };
 }
+
+ImU32 thin(ImU32 colour, unsigned char alpha) { return (colour & ~IM_COL32_A_MASK) | ImU32(alpha) << IM_COL32_A_SHIFT; }
 
 void middle_text(ImDrawList *draw, ImFont *font, float size, ImVec2 at, ImU32 colour, const char *text) {
 	const ImVec2 wide = font->CalcTextSizeA(size, FLT_MAX, 0, text);
@@ -72,7 +75,7 @@ constexpr ImGuiWindowFlags PANEL = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlag
 
 } // namespace
 
-StudioApp::StudioApp() : pack_work(std::make_unique<LoopWork>()) {}
+StudioApp::StudioApp() : pack_work(std::make_unique<LoopWork>()), theme(&themes().front()) {}
 
 StudioApp::~StudioApp() {
 	pack_work->stop = true;
@@ -394,7 +397,7 @@ void StudioApp::save() const {
 		return;
 	std::ofstream file(path);
 	// Until the engine of one's own is there another one plays, and that isn't what was chosen.
-	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
+	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown }, { "theme", theme->key } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -403,6 +406,7 @@ void StudioApp::load_saved() {
 	if (!saved.is_object())
 		return;
 	try {
+		wear(saved.value("theme", theme->key));
 		EngineSpec known;
 		const std::string wanted = saved.value("engine", name);
 		std::string why;
@@ -451,24 +455,62 @@ void StudioApp::look_like_the_page() {
 	ImGuiStyle &s = ImGui::GetStyle();
 	s.WindowRounding = 12, s.FrameRounding = 7, s.GrabRounding = 7, s.PopupRounding = 8, s.TabRounding = 7, s.ScrollbarRounding = 8;
 	s.WindowPadding = { 16, 14 }, s.FramePadding = { 12, 7 }, s.ItemSpacing = { 10, 5 }, s.GrabMinSize = 18;
-	s.WindowBorderSize = s.FrameBorderSize = s.PopupBorderSize = s.TabBorderSize = 0;
+	s.WindowBorderSize = s.FrameBorderSize = s.TabBorderSize = 0;
+	s.PopupBorderSize = 1; // Or they run together with the panel under them.
 	auto set = [&](ImGuiCol which, ImU32 colour, float light = 1) { s.Colors[which] = mix(colour, light); };
-	set(ImGuiCol_Text, INK), set(ImGuiCol_TextDisabled, SOFT);
-	set(ImGuiCol_WindowBg, FACE), set(ImGuiCol_PopupBg, FACE);
-	const ImU32 field = IM_COL32(226, 221, 211, 255), over = IM_COL32(214, 208, 196, 255);
+	set(ImGuiCol_Text, theme->ink), set(ImGuiCol_TextDisabled, theme->soft);
+	set(ImGuiCol_WindowBg, theme->face), set(ImGuiCol_PopupBg, theme->box);
+	const ImU32 field = theme->field, over = theme->over;
 	set(ImGuiCol_FrameBg, field), set(ImGuiCol_FrameBgHovered, over), set(ImGuiCol_FrameBgActive, over);
-	set(ImGuiCol_SliderGrab, GROUND), set(ImGuiCol_SliderGrabActive, DEEP), set(ImGuiCol_CheckMark, GROUND);
-	set(ImGuiCol_Button, field), set(ImGuiCol_ButtonHovered, over), set(ImGuiCol_ButtonActive, STEEL);
+	set(ImGuiCol_SliderGrab, theme->accent), set(ImGuiCol_SliderGrabActive, theme->accent, 0.8f), set(ImGuiCol_CheckMark, theme->accent);
+	set(ImGuiCol_Button, field), set(ImGuiCol_ButtonHovered, over), set(ImGuiCol_ButtonActive, theme->steel);
 	set(ImGuiCol_Header, field), set(ImGuiCol_HeaderHovered, over), set(ImGuiCol_HeaderActive, over);
-	set(ImGuiCol_Tab, field), set(ImGuiCol_TabHovered, over), set(ImGuiCol_TabSelected, STEEL);
-	set(ImGuiCol_Separator, over), set(ImGuiCol_ScrollbarBg, FACE), set(ImGuiCol_ScrollbarGrab, over);
+	set(ImGuiCol_Tab, field), set(ImGuiCol_TabHovered, over), set(ImGuiCol_TabSelected, theme->steel);
+	set(ImGuiCol_Border, theme->line), set(ImGuiCol_Separator, over), set(ImGuiCol_ScrollbarBg, theme->face), set(ImGuiCol_ScrollbarGrab, over);
 	ImPlotStyle &p = ImPlot::GetStyle();
 	p.LineWeight = 2.6f;
 	p.PlotBorderSize = 0;
 	p.Colors[ImPlotCol_FrameBg] = p.Colors[ImPlotCol_PlotBg] = ImVec4(0, 0, 0, 0);
-	p.Colors[ImPlotCol_AxisText] = p.Colors[ImPlotCol_LegendText] = p.Colors[ImPlotCol_TitleText] = mix(INK);
-	p.Colors[ImPlotCol_AxisGrid] = mix(IM_COL32(27, 23, 22, 60));
-	p.Colors[ImPlotCol_LegendBg] = mix(IM_COL32(247, 245, 239, 210));
+	p.Colors[ImPlotCol_AxisText] = p.Colors[ImPlotCol_LegendText] = p.Colors[ImPlotCol_TitleText] = mix(theme->ink);
+	p.Colors[ImPlotCol_AxisGrid] = mix(thin(theme->ink, 60));
+	p.Colors[ImPlotCol_LegendBg] = mix(thin(theme->face, 210));
+}
+
+void StudioApp::wear(const std::string &key) {
+	for (const Theme &each : themes())
+		if (each.key == key)
+			theme = &each;
+	look_like_the_page();
+}
+
+ImVec4 StudioApp::ground() const { return mix(theme->ground); }
+
+// A dot for each theme, in the corner over the engine.
+void StudioApp::theme_dots(float right, float top) {
+	const float one = 28;
+	const ImVec2 size{ one * float(themes().size()), one };
+	ImGui::SetNextWindowPos({ right - size.x, top });
+	ImGui::SetNextWindowSize(size);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+	ImGui::Begin("themes", nullptr, PANEL | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+	ImDrawList *draw = ImGui::GetWindowDrawList();
+	const std::string worn = theme->key;
+	float x = right - size.x;
+	for (const Theme &each : themes()) {
+		ImGui::SetCursorScreenPos({ x, top });
+		if (ImGui::InvisibleButton(each.key.c_str(), { one, one })) {
+			wear(each.key);
+			save();
+		}
+		const bool on = each.key == worn;
+		const ImVec2 middle{ x + one / 2, top + one / 2 };
+		draw->AddCircleFilled(middle, 9, each.ground, 32);
+		draw->AddCircle(middle, on ? 11.0f : 9.0f, on || ImGui::IsItemHovered() ? theme->bright : theme->pale, 32, on ? 2.5f : 1.0f);
+		explain("theme", each.title.c_str());
+		x += one;
+	}
+	ImGui::End();
+	ImGui::PopStyleVar();
 }
 
 void StudioApp::frame(double seconds) {
@@ -502,7 +544,7 @@ void StudioApp::frame(double seconds) {
 	char text[64];
 	snprintf(text, sizeof text, view.slower <= 1 ? "As fast as it really is" : "%.0f times slower", view.slower);
 	ImGui::AlignTextToFramePadding();
-	ImGui::PushStyleColor(ImGuiCol_Text, FACE);
+	ImGui::PushStyleColor(ImGuiCol_Text, theme->bright);
 	ImGui::TextUnformatted(text);
 	ImGui::PopStyleColor();
 	// All of the engine, without its near half, or only what moves.
@@ -519,18 +561,20 @@ void StudioApp::frame(double seconds) {
 		ImGui::SameLine(i ? 0 : std::max(222.0f, w - buttons), i ? 4 : 0);
 		const bool on = view.shown == i;
 		if (on) {
-			ImGui::PushStyleColor(ImGuiCol_Button, FACE);
-			ImGui::PushStyleColor(ImGuiCol_Text, INK);
+			ImGui::PushStyleColor(ImGuiCol_Button, theme->lit);
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme->lit);
+			ImGui::PushStyleColor(ImGuiCol_Text, theme->lit_ink);
 		}
 		if (ImGui::Button(shown[i])) {
 			view.shown = i;
 			save();
 		}
 		if (on)
-			ImGui::PopStyleColor(2);
+			ImGui::PopStyleColor(3);
 	}
 	ImGui::End();
 	ImGui::PopStyleVar();
+	theme_dots(x + w, gap);
 	const ImGuiIO &io = ImGui::GetIO();
 	const bool over = io.MousePos.x > x && io.MousePos.x < x + w && io.MousePos.y < high - 32;
 	if (!io.WantCaptureMouse && over) {
@@ -568,7 +612,7 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 	ImGui::TextDisabled("%s", built.about.c_str());
 	ImGui::PopTextWrapPos();
 	if (!trouble.empty()) {
-		ImGui::PushStyleColor(ImGuiCol_Text, GROUND);
+		ImGui::PushStyleColor(ImGuiCol_Text, theme->red);
 		ImGui::TextWrapped("%s", trouble.c_str());
 		ImGui::PopStyleColor();
 	}
@@ -661,7 +705,7 @@ void StudioApp::sounds_button() {
 		ImGui::TextWrapped("%s", pack_trouble.c_str());
 	if (packed.empty())
 		return;
-	ImGui::PushStyleColor(ImGuiCol_Text, SOFT);
+	ImGui::PushStyleColor(ImGuiCol_Text, theme->soft);
 	ImGui::TextWrapped("Saved: %s", packed.c_str());
 	ImGui::PopStyleColor();
 	explain_text("README.txt in it says how to use the sounds. When there is a CREDITS.txt too, a game has to name those people.");
@@ -807,13 +851,14 @@ void StudioApp::build_tab() {
 	ImGui::BeginDisabled(building() || same);
 	ImGui::PushStyleColor(ImGuiCol_Button, GO);
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(255, 210, 60, 255));
+	ImGui::PushStyleColor(ImGuiCol_Text, DARK);
 	ImGui::PushFont(big);
 	if (ImGui::Button(building() ? "Building...###build" : same ? "Built###build" : "BUILD###build", { -FLT_MIN, 52 })) {
 		build_plan(plan);
 		save();
 	}
 	ImGui::PopFont();
-	ImGui::PopStyleColor(2);
+	ImGui::PopStyleColor(3);
 	ImGui::EndDisabled();
 	// Another engine has this button in the Sound tab.
 	if (name == OWN)
@@ -842,7 +887,7 @@ void StudioApp::health_tab() {
 	ImGui::TextDisabled("Oil %.0f °C", now.oil_c);
 	explain("oil");
 	if (now.coolant_c > 112) {
-		ImGui::PushStyleColor(ImGuiCol_Text, GROUND);
+		ImGui::PushStyleColor(ImGuiCol_Text, theme->red);
 		ImGui::TextUnformatted("Too hot: it loses power.");
 		ImGui::PopStyleColor();
 	}
@@ -901,11 +946,11 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 					ImPlot::PlotLine(title, x.data(), y.data(), int(x.size()));
 				};
 				if (measured.nm != original.nm) {
-					line("##was nm", original, original.nm, IM_COL32(163, 35, 27, 80), 1.8f);
-					line("##was hp", original, original.hp, IM_COL32(27, 23, 22, 70), 1.8f);
+					line("##was nm", original, original.nm, thin(theme->accent, 80), 1.8f);
+					line("##was hp", original, original.hp, thin(theme->ink, 70), 1.8f);
 				}
-				line("Torque, Nm", measured, measured.nm, GROUND, 3);
-				line("Power, hp", measured, measured.hp, INK, 3);
+				line("Torque, Nm", measured, measured.nm, theme->accent, 3);
+				line("Power, hp", measured, measured.hp, theme->ink, 3);
 				if (now.rpm > 100) {
 					const double here = now.rpm;
 					ImPlot::SetNextLineStyle(mix(GO), 2);
@@ -947,9 +992,9 @@ void StudioApp::pressure_plots(int flags) {
 		}
 		ImPlot::SetupAxes("degrees after the spark plug's top", "bar");
 		ImPlot::SetupAxesLimits(-180, built.cycle() - 180, 0, top, ImPlotCond_Always);
-		ImPlot::SetNextFillStyle(mix(GROUND), 0.25f);
+		ImPlot::SetNextFillStyle(mix(theme->accent), 0.25f);
 		ImPlot::PlotShaded("##fill", degrees.data(), bars.data(), spots);
-		ImPlot::SetNextLineStyle(mix(GROUND), 3);
+		ImPlot::SetNextLineStyle(mix(theme->accent), 3);
 		ImPlot::PlotLine("##line", degrees.data(), bars.data(), spots);
 		ImPlot::EndPlot();
 	}
@@ -967,7 +1012,7 @@ void StudioApp::pressure_plots(int flags) {
 		}
 		ImPlot::SetupAxes("cubic centimetres", "bar");
 		ImPlot::SetupAxesLimits(0, (least + area * b.stroke) * 1.04e6, 0, top, ImPlotCond_Always);
-		ImPlot::SetNextLineStyle(mix(INK), 2.5f);
+		ImPlot::SetNextLineStyle(mix(theme->ink), 2.5f);
 		ImPlot::PlotLine("##loop", room.data(), bars.data(), spots + 1);
 		ImPlot::EndPlot();
 	}
@@ -980,7 +1025,7 @@ void StudioApp::sound_plots(int flags) {
 	if (ImPlot::BeginPlot("##sound", { -1, half }, flags)) {
 		ImPlot::SetupAxes(nullptr, nullptr, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoTickLabels);
 		ImPlot::SetupAxesLimits(0, 1024, -1, 1, ImPlotCond_Always);
-		ImPlot::SetNextLineStyle(mix(GROUND), 2);
+		ImPlot::SetNextLineStyle(mix(theme->accent), 2);
 		ImPlot::PlotLine("##wave", wave.data() + AudioWorker::SEEN - 1024, 1024);
 		ImPlot::EndPlot();
 	}
@@ -1019,9 +1064,9 @@ void StudioApp::sound_plots(int flags) {
 		ImPlot::SetupAxes("Hz", "dB");
 		ImPlot::SetupAxisScale(ImAxis_X1, ImPlotScale_Log10);
 		ImPlot::SetupAxesLimits(20, 16000, -90, 0, ImPlotCond_Always);
-		ImPlot::SetNextFillStyle(mix(GROUND), 0.3f);
+		ImPlot::SetNextFillStyle(mix(theme->accent), 0.3f);
 		ImPlot::PlotShaded("##under", hz.data(), spectrum.data(), int(hz.size()), -90);
-		ImPlot::SetNextLineStyle(mix(GROUND), 2);
+		ImPlot::SetNextLineStyle(mix(theme->accent), 2);
 		ImPlot::PlotLine("##line", hz.data(), spectrum.data(), int(hz.size()));
 		ImPlot::EndPlot();
 	}
@@ -1053,14 +1098,14 @@ void StudioApp::pipes_plot() {
 			snprintf(label, sizeof label, open ? "To the air" : "Pipe");
 		const float y = at.y + float(i) * tall, high = std::max(tall - 5, 3.0f);
 		if (tall >= 11)
-			draw->AddText(normal, std::min(tall, 16.0f), { at.x, y + (high - std::min(tall, 16.0f)) / 2 }, SOFT, label);
+			draw->AddText(normal, std::min(tall, 16.0f), { at.x, y + (high - std::min(tall, 16.0f)) / 2 }, theme->soft, label);
 		// Short pipes stay long enough to see something.
 		const float along = wide * (0.25f + 0.75f * p.length_m / longest), one = along / float(std::max(cells, 1u));
 		for (unsigned k = 0; k < cells; k++) {
 			const float bar = pressure[k] / 1e5f - 1;
 			swing = std::max(swing, std::fabs(bar));
 			const float share = std::clamp(bar / pipe_swing, -1.0f, 1.0f), strong = std::sqrt(std::fabs(share));
-			const ImVec4 to = mix(share > 0 ? IM_COL32(204, 38, 28, 255) : IM_COL32(38, 92, 190, 255)), from = mix(IM_COL32(226, 221, 211, 255));
+			const ImVec4 to = mix(share > 0 ? IM_COL32(204, 38, 28, 255) : IM_COL32(38, 92, 190, 255)), from = mix(theme->field);
 			draw->AddRectFilled({ at.x + words + one * float(k), y }, { at.x + words + one * float(k + 1) + 0.6f, y + high },
 				ImGui::ColorConvertFloat4ToU32({ from.x + (to.x - from.x) * strong, from.y + (to.y - from.y) * strong, from.z + (to.z - from.z) * strong, 1 }));
 		}
@@ -1073,29 +1118,29 @@ void StudioApp::gauge(ImVec2 m, float r) {
 	const float step = info.redline_rpm > 11000 ? 2000.0f : info.redline_rpm < 3500 ? 500.0f : 1000.0f, most = ceilf(info.redline_rpm * 1.12f / step) * step;
 	auto angle = [&](double rpm) { return float(0.75 * PI + 1.5 * PI * std::clamp(rpm / most, 0.0, 1.0)); };
 	auto at = [&](float a, float distance) { return ImVec2(m.x + cosf(a) * distance, m.y + sinf(a) * distance); };
-	draw->AddCircleFilled(m, r, INK, 64);
-	draw->AddCircleFilled(m, r - 3, FACE, 64);
+	draw->AddCircleFilled(m, r, theme->ink, 64);
+	draw->AddCircleFilled(m, r - 3, theme->face, 64);
 	draw->PathArcTo(m, r - 10, angle(info.redline_rpm), angle(most), 32);
-	draw->PathStroke(IM_COL32(204, 38, 28, 255), 0, 9);
+	draw->PathStroke(theme->red, 0, 9);
 	const int marks = int(most / step + 0.5f), every = marks > 12 ? 2 : 1;
 	for (int i = 0; i <= marks; i++) {
 		const float a = angle(i * step);
-		draw->AddLine(at(a, r - 5), at(a, r - (i % every ? 13 : 19)), INK, 3);
+		draw->AddLine(at(a, r - 5), at(a, r - (i % every ? 13 : 19)), theme->ink, 3);
 		char text[16];
 		snprintf(text, sizeof text, "%g", i * step / 1000);
 		if (i % every == 0)
-			middle_text(draw, big, r * 0.17f, at(a, r - 34), INK, text);
+			middle_text(draw, big, r * 0.17f, at(a, r - 34), theme->ink, text);
 	}
 	// While it brakes to go the other way, the gear that was asked for.
 	const int wanted = automatic ? (backwards ? -1 : 1) : hand_gear, gear = car.rolls_against(wanted) ? wanted : esim_get_gear(sim);
 	char text[32];
 	snprintf(text, sizeof text, gear < 0 ? "R" : gear == 0 ? "N" : automatic ? "D%d" : "%d", gear);
-	middle_text(draw, big, r * 0.36f, { m.x, m.y + r * 0.36f }, INK, text);
+	middle_text(draw, big, r * 0.36f, { m.x, m.y + r * 0.36f }, theme->ink, text);
 	snprintf(text, sizeof text, "%.0f km/h", std::round(car.speed * 3.6) + 0.0); // No -0.
-	middle_text(draw, big, r * 0.17f, { m.x, m.y + r * 0.65f }, INK, text);
+	middle_text(draw, big, r * 0.17f, { m.x, m.y + r * 0.65f }, theme->ink, text);
 	const float a = angle(needle);
-	draw->AddLine(at(a + PI, r * 0.16f), at(a, r - 16), IM_COL32(204, 38, 28, 255), 5);
-	draw->AddCircleFilled(m, r * 0.1f, INK, 32);
+	draw->AddLine(at(a + PI, r * 0.16f), at(a, r - 16), theme->red, 5);
+	draw->AddCircleFilled(m, r * 0.1f, theme->ink, 32);
 }
 
 bool StudioApp::pedal(const char *title, ImVec2 size, double &pressed, unsigned colour) {
@@ -1107,7 +1152,7 @@ bool StudioApp::pedal(const char *title, ImVec2 size, double &pressed, unsigned 
 	ImDrawList *draw = ImGui::GetWindowDrawList();
 	const ImVec2 end{ at.x + size.x, at.y + size.y };
 	const float share = float(colour == GO ? gas : brake);
-	draw->AddRectFilled(at, end, STEEL, 12);
+	draw->AddRectFilled(at, end, theme->pedal, 12);
 	if (share > 0.02f) {
 		draw->PushClipRect({ at.x, end.y - size.y * share }, end, true);
 		draw->AddRectFilled(at, end, colour, 12);
@@ -1115,7 +1160,7 @@ bool StudioApp::pedal(const char *title, ImVec2 size, double &pressed, unsigned 
 	}
 	for (float y = at.y + 14; y < end.y - 8; y += 18)
 		draw->AddRectFilled({ at.x, y }, { end.x, y + 4 }, IM_COL32(0, 0, 0, 26));
-	middle_text(draw, big, 22, { at.x + size.x / 2, end.y - 24 }, INK, title);
+	middle_text(draw, big, 22, { at.x + size.x / 2, end.y - 24 }, DARK, title);
 	return held;
 }
 
@@ -1153,10 +1198,10 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 	auto button = [&](const char *title, bool on, const char *tip) {
 		ImGui::SetCursorScreenPos({ bx + (spot % 2) * (wide + 10), at.y + (spot / 2) * (tall + 10) });
 		spot++;
-		ImGui::PushStyleColor(ImGuiCol_Button, on ? FACE : DEEP);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? FACE : IM_COL32(145, 34, 26, 255));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, STEEL);
-		ImGui::PushStyleColor(ImGuiCol_Text, on ? INK : FACE);
+		ImGui::PushStyleColor(ImGuiCol_Button, on ? theme->lit : theme->deep);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? theme->lit : theme->hover);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme->steel);
+		ImGui::PushStyleColor(ImGuiCol_Text, on ? theme->lit_ink : theme->bright);
 		const bool pressed = ImGui::Button(title, { wide, tall });
 		ImGui::PopStyleColor(4);
 		explain_text(tip);
@@ -1197,9 +1242,9 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 		row++;
 		ImGui::SetCursorScreenPos(p);
 		ImGui::InvisibleButton(what, { wide, tall });
-		draw->AddRectFilled(p, { p.x + wide, p.y + tall }, ImGui::IsItemHovered() ? IM_COL32(145, 34, 26, 255) : DEEP, 10);
-		middle_text(draw, big, std::min(tall * 0.46f, 30.0f), { p.x + wide / 2, p.y + tall * 0.36f }, FACE, text);
-		middle_text(draw, normal, 16, { p.x + wide / 2, p.y + tall * 0.76f }, IM_COL32(235, 205, 198, 255), what);
+		draw->AddRectFilled(p, { p.x + wide, p.y + tall }, ImGui::IsItemHovered() ? theme->hover : theme->deep, 10);
+		middle_text(draw, big, std::min(tall * 0.46f, 30.0f), { p.x + wide / 2, p.y + tall * 0.36f }, theme->bright, text);
+		middle_text(draw, normal, 16, { p.x + wide / 2, p.y + tall * 0.76f }, theme->pale, what);
 		snprintf(text, sizeof text, format, value);
 		explain(key, text);
 	};
