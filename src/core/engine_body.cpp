@@ -54,8 +54,10 @@ static EngineLayout rows_of(const EngineSpec &spec) {
 		o.valves = 2, o.single = true;
 	for (const char *each : { "lancia_delta_integrale", "nissan_primera", "nissan_laurel_c33", "mitsubishi_lancer_evo", "toyota_celica_gt_four", "toyota_mr2_turbo" })
 		o.mirrored = o.mirrored || name == each;
-	// These two lean towards their exhaust.
+	// These lean towards their exhaust.
 	if (name == "volvo_240_turbo")
+		o.banks = { -15 };
+	if (name == "mercedes_c180_kompressor")
 		o.banks = { -15 };
 	if (name == "porsche_944")
 		o.banks = { -30 };
@@ -244,7 +246,7 @@ Shape hose(const std::vector<Knot> &through, int sides = 14, int steps = 7) {
 const char *strokes(char c) {
 	static const std::map<char, const char *> all = {
 		{ 'A', "00 26 40|12 32" }, { 'B', "00 06 36 45 44 33 03|33 42 41 30 00" }, { 'C', "45 36 16 05 01 10 30 41" }, { 'D', "00 06 26 44 42 20 00" }, { 'E', "46 06 00 40|03 33" },
-		{ 'F', "46 06 00|03 33" }, { 'G', "45 36 16 05 01 10 30 41 43 23" }, { 'H', "00 06|40 46|03 43" }, { 'I', "20 26" }, { 'L', "06 00 40" }, { 'M', "00 06 22 46 40" }, { 'N', "00 06 40 46" },
+		{ 'F', "46 06 00|03 33" }, { 'G', "45 36 16 05 01 10 30 41 43 23" }, { 'H', "00 06|40 46|03 43" }, { 'I', "20 26" }, { 'K', "00 06|46 03 40" }, { 'L', "06 00 40" }, { 'M', "00 06 22 46 40" }, { 'N', "00 06 40 46" },
 		{ 'O', "10 01 05 16 36 45 41 30 10" }, { 'P', "00 06 36 45 44 33 03" }, { 'R', "00 06 36 45 44 33 03|23 40" }, { 'S', "45 36 16 05 04 13 33 42 41 30 10 01" }, { 'T', "06 46|26 20" },
 		{ 'U', "06 01 10 30 41 46" }, { 'V', "06 20 46" }, { 'W', "06 10 24 30 46" }, { 'Y', "06 23 46|23 20" }, { '0', "10 01 05 16 36 45 41 30 10" }, { '1', "15 26 20" },
 		{ '2', "05 16 36 45 44 00 40" }, { '4', "30 36 02 42" }, { '6', "45 36 16 05 01 10 30 41 42 33 13 02" }, { '-', "13 33" },
@@ -1397,6 +1399,38 @@ void rotary(Maker &m) {
 
 // --- For what somebody makes on their own
 // Through a scoop with flaps, on top of what is under it.
+void kompressor(Maker &m) {
+	m.block(CAST, CAST, .5f);
+	m.head(CAST);
+	m.timing(CAST, -.4f, .46f, .22f); // A chain runs in here, so it is metal.
+	m.twin_cover(DARK_CAST, DARK_CAST);
+	// A black lid hides most of it, and at its back the air filter is in it.
+	const float y = m.d(), top = m.cam_y() + .5f, f = m.from() + .1f, t = m.to() - .1f;
+	m.slab(PLASTIC, { { top - .5f, -.98f }, { top - .16f, -.95f }, { top, -.7f }, { top + .04f, 0 }, { top, .7f }, { top - .16f, .95f }, { top - .5f, .98f } }, f, t, .08f, { top - .25f, 0 });
+	for (float z : { -.52f, .52f })
+		m.box(CRACKLE, f + .2f, t - .2f, top - .06f, top + .05f, z - .05f, z + .05f, .03f, .02f);
+	m.text(ALLOY, "KOMPRESSOR", { -.1f, top + .035f, 0 }, X, BACK, .36f);
+	m.oil_cap(PLASTIC, f + .35f, top, -.68f);
+	m.belts(-1, .8f, 1.2f);
+	m.plenum(PLASTIC, 1, { .85f, 1.75f, .38f, .22f, .15f, .45f, 1 });
+	// The supercharger is under the intake's pipes. Its air goes down to the cooler in the nose of the car and
+	// comes back to the throttle.
+	const float by = y - .85f, bz = 1.72f, bf = m.from() + .15f, bt = bf + 2.5f;
+	blower(m, bf, bt, by, bz);
+	m.can(CAST, { bt, by, bz }, { bt + .3f, by, bz }, .36f, .04f);
+	m.clamp({ bt + .4f, by, bz }, X, .29f);
+	m.pipe(PLASTIC, { { { bt + .45f, by, bz }, .29f }, { { bt + .85f, by + .05f, bz + .05f }, .3f }, { { bt + 1.15f, by + .4f, bz + .35f }, .31f }, { { bt + 1.2f, by + 1.0f, bz + .75f }, .32f } }, 20);
+	m.pipe(ALLOY, { { { bf + .5f, by - .35f, bz }, .25f }, { { bf + .45f, by - .75f, bz + .1f }, .25f }, { { bf - .1f, by - .95f, bz + .35f }, .26f }, { { bf - .9f, by - .95f, bz + .45f }, .26f } }, 20);
+	m.can(BRASS, { bt - .5f, by + .38f, bz + .45f }, { bt - .15f, by + .5f, bz + .5f }, .15f, .03f, 20); // What moves its flap
+	m.cast_manifold(HOT_STEEL, -1, { .35f, y - .75f, -1.35f }, .4f, .19f);
+	// The catalyst stands right behind the pipes.
+	const V3 in{ .35f, y - .75f, -1.35f }, low{ 1.0f, -.2f, -1.45f };
+	m.pipe(HOT_STEEL, { { in, .25f }, { in * .75f + low * .25f, .46f }, { in * .3f + low * .7f, .46f }, { low, .27f }, { low + V3{ .5f, -.5f, 0 }, .27f } }, 22);
+	// Its oil filter is a paper one in an upright case.
+	m.can(CAST, { t - .35f, y - .7f, .95f }, { t - .35f, y + .1f, 1.0f }, .3f, .04f);
+	m.can(PLASTIC, { t - .35f, y + .1f, 1.0f }, { t - .35f, y + .32f, 1.01f }, .33f, .05f, 12);
+}
+
 void scoop(Maker &m, float x, float y, float z) {
 	m.box(CAST, x - .55f, x + .55f, y, y + .25f, z - .6f, z + .6f, .08f, .03f);
 	m.slab(ALLOY, { { y + .25f, z - .62f }, { y + .8f, z - .72f }, { y + .95f, z - .6f }, { y + .95f, z + .6f }, { y + .8f, z + .72f }, { y + .25f, z + .62f } }, x - .75f, x + .5f, .05f, { y + .6f, z });
@@ -1622,7 +1656,7 @@ EngineBody make_body(const EngineSpec &spec) {
 		{ "lancia_delta_integrale", integrale }, { "volvo_240_turbo", red_block }, { "nissan_primera", primera }, { "nissan_laurel_c33", laurel },
 		{ "subaru_impreza_wrx", impreza }, { "mitsubishi_lancer_evo", evo }, { "lancia_stratos", stratos }, { "toyota_celica_gt_four", celica },
 		{ "toyota_mr2_turbo", mr2 }, { "porsche_944", transaxle }, { "red_bull_rb1", formula }, { "jeep_willys", willys },
-		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary },
+		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary }, { "mercedes_c180_kompressor", kompressor },
 	};
 	const auto found = all.find(spec.name);
 	if (m.body.layout.star)
