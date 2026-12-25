@@ -55,7 +55,8 @@ void NgenEngine::_ready() {
 	ERR_FAIL_COND_MSG(!sim, "Ngen: can't start");
 	set_recordings(recordings);
 	set_turbo_sound(turbo_sound);
-	set_car_sound(car_sound);
+	set_tyre_sound(tyre_sound);
+	set_gear_sound(gear_sound);
 	set_wind_sound(wind_sound);
 	set_place(place);
 	set_sound(sound);
@@ -158,10 +159,16 @@ void NgenEngine::set_place(int where) {
 		esim_set_place(sim.get(), esim_place_t(place));
 }
 
-void NgenEngine::set_car_sound(double loudness) {
-	car_sound = std::clamp(loudness, 0.0, 1.0);
+void NgenEngine::set_tyre_sound(double loudness) {
+	tyre_sound = std::clamp(loudness, 0.0, 1.0);
 	if (sim)
-		esim_set_car_sound(sim.get(), float(car_sound));
+		esim_set_tyre_sound(sim.get(), float(tyre_sound));
+}
+
+void NgenEngine::set_gear_sound(double loudness) {
+	gear_sound = std::clamp(loudness, 0.0, 1.0);
+	if (sim)
+		esim_set_gear_sound(sim.get(), float(gear_sound));
 }
 
 void NgenEngine::set_wind_sound(double loudness) {
@@ -266,7 +273,8 @@ void NgenEngine::_bind_methods() {
 	NGEN_BIND(place, Variant::INT, "place", PROPERTY_HINT_ENUM, "Street,Parking garage,Tunnel")
 	NGEN_SHARE(recordings)
 	NGEN_SHARE(turbo_sound)
-	NGEN_SHARE(car_sound)
+	NGEN_SHARE(tyre_sound)
+	NGEN_SHARE(gear_sound)
 	NGEN_SHARE(wind_sound)
 	NGEN_BIND(drives_vehicle, Variant::BOOL, "drives_vehicle")
 	ADD_GROUP("Driver", "");
