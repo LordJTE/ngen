@@ -124,7 +124,6 @@ h1{display:none}
 <section id="dyno" role="tabpanel" aria-labelledby="tab-dyno" hidden>
 <div id="peaks"></div>
 <canvas id="graph" data-tip="dyno" role="img" aria-label="Torque and power against revs"></canvas>
-<div class="row"><button type="button" id="real" aria-pressed="true">Measured from the gas</button><button type="button" id="game" aria-pressed="false">Gunkride's numbers</button></div>
 <p class="note" id="how"></p>
 </section>
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
@@ -142,7 +141,7 @@ h1{display:none}
 <div id="box">
 <button type="button" id="down">Down</button><button type="button" id="up">Up</button>
 <button type="button" id="auto" aria-pressed="false" aria-label="Automatic gearbox">Auto</button><button type="button" id="seat" aria-pressed="false">In the car</button>
-<button type="button" id="sound" data-tip="sound" aria-pressed="false">Sound: Gunkride</button>
+<button type="button" id="sound" data-tip="sound" aria-pressed="false">Sound: realistic</button>
 </div>
 <div class="pedal" id="gas" role="slider" tabindex="0" aria-label="Gas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>Gas</span></div>
 </footer>
@@ -166,16 +165,15 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6, tyres: 0.6, gears: 0.6, wind: 0, place: 0 };
-const SOUNDS = ['Gunkride', 'realistic', 'real recordings'];
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 1, recordings: 1, turbo: 0.6, tyres: 0.6, gears: 0.6, wind: 0, place: 0 };
+// Sound 0 is that of the game Gunkride. It is only for the game, so it can't be picked here.
+const SOUNDS = { 1: 'realistic', 2: 'real recordings' };
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
-// It used to be a switch with two sides.
-if (saved.real) saved.sound = 1;
-delete saved.real;
+delete saved.real; // It used to be a switch with two sides.
 // And tyres and gears had one slider together.
 if (saved.car >= 0) saved.tyres = saved.gears = saved.car;
 delete saved.car;
-if (!SOUNDS[saved.sound]) saved.sound = 0;
+if (!SOUNDS[saved.sound]) saved.sound = 1;
 const save = () => { try { localStorage.setItem('ngen', JSON.stringify(saved)); } catch {} };
 
 // --- The workers: one plays, and one measures when something was changed
@@ -247,7 +245,7 @@ const onlook = m => {
 };
 let holes = 0, calm_until = 0, drawn = 0;
 let slow = 0, started = false, measurer = null, presets = {}, spec = null, engine = null, curve = null;
-let points = [], ghost = null, preset = false, rate = 48000;
+let points = [], ghost = null, rate = 48000;
 
 // --- The driver
 const feet = { gas: 0, brake: 0 };
@@ -284,7 +282,7 @@ $('down').onclick = () => shift(-1);
 function toggles() {
 	$('auto').setAttribute('aria-pressed', saved.automatic);
 	$('seat').setAttribute('aria-pressed', saved.seat);
-	$('sound').setAttribute('aria-pressed', saved.sound > 0);
+	$('sound').setAttribute('aria-pressed', saved.sound == 2);
 	$('sound').textContent = 'Sound: ' + SOUNDS[saved.sound];
 	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['tyres', true], ['gears', true], ['wind', true], ['recordings', saved.sound == 2]]) {
 		$(id).parentNode.hidden = !fits;
@@ -304,10 +302,11 @@ $('auto').onclick = () => {
 };
 $('seat').onclick = () => { saved.seat = !saved.seat; save(); toggles(); drive(); };
 $('sound').onclick = async () => {
-	saved.sound = (saved.sound + 1) % SOUNDS.length;
+	const before = saved.sound;
+	saved.sound = before == 2 ? 1 : 2;
 	save(); toggles();
 	const { error } = await player.ask('sound', { sound: saved.sound });
-	if (error) { saved.sound = 0; save(); toggles(); await player.ask('sound', { sound: 0 }); trouble("This engine can't play the realistic sounds."); }
+	if (error) { saved.sound = before; save(); toggles(); trouble("This engine can't play that sound."); }
 };
 $('place').onchange = e => { saved.place = +e.target.value; save(); player.ask('place', { place: saved.place }); };
 // What crashes do to an engine. It isn't saved, so the next visit starts with a sound one.
@@ -513,19 +512,9 @@ function showDyno() {
 	if (!points.length) return;
 	const t = top(points, 1), p = top(points, 2);
 	$('peaks').innerHTML = `<div data-tip="peak_torque"><b>${Math.round(t[1])} Nm</b><span class="what">at ${Math.round(t[0])} rpm</span></div><div data-tip="peak_power"><b>${Math.round(p[2])} hp</b><span class="what">at ${Math.round(p[0])} rpm</span></div>`;
-	$('how').textContent = busy ? 'Measuring the new engine. Until then this is the last one.' : preset ? 'The curve that Gunkride drives with, up to its own rev limit.' : ghost ? 'Worked out from the gas in the cylinders. Dashed is before the last change.' : 'Worked out from the gas in the cylinders and pipes, at full gas.';
+	$('how').textContent = busy ? 'Measuring the new engine. Until then this is the last one.' : ghost ? 'Worked out from the gas in the cylinders. Dashed is before the last change.' : 'Worked out from the gas in the cylinders and pipes, at full gas.';
 	graph();
 }
-for (const [id, value] of [['real', false], ['game', true]]) $(id).onclick = async () => {
-	preset = value;
-	$('real').setAttribute('aria-pressed', !value);
-	$('game').setAttribute('aria-pressed', value);
-	const answer = await player.ask('mode', { preset });
-	Object.assign(engine, answer);
-	points = answer.dyno;
-	ghost = null;
-	showDyno();
-};
 const FONT = '"Saira Condensed","Arial Narrow",sans-serif';
 function sheet(canvas) {
 	const w = canvas.clientWidth, h = canvas.clientHeight, dense = Math.min(devicePixelRatio || 1, 2.5);

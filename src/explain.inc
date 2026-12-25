@@ -71,7 +71,7 @@
 { "plan_tail_width", "Exhaust width", "Beside what fits its power. Too narrow chokes it at high revs, and wide is louder." },
 
 // The sound
-{ "sound", "Sound", "Gunkride is how it sounds in that game. Realistic builds the sound from each part of the engine. Real recordings play that one through a real pipe and a real street." },
+{ "sound", "Sound", "Realistic builds the sound from each part of the engine. Real recordings play that one through a real pipe and a real street." },
 { "turbo", "Turbo sound", "Its whistle, and the air it lets out when you lift." },
 { "charger", "Supercharger sound", "The whine of its lobes and gears." },
 { "tyres", "Tyres", "They hiss and drum on the road, and squeal when they slide." },
