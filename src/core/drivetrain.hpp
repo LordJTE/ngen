@@ -94,7 +94,6 @@ public:
 	void set_mode(TorqueMode wanted);
 	// True when the measured curve is really in use, and not still being worked out.
 	bool uses_cfd() const { return mode == TorqueMode::Cfd && curve.ok(); }
-	bool as_in_game() const { return mode == TorqueMode::Preset; }
 	const CfdCurve &measured() const { return curve; }
 
 	void reset(); // A cold start: idling, with the temperatures of a parked car.
@@ -191,7 +190,7 @@ public:
 private:
 	bool slips_by_itself(const CarEngine &engine, const Gearbox &gearbox) const;
 	double slip_share(const CarEngine &engine, const Gearbox &gearbox) const;
-	double join(CarEngine &engine, const Gearbox &gearbox, double gas, double limit, double wheels, double car_speed, double delta);
+	double join(CarEngine &engine, const Gearbox &gearbox, double gas, double limit, double wheels, double ratio, double car_speed, double delta);
 	double bite = 0, last_ratio = 0;
 	bool holds = false;
 };
