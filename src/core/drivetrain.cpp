@@ -634,12 +634,17 @@ double Clutch::join(CarEngine &engine, const Gearbox &gearbox, double gas, doubl
 		holds = false;
 	if (holds && std::fabs(engine.last_shaft_torque) <= limit)
 		return engine.step_locked(gas, wheels, car_speed, delta);
-	double ahead = sign(engine.omega_rad_s - wheels);
+	// The game's own sums push and brake in turns when the engine is too strong for a clutch that slips by
+	// itself, and then the car never gets faster than walking. Only its own mode keeps that.
+	const bool own = !engine.as_in_game();
+	double ahead = sign(own && holds ? engine.last_shaft_torque : engine.omega_rad_s - wheels);
 	if (ahead == 0)
 		ahead = 1;
 	engine.step_manual(gas, ahead * limit, car_speed, false, delta);
 	// Passing each other means they turned equally fast on the way.
 	holds = sign(engine.omega_rad_s - wheels) != ahead;
+	if (own && holds)
+		engine.omega_rad_s = wheels;
 	return ahead * limit;
 }
 

@@ -254,9 +254,8 @@ for (const name of ['gas', 'brake']) {
 function shift(way) {
 	if (!engine) return;
 	const most = saved.automatic ? 1 : engine.gears;
-	// No reverse while it still rolls forward.
-	const least = look && look[14] > 1 ? 0 : -1;
-	gear = Math.min(most, Math.max(least, gear + way));
+	// Reverse while it still rolls forwards brakes first, see ngen_step().
+	gear = Math.min(most, Math.max(-1, gear + way));
 	drive();
 }
 $('up').onclick = () => shift(1);
@@ -613,12 +612,13 @@ function dial(c, x, y, r) {
 	c.font = `500 ${Math.max(12, r * 0.09)}px ${FONT}`;
 	c.fillStyle = '#5d5551';
 	c.fillText('rpm × 1000', x, y - r * 0.32);
-	const place = look[13], name = saved.automatic && place > 0 ? 'D' + place : place > 0 ? place : place < 0 ? 'R' : 'N';
+	// While it brakes to go the other way, the gear that was asked for.
+	const place = look[13] || gear, name = saved.automatic && place > 0 ? 'D' + place : place > 0 ? place : place < 0 ? 'R' : 'N';
 	c.fillStyle = '#1b1716';
 	c.font = `700 ${r * 0.34}px ${FONT}`;
 	c.fillText(name, x, y + r * 0.44);
 	c.font = `700 ${r * 0.15}px ${FONT}`;
-	c.fillText(`${Math.round(Math.abs(look[14]) * 3.6)} km/h`, x, y + r * 0.72);
+	c.fillText(`${Math.round(look[14] * 3.6) || 0} km/h`, x, y + r * 0.72);
 	const a = at(look[0]);
 	c.strokeStyle = '#c8281d'; c.lineWidth = r * 0.035; c.lineCap = 'round';
 	c.beginPath(); c.moveTo(x - Math.cos(a) * r * 0.14, y - Math.sin(a) * r * 0.14); c.lineTo(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82); c.stroke();

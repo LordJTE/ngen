@@ -44,6 +44,15 @@ const rate = +(process.argv[3] || 48000);
 		play(1);
 		const share = Number(process.hrtime.bigint() - start) / 1e9 / (count / rate);
 		check(look(14) < speed, spec.name + ' brakes');
+		// Reverse while it still rolls forwards: it stops by itself, and then goes back.
+		for (const automatic of [1, 0]) {
+			core._ngen_drive(1, 0, 0, 1, automatic, 0, 1, 0, 1, 0);
+			play(3);
+			const before = look(14);
+			core._ngen_drive(1, 0, 0, -1, automatic, 0, 1, 0, 1, 0);
+			play(7);
+			check(before > 2 && look(14) < -3 && look(13) == -1, `${spec.name} goes from ${before} to ${look(14)} m/s in reverse, automatic ${automatic}`);
+		}
 		// Stabs of the gas from idle, each at another moment.
 		for (let i = 0; i < 12; i++) {
 			core._ngen_drive(0, 0, 0, 0, 1, 0, 1, 0, 1, 0);
