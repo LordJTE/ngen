@@ -102,6 +102,7 @@ struct esim_handle {
 	double time_left = 0;
 	bool loaded = false;
 	ngen::Sound sound = ngen::Sound::Gunkride;
+	ngen::Place place = ngen::Place::Street;
 
 	// --- The audio thread's side
 	std::unique_ptr<ngen::Voice> playing;
@@ -141,7 +142,7 @@ struct esim_handle {
 	// A fresh live engine for the audio thread, which picks it up at its next block.
 	bool send_engine() {
 		auto fresh = std::make_unique<ngen::Voice>();
-		if (!fresh->load(spec, rate, sound)) {
+		if (!fresh->load(spec, rate, sound, place)) {
 			// Parts that are too wild for the realistic sounds may still work in Gunkride's.
 			fresh = std::make_unique<ngen::Voice>();
 			if (sound == ngen::Sound::Gunkride || !fresh->load(spec, rate, ngen::Sound::Gunkride))
@@ -381,6 +382,19 @@ int esim_set_sound(esim_handle_t *ctx, esim_sound_t sound) {
 	if (!ctx->loaded || safely([&] { return ctx->send_engine(); }))
 		return 1;
 	ctx->sound = before;
+	return 0;
+}
+
+int esim_set_place(esim_handle_t *ctx, esim_place_t place) {
+	if (!ctx || place < ESIM_PLACE_STREET || place > ESIM_PLACE_TUNNEL)
+		return 0;
+	const ngen::Place before = ctx->place, wanted = ngen::Place(place);
+	if (before == wanted)
+		return 1;
+	ctx->place = wanted;
+	if (!ctx->loaded || ctx->sound != ngen::Sound::Recorded || safely([&] { return ctx->send_engine(); }))
+		return 1;
+	ctx->place = before;
 	return 0;
 }
 

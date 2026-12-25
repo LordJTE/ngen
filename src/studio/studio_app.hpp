@@ -94,6 +94,7 @@ private:
 	} measured, original;
 
 	int sound = ESIM_SOUND_REALISTIC;
+	int place = 0;
 	float recordings = 1, turbo = 0.6f, rest_of_car = 0.6f;
 	bool inside = false, automatic = true, ignition = true, antilag = true;
 	bool starting = false, clutch_down = false;

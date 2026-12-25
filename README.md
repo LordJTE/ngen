@@ -27,7 +27,7 @@ Everything else is under [Releases](../../releases/latest). Nothing has to be in
 | **Linux** | `Ngen-Linux.tar.gz` | Unpack it and start `ngen_studio` (needs SDL 2, which most systems have) |
 | **Other cars in a game** | `Ngen-Loops.zip` | [Sounds that repeat](#use-it-in-a-game), for cars that are not simulated |
 | **Phone, or any browser** | `Ngen-Phone.html` | Open the file in the browser. It works without internet |
-| **Godot 4.3+** | `Ngen-Godot.zip` | Open the demo and press F5, or [add the node to your car](examples/godot) |
+| **Godot 4.8** | `Ngen-Godot.zip` | Open the demo and press F5, or [add the node to your car](examples/godot) |
 | **Unreal Engine 5** | `Ngen-Unreal.zip` | [Put the plugin in your project](examples/unreal). Still has to be tried in Unreal itself |
 
 ![Ngen Studio](docs/studio.png)

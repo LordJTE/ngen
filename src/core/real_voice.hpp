@@ -10,6 +10,7 @@
 
 #include "convolver.hpp"
 #include "live_core.h"
+#include "recordings.hpp"
 #include "topology.hpp"
 
 namespace ngen {
@@ -40,6 +41,7 @@ public:
 	RealMix mix;
 	// Plays the exhaust through recordings of real things instead of made up echoes. Set it before load().
 	bool recorded = false;
+	Place where = Place::Street; // For the recordings. Set it before load() too.
 	// How much of the recordings is heard then. 0 is as good as the made up echoes alone. May change at any time.
 	float recordings = 1;
 	float loudest = 0; // Before it is evened out, like Engine::loudest.
@@ -81,6 +83,11 @@ private:
 	std::vector<live::Bells> own;
 	std::array<Echo, 8> echoes;
 	Convolver pipe, place;
+	// The recordings of big rooms would be too long to play whole. After a quarter of a second these go on.
+	std::array<Echo, 8> tail;
+	std::array<float, 8> tail_keeps{};
+	float walls_loud = 1, ground_loud = 0, tail_loud = 0;
+	float ring_on(float in, float &side);
 	std::array<float, Convolver::LATE> pipe_wait{};
 	size_t pipe_at = 0;
 	float pipe_loud[2] = { 0, 0 };
