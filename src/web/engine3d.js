@@ -35,7 +35,7 @@ uniform mat4 model, view; out vec3 n, p, q;
 void main() { q = at; vec4 w = model * vec4(at, 1.); p = w.xyz; n = transpose(inverse(mat3(model))) * normal; gl_Position = view * w; }`));
 	gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
 in vec3 n, p, q; out vec4 result;
-uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain, worn;
+uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain, worn, leaks;
 vec3 dice(vec3 c) { c = fract(c * vec3(.1031, .103, .0973)); c += dot(c, c.yxz + 33.33); return fract((c.xxy + c.yxx) * c.zyx); }
 vec3 speckle(vec3 spot) {
 	vec3 c = floor(spot), k = smoothstep(0., 1., spot - c), sum = vec3(0.);
@@ -74,12 +74,16 @@ void main() {
 		return;
 	}
 	float dull = rough, bare = metal;
-	if (worn > 0.) { // Soot, oil and rust, in spots that grow together.
-		vec3 big = speckle(q * 60.), small = speckle(q * 260. + 7.);
-		float line = mix(.74, .2, worn), dirt = smoothstep(line, line + .3, big.x * .55 + small.x * .45) * .88;
-		paint = mix(paint, mix(vec3(.025, .02, .017), vec3(.13, .055, .026), smoothstep(.45, .75, big.y * .6 + small.y * .4)), dirt);
-		dull = mix(rough, .85, dirt);
-		bare = mix(metal, .15, dirt);
+	if (worn > 0.) { // The shine goes first.
+		dull = mix(rough, max(rough, .62), worn);
+		paint *= 1. - .3 * worn;
+	}
+	if (leaks > 0.) { // Oil that runs down the sides, dark and wet.
+		float runs = speckle(vec3(q.x * 110., q.y * 6., q.z * 110.)).x * .7 + speckle(vec3(q.x * 260., q.y * 12., q.z * 260.) + 3.).y * .3;
+		float line = mix(.86, .64, leaks), oil = smoothstep(line, line + .07, runs) * smoothstep(.25, .7, 1. - abs(normalize(n).y));
+		paint = mix(paint, vec3(.03, .02, .012), oil * .8);
+		dull = mix(dull, .14, oil);
+		bare = mix(bare, .3, oil);
 	}
 	vec3 base = mix(vec3(.04), paint, bare);
 	vec3 c = room(reflect(-v, m), dull) * (base + (1. - base) * f * (1. - dull * .7));
@@ -89,7 +93,7 @@ void main() {
 }`));
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-	const at = Object.fromEntries(['model', 'view', 'eye', 'colour', 'glow', 'rough', 'metal', 'glass', 'grain', 'worn', 'cut'].map(n => [n, gl.getUniformLocation(program, n)]));
+	const at = Object.fromEntries(['model', 'view', 'eye', 'colour', 'glow', 'rough', 'metal', 'glass', 'grain', 'worn', 'leaks', 'cut'].map(n => [n, gl.getUniformLocation(program, n)]));
 
 	// --- Shapes. Each is a list of corners with the way they face: x y z, nx ny nz.
 	const tri = (o, a, b, c) => o.push(...a, ...b, ...c);
@@ -272,9 +276,11 @@ void main() {
 			gl.uniform1f(at.rough, p.rough);
 			gl.uniform1f(at.metal, p.metal);
 			gl.uniform1f(at.grain, p.grain);
+			gl.uniform1f(at.leaks, p.turns ? 0 : max(0, .8 - health.condition) / .8);
 			gl.drawArrays(gl.TRIANGLES, p.first, p.count);
 		}
 		gl.uniform1f(at.grain, 0);
+		gl.uniform1f(at.leaks, 0);
 		gl.uniform4f(at.cut, 0, 0, 0, 1);
 	}
 
@@ -323,9 +329,9 @@ void main() {
 		return now;
 	}
 	// What one sees of the gas: blue for fresh air, orange while it burns, brown on its way out. A charge that
-	// didn't burn stays blue all the way, and a worn engine burns dull and red.
+	// didn't burn stays blue all the way. A worn engine burns dull and red, and its oil makes the rest grey.
 	const orange = (hot, burns) => { const dull = 1 - (1 - health.condition) * .45, k = min(1, burns), c = 1 - k; return [1.6 * hot * k * dull + .02 * c, (.62 * hot * hot * dull + .1 * hot) * k * dull + .07 * c, .08 * hot * k + (.1 + .16 * hot) * c]; };
-	const brown = (much, burns) => { const k = min(1, burns), c = 1 - k; return [(.16 * k + .02 * c) * much, .07 * much, (.04 * k + .2 * c) * much]; };
+	const brown = (much, burns) => { const k = min(1, burns), c = 1 - k, oil = 1 - health.condition; return [(.16 * k + .02 * c + .16 * oil) * much, (.07 + .24 * oil) * much, (.04 * k + .2 * c + .28 * oil) * much]; };
 	function frame(rpm, seconds) {
 		if (!e) return;
 		seconds = min(seconds, .1);
