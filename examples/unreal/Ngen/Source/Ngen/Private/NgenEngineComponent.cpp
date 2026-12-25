@@ -35,6 +35,9 @@ namespace
 		decltype(&esim_set_sound) SetSound = nullptr;
 		decltype(&esim_set_recordings) SetRecordings = nullptr;
 		decltype(&esim_set_turbo_sound) SetTurboSound = nullptr;
+		decltype(&esim_set_car_sound) SetCarSound = nullptr;
+		decltype(&esim_set_tyre_slip) SetTyreSlip = nullptr;
+		decltype(&esim_set_place) SetPlace = nullptr;
 		decltype(&esim_preset_count) PresetCount = nullptr;
 		decltype(&esim_preset_name) PresetName = nullptr;
 
@@ -60,7 +63,8 @@ namespace
 				&& Find(LoadJson, TEXT("esim_load_json")) && Find(SetControls, TEXT("esim_set_controls")) && Find(StepPhysics, TEXT("esim_step_physics"))
 				&& Find(RenderAudio, TEXT("esim_render_audio")) && Find(GetTelemetry, TEXT("esim_get_telemetry"))
 				&& Find(GetGear, TEXT("esim_get_gear")) && Find(SetSound, TEXT("esim_set_sound")) && Find(SetRecordings, TEXT("esim_set_recordings"))
-				&& Find(SetTurboSound, TEXT("esim_set_turbo_sound"))
+				&& Find(SetTurboSound, TEXT("esim_set_turbo_sound")) && Find(SetCarSound, TEXT("esim_set_car_sound"))
+				&& Find(SetTyreSlip, TEXT("esim_set_tyre_slip")) && Find(SetPlace, TEXT("esim_set_place"))
 				&& Find(PresetCount, TEXT("esim_preset_count")) && Find(PresetName, TEXT("esim_preset_name"));
 		}
 	};
@@ -96,9 +100,12 @@ void UNgenEngineComponent::BeginPlay()
 	if (!Handle)
 		return;
 	PlayingSound = EngineSound;
+	PlayingPlace = Place;
+	Library->SetPlace(Handle, esim_place_t(PlayingPlace));
 	Library->SetSound(Handle, esim_sound_t(PlayingSound));
 	Library->SetRecordings(Handle, Recordings);
 	Library->SetTurboSound(Handle, TurboSound);
+	Library->SetCarSound(Handle, CarSound);
 	if (LoadPreset(Preset))
 		Start();
 }
@@ -149,8 +156,15 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		PlayingSound = EngineSound;
 		Ngen()->SetSound(Handle, esim_sound_t(PlayingSound));
 	}
+	if (PlayingPlace != Place)
+	{
+		PlayingPlace = Place;
+		Ngen()->SetPlace(Handle, esim_place_t(PlayingPlace));
+	}
 	Ngen()->SetRecordings(Handle, Recordings);
 	Ngen()->SetTurboSound(Handle, TurboSound);
+	Ngen()->SetCarSound(Handle, CarSound);
+	Ngen()->SetTyreSlip(Handle, TyreSlip);
 	const AActor* Car = GetOwner();
 	if (bSpeedFromOwner && Car)
 		ForwardSpeedCmPerS = float(FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()));

@@ -55,6 +55,8 @@ void NgenEngine::_ready() {
 	ERR_FAIL_COND_MSG(!sim, "Ngen: can't start");
 	set_recordings(recordings);
 	set_turbo_sound(turbo_sound);
+	set_car_sound(car_sound);
+	set_place(place);
 	set_sound(sound);
 	set_preset(preset);
 	Ref<NgenStream> stream;
@@ -96,6 +98,7 @@ void NgenEngine::_physics_process(double delta) {
 	c.handbrake = handbrake;
 	c.condition = float(condition);
 	esim_set_controls(sim.get(), &c);
+	esim_set_tyre_slip(sim.get(), float(tyre_slip));
 	esim_step_physics(sim.get(), float(delta));
 	esim_get_telemetry(sim.get(), &now);
 	in_gear = esim_get_gear(sim.get());
@@ -107,11 +110,19 @@ void NgenEngine::_physics_process(double delta) {
 void NgenEngine::drive(VehicleBody3D *car) {
 	int driven = 0;
 	double radius = 0;
-	for (int i = 0; i < car->get_child_count(); i++)
-		if (VehicleWheel3D *wheel = Object::cast_to<VehicleWheel3D>(car->get_child(i)); wheel && wheel->is_used_as_traction()) {
+	tyre_slip = 0; // Heard at the next step.
+	for (int i = 0; i < car->get_child_count(); i++) {
+		VehicleWheel3D *wheel = Object::cast_to<VehicleWheel3D>(car->get_child(i));
+		if (!wheel)
+			continue;
+		if (wheel->is_used_as_traction()) {
 			driven++;
 			radius += wheel->get_radius();
 		}
+		// Godot says which part of the force the road could hold: 1 until the tyre slides.
+		if (const double held = wheel->get_skidinfo(); wheel->is_in_contact() && held < 1)
+			tyre_slip = std::max(tyre_slip, 1 / std::max(held, 0.25));
+	}
 	if (driven)
 		car->set_engine_force(now.wheel_torque_nm / (radius / driven) / driven);
 }
@@ -138,6 +149,18 @@ void NgenEngine::set_turbo_sound(double loudness) {
 	turbo_sound = std::clamp(loudness, 0.0, 1.0);
 	if (sim)
 		esim_set_turbo_sound(sim.get(), float(turbo_sound));
+}
+
+void NgenEngine::set_place(int where) {
+	place = std::clamp(where, 0, 2);
+	if (sim)
+		esim_set_place(sim.get(), esim_place_t(place));
+}
+
+void NgenEngine::set_car_sound(double loudness) {
+	car_sound = std::clamp(loudness, 0.0, 1.0);
+	if (sim)
+		esim_set_car_sound(sim.get(), float(car_sound));
 }
 
 bool NgenEngine::load_json(const String &json) {
@@ -233,8 +256,10 @@ void NgenEngine::_bind_methods() {
 	ADD_GROUP("Engine", "");
 	NGEN_BIND(preset, Variant::STRING, "preset", PROPERTY_HINT_ENUM, names)
 	NGEN_BIND(sound, Variant::INT, "sound", PROPERTY_HINT_ENUM, "Gunkride,Realistic,Real recordings")
+	NGEN_BIND(place, Variant::INT, "place", PROPERTY_HINT_ENUM, "Street,Parking garage,Tunnel")
 	NGEN_SHARE(recordings)
 	NGEN_SHARE(turbo_sound)
+	NGEN_SHARE(car_sound)
 	NGEN_BIND(drives_vehicle, Variant::BOOL, "drives_vehicle")
 	ADD_GROUP("Driver", "");
 	NGEN_SHARE(throttle)
@@ -249,6 +274,7 @@ void NgenEngine::_bind_methods() {
 	NGEN_SHARE(in_cabin)
 	NGEN_SHARE(condition)
 	NGEN_BIND(speed, Variant::FLOAT, "speed", PROPERTY_HINT_NONE, "suffix:m/s", PROPERTY_USAGE_NONE)
+	NGEN_BIND(tyre_slip, Variant::FLOAT, "tyre_slip", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE)
 #undef NGEN_SHARE
 #undef NGEN_BIND
 #define NGEN_READ(NAME, GET, TYPE) \

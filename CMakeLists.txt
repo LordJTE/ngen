@@ -99,8 +99,9 @@ if(EMSCRIPTEN)
     return()
 endif()
 
-option(NGEN_BUILD_GODOT "Build the addon for Godot 4.3 and later" OFF)
+option(NGEN_BUILD_GODOT "Build the addon for Godot" OFF)
 if(NGEN_BUILD_GODOT)
+    # The oldest Godot that can load it. What is built for an old one also runs in all newer ones, and it is tested in 4.8.
     set(GODOTCPP_API_VERSION "4.3" CACHE STRING "" FORCE)
     set(GODOTCPP_TARGET "template_release" CACHE STRING "" FORCE)
     set(GODOTCPP_BUILD_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/src/godot/build_profile.json" CACHE PATH "" FORCE)
