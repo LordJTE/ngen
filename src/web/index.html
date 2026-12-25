@@ -50,6 +50,9 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 label{display:grid;grid-template-columns:1fr auto}
 label b{font-weight:700}
 #plan select{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b1716' stroke-width='2'/%3E%3C/svg%3E");color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);min-width:0;height:40px;margin:3px 0;padding-block:0}
+label[hidden]{display:none}
+#build{position:sticky;bottom:-14px;flex:none;z-index:1;width:100%;min-height:52px;font-size:22px;font-weight:700;background:#f4c21b;color:var(--ink)}
+#build:disabled{background:var(--steel);color:var(--soft);cursor:default}
 #plan label:has(select){align-items:center;gap:10px;grid-template-columns:1fr 1.4fr}
 input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ground);touch-action:pan-y}
 footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:10px;height:clamp(118px,25vh,210px)}
@@ -110,6 +113,7 @@ h1{display:none}
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
 <div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
+<button type="button" id="build" hidden>BUILD</button>
 <div id="sliders"></div>
 <div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
 <p class="note" id="tuned">Changes play right away. The dyno then measures the engine again.</p>
@@ -336,37 +340,48 @@ function sliders() {
 		};
 	}
 }
-// --- An engine of one's own
-let planning = 0;
+// --- An engine of one's own. The choices only change a drawing: the engine follows when BUILD is pressed.
+let planning = 0, building = false;
+const drawn_now = () => JSON.stringify(saved.plan);
+function builder() {
+	const same = saved.name == 'own' && presets.own && saved.built == drawn_now();
+	$('build').disabled = building || same;
+	$('build').textContent = building ? 'Building...' : same ? 'Built' : 'BUILD';
+}
 function planner() {
 	const own = saved.name == 'own', p = saved.plan;
-	$('plan').hidden = !own;
+	$('plan').hidden = $('build').hidden = !own;
 	if (!own) return;
+	builder();
 	const fits = each => !each.fits || each.fits(p);
 	$('plan').innerHTML = LISTS.filter(fits).map(l => `<label for="plan-${l.id}">${l.name}<select id="plan-${l.id}">${l.of(p).map(([v, t]) => `<option value="${v}"${v === p[l.id] ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')
-		+ SIZES.filter(fits).map(s => `<label for="plan-${s.id}">${s.name}<b>${s.show(p[s.id])}</b><input id="plan-${s.id}" type="range" min="${s.min}" max="${typeof s.max == 'function' ? s.max(p) : s.max}" step="${s.step}" value="${p[s.id]}"></label>`).join('');
+		+ SIZES.filter(fits).map(s => `<label for="plan-${s.id}">${s.name}<b>${s.show(p[s.id])}</b><input id="plan-${s.id}" type="range" min="${limit(p, s.min)}" max="${limit(p, s.max)}" step="${s.step}" value="${p[s.id]}"></label>`).join('');
 	for (const l of LISTS.filter(fits)) $('plan-' + l.id).onchange = e => {
 		p[l.id] = l.of(p)[e.target.selectedIndex][0];
-		const counts = LISTS[1].of(p).map(c => c[0]);
-		if (!counts.includes(p.cylinders)) p.cylinders = counts.reduce((a, b) => Math.abs(b - p.cylinders) < Math.abs(a - p.cylinders) ? b : a);
+		if (l.id == 'fuel') p.compression = p.fuel == 'diesel' ? 17 : 9.5;
+		put_right(p);
+		save();
 		planner();
-		replan();
+		$('plan-' + l.id).focus();
 	};
 	for (const s of SIZES.filter(fits)) {
 		const input = $('plan-' + s.id);
 		input.oninput = () => { p[s.id] = +input.value; input.previousElementSibling.textContent = s.show(p[s.id]); };
-		// Only when it is let go: a new engine takes a moment.
 		input.onchange = () => {
+			save();
 			if (s.id == 'stroke_mm') {
-				p.redline_rpm = Math.min(p.redline_rpm, SIZES.find(s => s.id == 'redline_rpm').max(p));
+				put_right(p);
 				planner();
-			}
-			replan();
+			} else builder();
 		};
 	}
 }
+$('build').onclick = () => replan();
 async function replan() {
-	const mine = ++planning, was = settledName;
+	const mine = ++planning, was = settledName, wanted = drawn_now();
+	const over = why => { building = busy = false; builder(); showDyno(); $('tuned').textContent = "That can't be built: " + why; };
+	building = true;
+	builder();
 	save();
 	clearTimeout(later);
 	turn++; // What is still being measured is out of date.
@@ -383,12 +398,11 @@ async function replan() {
 		helper.fire();
 	}
 	if (mine != planning || saved.name != 'own') return;
-	if (made.error) {
-		busy = false;
-		$('tuned').textContent = "That can't be built: " + made.error;
-		return;
-	}
+	if (made.error) return over(made.error);
 	presets.own = saved.own = made.spec;
+	saved.built = wanted;
+	building = false;
+	builder();
 	save();
 	toggles();
 	sliders();
@@ -450,7 +464,7 @@ async function use(edited) {
 	settled = points;
 	showDyno();
 }
-$('engine').onchange = e => { clearTimeout(later); curve = null; saved.name = e.target.value; planning++; save(); toggles(); planner(); if (!presets[saved.name]) return replan(); sliders(); use(false); };
+$('engine').onchange = e => { clearTimeout(later); curve = null; saved.name = e.target.value; planning++; building = false; save(); toggles(); planner(); if (!presets[saved.name]) return replan(); sliders(); use(false); };
 
 // --- Dyno
 let busy = false;
@@ -833,11 +847,11 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	for (const p of answer.presets) presets[p.name] = p;
 	const drawn = await player.ask('plan', { plan: saved.plan ?? {} });
 	saved.plan = drawn.error ? (await player.ask('plan', { plan: {} })).plan : drawn.plan;
-	if (saved.own?.block) presets.own = saved.own;
+	if (saved.own?.block) { presets.own = saved.own; saved.built ??= drawn_now(); }
 	if (!presets[saved.name]) saved.name = 'subaru_impreza_wrx';
 	for (const name of ['own', ...answer.presets.map(p => p.name)]) $('engine').add(new Option(TITLES[name] ?? name, name, false, name == saved.name));
 	// The heaviest engine picks the rate, so that none of them stutters.
-	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
+	({ rate } = await player.ask('pick', { spec: presets.own?.block.fires.length > 10 ? presets.own : presets.red_bull_rb1 }));
 	await player.ask('sound', { sound: saved.sound });
 	for (const id of ['turbo', 'car', 'recordings']) await player.ask(id, { share: saved[id] });
 	toggles();

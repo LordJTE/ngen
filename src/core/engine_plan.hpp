@@ -8,8 +8,12 @@
 
 namespace ngen {
 
-enum class Rows { Inline, V60, V72, V90, Flat };
+// Narrow is a VR: two rows so close that they share a head. A W is two of those, and a star is a radial.
+enum class Rows { Inline, V60, V72, V90, Flat, V45, Narrow, W, Star, Rotary };
 enum class Feed { Turbo, Airbox, Trumpets };
+enum class Fuel { Petrol, Diesel };
+// Where a rotary breathes in. More of it is open together with the exhaust in each next one.
+enum class Ports { Side, Bridge, Peripheral };
 
 struct EnginePlan {
 	std::string title = "My engine";
@@ -26,13 +30,26 @@ struct EnginePlan {
 	double uneven = 0.1;         // How different the headers are in length, 0 to 1.
 	bool two_exhausts = true;    // One for each side of a V or a flat engine.
 	double tail_m = 1.8;
+	Fuel fuel = Fuel::Petrol;    // A rotary only burns petrol.
+	// Only of a rotary, which has no bore and stroke. Mazda's rotors are all as big, but not as wide.
+	int rotors = 2;
+	double rotor_width_mm = 80;
+	Ports ports = Ports::Side;
 };
 
 // The numbers of cylinders that this shape can have.
 const std::vector<int> &counts_of(Rows shape);
-// How fast it may turn before the pistons fly apart.
-double fastest_for(double stroke_mm);
-// Puts every number where it can be, and returns the engine. Its loudness still has to be worked out, see
+// Those with a left and a right side, which can have an exhaust each.
+bool two_sided(Rows shape);
+struct Range {
+	double low, high;
+};
+// Up to where the pistons fly apart, or a diesel has no time left to burn.
+Range revs_of(const EnginePlan &plan);
+Range compression_of(const EnginePlan &plan);
+// Puts every number where it can be.
+void put_right(EnginePlan &plan);
+// Puts it right, and returns the engine. Its loudness still has to be worked out, see
 // calibrate() and calibrate_real().
 EngineSpec build(EnginePlan &plan);
 

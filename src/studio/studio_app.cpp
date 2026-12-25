@@ -113,20 +113,26 @@ bool StudioApp::play(bool silent) {
 
 void StudioApp::choose(const std::string &wanted) {
 	if (wanted == OWN) {
-		set_plan(plan);
+		build_plan(built_plan);
 		return;
 	}
 	EngineSpec spec;
 	if (!find_preset(wanted, spec) || !esim_load_preset(sim, spec.name.c_str()))
 		return;
-	plan_dirty = false;
+	plan_waits = false;
+	unwanted = in_work.valid(); // Somebody chose another one before it was done.
 	take(spec, false);
 }
 
 void StudioApp::set_plan(const EnginePlan &wanted) {
 	plan = wanted;
-	plan_dirty = true;
-	since_plan = 1;
+	put_right(plan);
+	build_plan(plan);
+}
+
+void StudioApp::build_plan(const EnginePlan &wanted) {
+	built_plan = wanted;
+	plan_waits = true;
 }
 
 void StudioApp::work_on_plan() {
@@ -136,22 +142,24 @@ void StudioApp::work_on_plan() {
 			made = in_work.get();
 		} catch (const std::exception &) {
 		}
-		// When it was changed again in the meantime, the next one comes soon.
-		if (!plan_dirty && !made.name.empty()) {
+		// When somebody wants another one by now, this one is out of date.
+		if (!plan_waits && !unwanted) {
 			const bool keep = name == OWN;
-			if (keep ? esim_tune_json(sim, to_json(made).c_str()) : esim_load_json(sim, to_json(made).c_str()))
-				take(made, keep);
+			if (made.name.empty())
+				trouble = "This engine makes no sound.";
+			else if (keep ? esim_tune_json(sim, to_json(made).c_str()) : esim_load_json(sim, to_json(made).c_str()))
+				take(made, keep), ever_built = true, save();
 			else
 				trouble = "This engine doesn't run.";
-		} else if (!plan_dirty) {
-			trouble = "This engine makes no sound.";
 		}
+		unwanted = false;
 	}
-	if (plan_dirty && !in_work.valid() && since_plan > 0.35) {
-		plan_dirty = false;
-		in_work = std::async(std::launch::async, [spec = build(plan)]() mutable {
+	if (plan_waits && !in_work.valid()) {
+		plan_waits = false;
+		in_work = std::async(std::launch::async, [spec = build(built_plan)]() mutable {
 			std::string why;
-			if (!validate(spec, why) || !calibrate(spec) || !calibrate_real(spec))
+			// The quick way is about as good, and a tenth of the wait.
+			if (!validate(spec, why) || !calibrate(spec, true) || !calibrate_real(spec, true))
 				spec.name.clear();
 			return spec;
 		});
@@ -315,7 +323,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "car", rest_of_car }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "turbo", turbo }, { "car", rest_of_car }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -329,8 +337,14 @@ void StudioApp::load_saved() {
 		std::string why;
 		if (saved.contains("plan"))
 			from_json(saved["plan"].dump(), plan, why);
+		put_right(plan);
+		// Older ones built every change at once.
+		if (saved.contains("built") ? saved["built"].is_object() && from_json(saved["built"].dump(), built_plan, why) : wanted == OWN)
+			ever_built = true;
+		if (ever_built && !saved.contains("built"))
+			built_plan = plan;
 		if (wanted == OWN)
-			known = build(plan);
+			known = build(built_plan);
 		else if (!find_preset(wanted, known))
 			return;
 		name = wanted;
@@ -384,7 +398,6 @@ void StudioApp::look_like_the_page() {
 
 void StudioApp::frame(double seconds) {
 	drive(seconds);
-	since_plan += seconds;
 	work_on_plan();
 	if (dirty && (since_change += seconds) > 0.15)
 		tune();
@@ -466,9 +479,11 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 		all.insert(all.begin(), OWN);
 		for (const std::string &each : all)
 			if (ImGui::Selectable(title_of(each), each == name)) {
-				choose(each);
 				if (each == OWN)
 					ask_panel = 2;
+				// Before the first one is built, there are only its choices.
+				if (each != OWN || ever_built)
+					choose(each);
 				save();
 			}
 		ImGui::EndCombo();
@@ -571,22 +586,17 @@ void StudioApp::parts_tab() {
 }
 
 void StudioApp::build_tab() {
-	if (name != OWN && !building()) {
-		ImGui::TextWrapped("Make an engine from nothing: how many cylinders, how big, and what it breathes through.");
-		if (ImGui::Button("Build your own", { -FLT_MIN, 0 })) {
-			choose(OWN);
-			save();
-		}
-		return;
-	}
-	bool changed = false, done = false;
-	auto pick = [&](const char *title, int now_, std::initializer_list<const char *> all) {
+	const float foot = 92;
+	ImGui::BeginChild("choices", { 0, std::max(ImGui::GetContentRegionAvail().y - foot, 60.0f) });
+	ImGui::PushItemWidth(-FLT_MIN);
+	bool done = false;
+	auto pick = [&](const char *title, int now_, std::initializer_list<const char *> all, int count = 100) {
 		int chosen = now_;
-		if (ImGui::BeginCombo(title, *(all.begin() + now_))) {
+		if (ImGui::BeginCombo(title, *(all.begin() + now_), ImGuiComboFlags_HeightLargest)) {
 			int i = 0;
 			for (const char *each : all) {
-				if (ImGui::Selectable(each, i == now_) && i != now_)
-					chosen = i, changed = done = true;
+				if (i < count && ImGui::Selectable(each, i == now_) && i != now_)
+					chosen = i, done = true;
 				i++;
 			}
 			ImGui::EndCombo();
@@ -596,47 +606,75 @@ void StudioApp::build_tab() {
 	auto number = [&](const char *title, const char *tip, double &value, double low, double high, const char *format, double scale = 1) {
 		float v = float(value * scale);
 		if (slim_slider(title, tip, v, float(low * scale), float(high * scale), format))
-			value = v / scale, changed = true;
+			value = v / scale;
 		done = done || ImGui::IsItemDeactivatedAfterEdit();
 	};
-	plan.shape = Rows(pick("##shape", int(plan.shape), { "In one row", "V of 60 degrees", "V of 72 degrees", "V of 90 degrees", "Flat" }));
-	const std::vector<int> &counts = counts_of(plan.shape);
-	if (std::find(counts.begin(), counts.end(), plan.cylinders) == counts.end())
-		plan.cylinders = *std::min_element(counts.begin(), counts.end(), [&](int a, int b) { return std::abs(a - plan.cylinders) < std::abs(b - plan.cylinders); });
-	char text[32];
-	snprintf(text, sizeof text, "%d cylinder%s", plan.cylinders, plan.cylinders > 1 ? "s" : "");
-	if (ImGui::BeginCombo("##count", text)) {
-		for (int each : counts) {
-			snprintf(text, sizeof text, "%d", each);
-			if (ImGui::Selectable(text, each == plan.cylinders) && each != plan.cylinders)
-				plan.cylinders = each, changed = done = true;
-		}
+	// In the order that people look for them, which isn't the one of their numbers.
+	constexpr Rows SHAPES[] = { Rows::Inline, Rows::V45, Rows::V60, Rows::V72, Rows::V90, Rows::Narrow, Rows::W, Rows::Flat, Rows::Star, Rows::Rotary };
+	plan.shape = SHAPES[pick("##shape", int(std::find(std::begin(SHAPES), std::end(SHAPES), plan.shape) - std::begin(SHAPES)),
+		{ "In one row", "V of 45 degrees", "V of 60 degrees", "V of 72 degrees", "V of 90 degrees", "VR: a very narrow V", "W: two narrow Vs", "Flat", "Radial: a star", "Rotary (Wankel)" })];
+	put_right(plan);
+	const bool rotary = plan.shape == Rows::Rotary;
+	int &amount = rotary ? plan.rotors : plan.cylinders;
+	auto amount_text = [&](int each) { return std::to_string(each) + (rotary ? " rotor" : " cylinder") + (each > 1 ? "s" : ""); };
+	if (ImGui::BeginCombo("##count", amount_text(amount).c_str())) {
+		for (int each : counts_of(plan.shape))
+			if (ImGui::Selectable(amount_text(each).c_str(), each == amount) && each != amount)
+				amount = each, done = true;
 		ImGui::EndCombo();
 	}
-	if (plan.shape == Rows::V90 && plan.cylinders == 8) {
-		plan.cross_plane = pick("##crank", plan.cross_plane, { "Flat crank: screams", "Cross crank: burbles" });
+	if (rotary) {
+		plan.ports = Ports(pick("##ports", int(plan.ports), { "Side ports: calm", "Bridge ports: lumpy idle", "Peripheral ports: racing" }));
+	} else {
+		const Fuel before = plan.fuel;
+		plan.fuel = Fuel(pick("##fuel", int(plan.fuel), { "Petrol", "Diesel" }));
+		if (plan.fuel != before)
+			plan.compression = plan.fuel == Fuel::Diesel ? 17 : 9.5;
 	}
-	plan.breathing = Feed(pick("##feed", int(plan.breathing), { "Turbo", "One throttle and an air box", "A trumpet for each cylinder" }));
+	if (plan.shape == Rows::V90 && plan.cylinders == 8)
+		plan.cross_plane = pick("##crank", plan.cross_plane, { "Flat crank: screams", "Cross crank: burbles" });
+	plan.breathing = Feed(pick("##feed", int(plan.breathing), { "Turbo", "One throttle and an air box", "A trumpet for each cylinder" }, rotary ? 2 : 3));
 	if (plan.breathing == Feed::Turbo)
 		number("Boost", "How hard the turbo pushes. Too much with a high compression knocks.", plan.boost_bar, 0.2, 2, "%.2f bar");
-	number("Bore", "How wide the cylinders are. Wide ones have room for big valves.", plan.bore_mm, 40, 140, "%.0f mm");
-	number("Stroke", "How far the pistons go. A long stroke pulls low down, but can't rev as high.", plan.stroke_mm, 35, 150, "%.0f mm");
-	const double most = fastest_for(plan.stroke_mm);
-	plan.redline_rpm = std::min(plan.redline_rpm, most);
-	number("Most revs", "Limited by how fast the pistons may go. Its valves and cams follow.", plan.redline_rpm, 3000, most, "%.0f rpm");
-	number("Compression", "Squeezes more work out of the same petrol, until it knocks.", plan.compression, 6, 14, "%.1f : 1");
-	number("Intake pipes", "Long ones fill the cylinders at low revs, short ones at high revs.", plan.intake_cm, 5, 80, "%.0f cm");
-	number("Headers", "From the valves to where they meet.", plan.header_cm, 10, 120, "%.0f cm");
-	number("Uneven headers", "Different lengths make the bangs arrive unevenly: the rumble of a Subaru.", plan.uneven, 0, 1, "%.0f%%", 100);
+	if (rotary) {
+		number("Rotor width", "Wider rotors move more air. Those of an RX-7 have 80 mm.", plan.rotor_width_mm, 50, 100, "%.0f mm");
+	} else {
+		number("Bore", "How wide the cylinders are. Wide ones have room for big valves.", plan.bore_mm, 40, 140, "%.0f mm");
+		number("Stroke", "How far the pistons go. A long stroke pulls low down, but can't rev as high.", plan.stroke_mm, 35, 150, "%.0f mm");
+	}
+	put_right(plan);
+	const Range revs = revs_of(plan), squeezed = compression_of(plan);
+	number("Most revs", rotary ? "Its idle follows from the ports, and the rest from this." : "Limited by how fast the pistons may go. Its valves and cams follow.", plan.redline_rpm, revs.low, revs.high, "%.0f rpm");
+	number("Compression", plan.fuel == Fuel::Diesel ? "This has to be high, because only the heat of it lights the diesel." : "Squeezes more work out of the same petrol, until it knocks.", plan.compression, squeezed.low, squeezed.high, "%.1f : 1");
+	number("Intake pipes", "Long ones fill the engine at low revs, short ones at high revs.", plan.intake_cm, 5, 80, "%.0f cm");
+	number("Headers", "From the engine to where they meet.", plan.header_cm, 10, 120, "%.0f cm");
+	if (!rotary || plan.rotors > 1)
+		number("Uneven headers", "Different lengths make the bangs arrive unevenly: the rumble of a Subaru.", plan.uneven, 0, 1, "%.0f%%", 100);
 	number("Header width", "Beside what fits its power.", plan.header_width, 0.5, 2, "%.0f%%", 100);
 	number("Exhaust", "From there to the back of the car.", plan.tail_m, 0.3, 4, "%.1f m");
 	number("Exhaust width", "Beside what fits its power.", plan.tail_width, 0.4, 2, "%.0f%%", 100);
-	if (plan.shape != Rows::Inline && ImGui::Checkbox("Two exhausts", &plan.two_exhausts))
-		changed = done = true;
-	if (changed)
-		plan_dirty = true, since_plan = 0;
+	if (two_sided(plan.shape) && ImGui::Checkbox("Two exhausts", &plan.two_exhausts))
+		done = true;
+	ImGui::PopItemWidth();
+	ImGui::EndChild();
 	if (done)
 		save();
+
+	// Nothing above changes the engine that runs. This does.
+	EnginePlan drawn = plan;
+	ImGui::TextDisabled("%s", build(drawn).about.c_str());
+	const bool same = name == OWN && ever_built && to_json(plan) == to_json(built_plan);
+	ImGui::BeginDisabled(building() || same);
+	ImGui::PushStyleColor(ImGuiCol_Button, GO);
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(255, 210, 60, 255));
+	ImGui::PushFont(big);
+	if (ImGui::Button(building() ? "Building...###build" : same ? "Built###build" : "BUILD###build", { -FLT_MIN, 52 })) {
+		build_plan(plan);
+		save();
+	}
+	ImGui::PopFont();
+	ImGui::PopStyleColor(2);
+	ImGui::EndDisabled();
 }
 
 void StudioApp::health_tab() {

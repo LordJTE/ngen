@@ -157,18 +157,14 @@ void main() {
 			return;
 		}
 		const b = spec.block, B = b.bore, S = b.stroke, R = S / 2, L = S * b.rod_ratio, plan = body.layout;
-		const count = b.fires.length, V = plan.banks.length > 1, wide = V ? B * .2 : B * .28, pitch = V ? B * 1.18 : B * 1.14, web = B * .11;
+		const count = b.fires.length, V = plan.banks.length > 1, wide = V && !plan.star ? B * .2 : B * .28, pitch = B * plan.pitch, web = B * .11;
 		const pinR = max(B * .24, R * .35), mainR = B * .29, head = B * .34, skirt = B * .3; // Of the piston, above and below its pin.
 		const at = [];
 		let now = 0;
 		b.fires.forEach((c, i) => { at[c] = now; now += b.gaps?.length ? b.gaps[i] : 720 / count; });
-		const places = [0, 0], deck = R + L + head + B * .012, open = B * .115;
-		const cylinders = at.map((when, i) => {
-			const bank = plan.bank[i], k = places[bank]++;
-			return { at: when, bank, tilt: plan.banks[bank] * RAD, x: k * pitch + (V ? (bank ? 1 : -1) * (wide / 2 + web * .12) : 0) };
-		});
-		const middle = (max(...cylinders.map(c => c.x)) + min(...cylinders.map(c => c.x))) / 2;
-		for (const c of cylinders) c.x -= middle;
+		const deck = R + L + head + B * .012, open = B * .115;
+		// Each leans with its bank, and in some engines a little to its own side.
+		const cylinders = at.map((when, i) => ({ at: when, bank: plan.bank[i], tilt: (plan.banks[plan.bank[i]] + plan.lean[i]) * RAD, x: plan.x[i] * B }));
 		const first = min(...cylinders.map(c => c.x)) - pitch * .5, last = max(...cylinders.map(c => c.x)) + pitch * .5;
 		// The web of the crank: round the pin, and a heavy fan on the other side.
 		const cheek = [];
@@ -210,17 +206,18 @@ void main() {
 		m.gear = mesh(pulley);
 		const high = plan.side ? deck : deck + long + base * 2, reach = max(...plan.banks.map(a => abs(sin(a * RAD)))) * high, tall = max(...plan.banks.map(a => cos(a * RAD))) * high;
 		e = { mid: (first + last) / 2 - B * .06, B, S, R, L, V, wide, web, mainR, pinR, head, deck, open, long, base, cylinders, first, last, m, v, plan, four, span: max(last - first + B * .9, 1.1 * (tall + wheelR), reach * 1.5 + B), up: (tall - wheelR) / 2, skirt, count, sizes: body };
+		if (plan.star) { e.span = 2.1 * high; e.up = 0; }
 		// Where the valves of one side stand, before the bank leans. In a V the intake is on the inside.
 		e.seat = (bank, sign) => {
-			const s = (V ? plan.banks[bank] > 0 : plan.mirrored) ? -sign : sign;
+			const s = (V && !plan.star ? plan.banks[bank] > 0 : plan.mirrored) ? -sign : sign;
 			return plan.single ? move(0, deck + B * .03, 0) : all(move(0, deck + B * .03, s * B * (four ? .2 : .24)), turnX(s * (four ? .3 : .42)));
 		};
 		dress(body);
 	}
 	// Another engine is first seen from its best side. The same one with other parts stays as it is.
 	function show(spec, body) {
-		if (known != spec.name) { eye.turn = body.turn; eye.tilt = .42; eye.near = 1; }
-		known = spec.name;
+		if (known != spec.name + body.turn) { eye.turn = body.turn; eye.tilt = .42; eye.near = 1; }
+		known = spec.name + body.turn; // One's own can become another kind.
 		build(spec, body);
 	}
 
@@ -320,10 +317,10 @@ void main() {
 		e.cylinders.forEach((c, i) => {
 			const deg = ((crank - c.at) % 720 + 720) % 720, t = deg * RAD;
 			// All of this is upright, and then leans over with its bank.
-			const bank = all(move(c.x, 0, 0), turnX(c.tilt)), y = R * cos(t), side = -R * sin(t), pin = y + sqrt(L * L - side * side);
+			const bank = all(move(c.x, 0, 0), turnX(c.tilt)), above = all(move(c.x, 0, 0), turnX(e.plan.banks[c.bank] * RAD)), y = R * cos(t), side = -R * sin(t), pin = y + sqrt(L * L - side * side);
 			const throwAt = all(bank, turnX(-t));
 			part(m.pin, all(throwAt, move(0, R, 0)), X.steel);
-			for (const s of e.V ? [c.bank ? 1 : -1] : [-1, 1]) part(m.cheek, all(throwAt, move(s * half, 0, 0)), X.forged);
+			for (const s of e.V && !e.plan.star ? [c.bank ? 1 : -1] : [-1, 1]) part(m.cheek, all(throwAt, move(s * half, 0, 0)), X.forged);
 			part(m.conrod, all(bank, move(0, y, side), turnX(-Math.asin(side / L))), X.forged);
 			const piston = all(bank, move(0, pin, 0));
 			part(m.piston, piston, X.alloy);
@@ -333,7 +330,7 @@ void main() {
 			for (const [kind, sign, up] of [['in', 1, ins], ['out', -1, outs]]) {
 				for (const x of e.four ? [-.2, .2] : [e.plan.single ? sign * .25 : 0]) {
 					// Beside the cylinder they stand upside down and open upwards.
-					const seat = e.plan.side ? all(bank, move((sign * .27) * B, deck + B * .02, B * .78), turnX(PI)) : all(bank, move(x * B, 0, 0), e.seat(c.bank, sign));
+					const seat = e.plan.side ? all(above, move((sign * .27) * B, deck + B * .02, B * .78), turnX(PI)) : all(above, move(x * B, 0, 0), e.seat(c.bank, sign));
 					const v = all(seat, move(0, -up * e.open, 0));
 					part(m[kind], v, kind == 'in' ? X.inlet : X.outlet);
 					part(m.cup, v, X.steel);
@@ -355,12 +352,12 @@ void main() {
 		});
 		// The bearings and the camshafts go all the way through.
 		const long = e.last - e.first;
-		for (let x = e.first; x <= e.last + .001; x += long / (e.V ? e.count / 2 : e.count)) part(m.main, all(move(x, 0, 0), main, size(B * .2, 1, 1)), X.steel);
+		for (let x = e.first; x <= e.last + .001; x += long / (e.plan.star ? 2 - e.count % 2 : e.V ? e.count / 2 : e.count)) part(m.main, all(move(x, 0, 0), main, size(B * .2, 1, 1)), X.steel);
 		e.plan.banks.forEach((tilt, bank) => {
 			const some = e.cylinders.find(c => c.bank == bank), deg = crank - some.at;
 			for (const sign of e.plan.single || e.plan.side ? [1] : [1, -1]) {
 				const lean = turnX(tilt * RAD), seat = e.plan.side ? all(lean, move(0, deck + B * .02, B * .78), turnX(PI)) : all(lean, e.seat(bank, sign));
-				part(m.shaft, all(move((e.first + e.last) / 2, 0, 0), seat, move(0, e.long + B * .012 + e.base, 0), turnX(-deg * RAD / 2), size(long, 1, 1)), X.cam);
+				part(m.shaft, all(move(e.plan.star ? some.x : (e.first + e.last) / 2, 0, 0), seat, move(0, e.long + B * .012 + e.base, 0), turnX(-deg * RAD / 2), size(e.plan.star ? B * .7 : long, 1, 1)), X.cam);
 			}
 		});
 	}
