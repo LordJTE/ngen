@@ -352,9 +352,10 @@ EngineSpec build(EnginePlan &p) {
 		e.voice.valve_noise = 0, e.voice.hiss_tail = 0.1;
 	}
 	// About what the engines with a known dyno need.
-	e.dyno = { blown ? 2.0 : trumpets ? 3.8 : 3.2, blown ? 0.83 : 1 + 0.5 * std::clamp((red - 9000) / 8000, 0.0, 1.0), 0.2, blown ? -20.0 : -10.0, 13, 0 };
+	const double racing = std::clamp((red - 9000) / 9000, 0.0, 1.0);
+	e.dyno = blown ? DynoSpec{ 2.3, 0.85, 0.25, 5, 13, 0, 0.5 } : DynoSpec{ 3.5, 1.06 + 0.98 * racing, 0.5, 5, 13, 0, 0.53 + 0.37 * racing };
 	if (diesel) // Heat and valves like the truck, but small ones breathe better.
-		e.dyno = { 1.8, 1.07, 0, -30, 13, 0 };
+		e.dyno = { 1.8, 1.07, 0, -30, 13, 0, 0.42 };
 	if (two_stroke) // Nothing of its timing needs help, and chambers don't either.
 		e.dyno = { chambers ? 1.6 : 3.0, diesel ? 1.35 : 1.3, 1, 0, 16, 0 };
 	if (rotary) { // With a turbo like the RX-7, and without about as strong as tuned ones of their kind are.

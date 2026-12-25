@@ -37,6 +37,9 @@ double knock_share(const EngineSpec &spec, double rpm, double boost_bar);
 // What the moving air in the intake pipe pushes into the cylinder after the piston has turned, as a share
 // of the filling. The gas sums lose this, because their cells are long and the valve is only a hole.
 double ram_share(const EngineSpec &spec, double rpm);
+// Share of the air that is left where the gas sums are too kind: the valves get too small for it at high
+// revs, and at low ones the air gets warm or leaks away.
+double breath_share(const EngineSpec &spec, double rpm);
 
 struct SweepOptions {
 	int steps = 18;

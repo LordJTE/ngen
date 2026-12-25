@@ -278,6 +278,11 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 		// a number, but the ear hears it as hiss.
 		d.flow = std::min(d.flow, 2.0);
 		d.heat = std::min(d.heat, 1.0);
+		// Valves that stay open for so long make the dyno weak at low revs, but dull the sound.
+		if (!spec.block.two_stroke && spec.block.rotors == 0) {
+			d.overlap = std::min(d.overlap, 0.2);
+			d.intake_later = std::min(d.intake_later, -15.0);
+		}
 	}
 	std::string out;
 	std::istringstream lines(make_recipe(spec));
@@ -404,8 +409,8 @@ bool validate(const EngineSpec &e, std::string &why) {
 		return wrong("drive.ratios needs at least one gear, all above zero");
 	if (e.turbo.boost_bar > 0 && !positive({ d.shaft_inertia, d.shaft_rpm, d.boost_full_rpm }))
 		return wrong("a turbo needs drive.shaft_inertia, shaft_rpm and boost_full_rpm");
-	if (!positive({ e.dyno.flow, e.dyno.heat }) || e.dyno.flow > 10 || e.dyno.heat > 3 || !(e.dyno.overlap >= 0 && e.dyno.overlap <= 1) || !(std::fabs(e.dyno.intake_later) <= 90) || !(e.dyno.octane >= 1 && e.dyno.octane <= 100) || !(e.dyno.boost_full_rpm >= 0 && e.dyno.boost_full_rpm <= 30000))
-		return wrong("dyno needs a flow up to 10, a heat up to 3, an overlap of 0 to 1 an intake_later within 90 degrees, an octane of 1 to 100, and a boost_full_rpm up to 30000");
+	if (!positive({ e.dyno.flow, e.dyno.heat }) || e.dyno.flow > 10 || e.dyno.heat > 3 || !(e.dyno.overlap >= 0 && e.dyno.overlap <= 1) || !(std::fabs(e.dyno.intake_later) <= 90) || !(e.dyno.octane >= 1 && e.dyno.octane <= 100) || !(e.dyno.choke_mach >= 0.1 && e.dyno.choke_mach <= 10) || !(e.dyno.boost_full_rpm >= 0 && e.dyno.boost_full_rpm <= 30000))
+		return wrong("dyno needs a flow up to 10, a heat up to 3, an overlap of 0 to 1 an intake_later within 90 degrees, an octane of 1 to 100, a choke_mach of 0.1 to 10, and a boost_full_rpm up to 30000");
 	if (!e.raw_recipe.empty())
 		return true;
 
@@ -623,7 +628,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm, kind)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim, real_top)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, boost_full_rpm)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, boost_full_rpm, choke_mach)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DriveSpec, idle_rpm, max_rpm, peak_torque_nm, engine_braking_nm, valve_flow, cam_peak_rpm, cam_overlap, inertia, stall_rpm, converter_stall_rpm, boost_full_rpm, boost_share, shaft_inertia, shaft_rpm, taper, turbo_chatters, antilag, hard_limiter, lies_along, pop_chance, cooling, clutch_nm, ratios, reverse_ratio, wheel_radius_m, shift_up_rpm, shift_down_rpm, shift_time_s)
 
 // Only what this kind of part uses, or the files would be full of zeros.

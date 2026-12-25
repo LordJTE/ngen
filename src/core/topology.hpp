@@ -116,6 +116,7 @@ struct DynoSpec {
 	double intake_later = 10;   // Degrees that the intake closes later.
 	double octane = 12;         // The highest squeeze() that its petrol stands before it knocks.
 	double boost_full_rpm = 0;  // Where the real turbo gives full pressure. 0 is as in Gunkride, see DriveSpec.
+	double choke_mach = 0.6;    // How fast the intake valves let air through before they choke, see breath_share().
 };
 
 // What the drivetrain needs to know: Gunkride's EnginePresets and the parts around the engine.
