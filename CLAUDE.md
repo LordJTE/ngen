@@ -35,6 +35,8 @@
 
 - `src/web/engine3d.js` and `src/studio/engine_view.cpp` show the same engine, so change them together. Their crank is slower than the real one, so each bang on the screen takes over how the last real one of that cylinder went (`bang` in `live::Cylinder`, only for looking at). Misfires, the limiter and fuel cuts then show by themselves.
 
+- `src/explain.inc` holds the words that explain each number, slider and choice, for people who learn from them. Studio (`explain()`) and the web page (`data-tip`, `src/web/explain.js`) both read them from there, so a new number or slider gets a line there. Torque and power below zero show as 0, and the explanation says what they really are.
+
 - `engine_body.*` builds the outside of every engine as plain triangles, for the web page (`ngen_body`) and Studio alike. Units are bores, X is along the crank, +Z is the intake side. A preset without its own function there gets a plain outside made from its parts. Nothing copied from photos or badges goes in the repository.
 
 ### 3. Exact Physics & Unit Conventions (Do Not Mix Up)

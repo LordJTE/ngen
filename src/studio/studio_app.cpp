@@ -13,6 +13,7 @@
 
 #include "core/cfd_dyno.hpp"
 #include "core/real_voice.hpp"
+#include "explain.hpp"
 #include "parts.hpp"
 
 namespace ngen {
@@ -42,18 +43,24 @@ std::string settings_file() {
 }
 
 // A name, its number on the right, and a slim slider under them.
-bool slim_slider(const char *title, const char *tip, float &value, float low, float high, const char *format) {
+bool slim_slider(const char *title, const char *key, float &value, float low, float high, const char *format) {
 	char text[64];
 	snprintf(text, sizeof text, format, value);
 	ImGui::TextUnformatted(title);
-	ImGui::SetItemTooltip("%s", tip);
+	explain(key);
 	ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(text).x);
 	ImGui::TextUnformatted(text);
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { 0, 0 });
 	const bool moved = ImGui::SliderFloat((std::string("##") + title).c_str(), &value, low, high, "", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
 	ImGui::PopStyleVar();
-	ImGui::SetItemTooltip("%s", tip);
+	explain(key);
 	return moved;
+}
+
+// A line above a picture, which says how to read it.
+void caption(const char *text, const char *key) {
+	ImGui::TextDisabled("%s  (?)", text);
+	explain(key);
 }
 
 constexpr ImGuiWindowFlags PANEL = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
@@ -539,10 +546,10 @@ void StudioApp::sound_tab() {
 			}
 		ImGui::EndCombo();
 	}
-	ImGui::SetItemTooltip("The R key switches too. The third one plays the engine through a real pipe and street.");
-	auto share = [&](const char *title, const char *tip, float &value) {
+	explain("sound");
+	auto share = [&](const char *title, const char *key, float &value) {
 		float percent = value * 100;
-		const bool moved = slim_slider(title, tip, percent, 0, 100, "%.0f%%");
+		const bool moved = slim_slider(title, key, percent, 0, 100, "%.0f%%");
 		if (moved)
 			value = percent / 100;
 		if (ImGui::IsItemDeactivatedAfterEdit())
@@ -558,18 +565,20 @@ void StudioApp::sound_tab() {
 				save();
 			}
 		ImGui::EndCombo();
+	} else if (sound == ESIM_SOUND_RECORDED) {
+		explain("place");
 	}
-	if (sound == ESIM_SOUND_RECORDED && share("Real recordings", "None sounds like the realistic sound.", recordings))
+	if (sound == ESIM_SOUND_RECORDED && share("Real recordings", "recordings", recordings))
 		esim_set_recordings(sim, recordings);
-	if (built.turbo.boost_bar > 0 && share(built.turbo.kind == Charger::Turbo ? "Turbo sound" : "Supercharger sound", built.turbo.kind == Charger::Turbo ? "Its whistle, and the air it lets out when you lift." : "The whine of its lobes and gears.", turbo))
+	if (built.turbo.boost_bar > 0 && share(built.turbo.kind == Charger::Turbo ? "Turbo sound" : "Supercharger sound", built.turbo.kind == Charger::Turbo ? "turbo" : "charger", turbo))
 		esim_set_turbo_sound(sim, turbo);
-	if (share("Tyres", "They hiss and drum on the road, and squeal when they slide.", tyres))
+	if (share("Tyres", "tyres", tyres))
 		esim_set_tyre_sound(sim, tyres);
-	if (share("Gears", "The whine of the teeth, and the clunk of a new gear.", gears))
+	if (share("Gears", "gears", gears))
 		esim_set_gear_sound(sim, gears);
-	if (share("Wind", "Around the car, louder the faster it goes.", wind))
+	if (share("Wind", "wind", wind))
 		esim_set_wind_sound(sim, wind);
-	if (share("Volume", "Of this app only.", volume))
+	if (share("Volume", "volume", volume))
 		audio.volume = volume;
 	if (ImGui::Checkbox("In the car", &inside))
 		save();
@@ -604,7 +613,7 @@ void StudioApp::parts_tab() {
 	ImGui::EndDisabled();
 	if (ImGui::Button("Copy as engine file", { -FLT_MIN, 0 }))
 		SDL_SetClipboardText(to_json(with_parts(built, values)).c_str());
-	ImGui::SetItemTooltip("Paste it into a .json file. Godot, Unreal and ngen_cli can load that.");
+	explain_text("Paste it into a .json file. Godot, Unreal and ngen_cli can load that.");
 }
 
 void StudioApp::build_tab() {
@@ -612,28 +621,30 @@ void StudioApp::build_tab() {
 	ImGui::BeginChild("choices", { 0, std::max(ImGui::GetContentRegionAvail().y - foot, 60.0f) });
 	ImGui::PushItemWidth(-FLT_MIN);
 	bool done = false;
-	auto pick = [&](const char *title, int now_, std::initializer_list<const char *> all, int count = 100) {
+	auto pick = [&](const char *title, const char *key, int now_, std::initializer_list<const char *> all) {
 		int chosen = now_;
 		if (ImGui::BeginCombo(title, *(all.begin() + now_), ImGuiComboFlags_HeightLargest)) {
 			int i = 0;
 			for (const char *each : all) {
-				if (i < count && ImGui::Selectable(each, i == now_) && i != now_)
+				if (ImGui::Selectable(each, i == now_) && i != now_)
 					chosen = i, done = true;
 				i++;
 			}
 			ImGui::EndCombo();
+		} else {
+			explain(key);
 		}
 		return chosen;
 	};
-	auto number = [&](const char *title, const char *tip, double &value, double low, double high, const char *format, double scale = 1) {
+	auto number = [&](const char *title, const char *key, double &value, double low, double high, const char *format, double scale = 1) {
 		float v = float(value * scale);
-		if (slim_slider(title, tip, v, float(low * scale), float(high * scale), format))
+		if (slim_slider(title, key, v, float(low * scale), float(high * scale), format))
 			value = v / scale;
 		done = done || ImGui::IsItemDeactivatedAfterEdit();
 	};
 	// In the order that people look for them, which isn't the one of their numbers.
 	constexpr Rows SHAPES[] = { Rows::Inline, Rows::V45, Rows::V60, Rows::V72, Rows::V90, Rows::Narrow, Rows::W, Rows::Flat, Rows::Star, Rows::Rotary };
-	plan.shape = SHAPES[pick("##shape", int(std::find(std::begin(SHAPES), std::end(SHAPES), plan.shape) - std::begin(SHAPES)),
+	plan.shape = SHAPES[pick("##shape", "plan_shape", int(std::find(std::begin(SHAPES), std::end(SHAPES), plan.shape) - std::begin(SHAPES)),
 		{ "In one row", "V of 45 degrees", "V of 60 degrees", "V of 72 degrees", "V of 90 degrees", "VR: a very narrow V", "W: two narrow Vs", "Flat", "Radial: a star", "Rotary (Wankel)" })];
 	put_right(plan);
 	const bool rotary = plan.shape == Rows::Rotary;
@@ -644,20 +655,22 @@ void StudioApp::build_tab() {
 			if (ImGui::Selectable(amount_text(each).c_str(), each == amount) && each != amount)
 				amount = each, done = true;
 		ImGui::EndCombo();
+	} else {
+		explain(rotary ? "plan_rotors" : "plan_cylinders");
 	}
 	if (rotary) {
-		plan.ports = Ports(pick("##ports", int(plan.ports), { "Side ports: calm", "Bridge ports: lumpy idle", "Peripheral ports: racing" }));
+		plan.ports = Ports(pick("##ports", "plan_ports", int(plan.ports), { "Side ports: calm", "Bridge ports: lumpy idle", "Peripheral ports: racing" }));
 	} else {
 		const Fuel before = plan.fuel;
-		plan.fuel = Fuel(pick("##fuel", int(plan.fuel), { "Petrol", "Diesel" }));
+		plan.fuel = Fuel(pick("##fuel", "plan_fuel", int(plan.fuel), { "Petrol", "Diesel" }));
 		if (plan.fuel != before)
 			plan.compression = plan.fuel == Fuel::Diesel ? 17 : 9.5;
 	}
 	if (can_two_stroke(plan.shape))
-		plan.strokes = pick("##strokes", plan.strokes == 2, { "Four stroke: fires every second turn", "Two stroke: fires every turn" }) ? 2 : 4;
+		plan.strokes = pick("##strokes", "plan_strokes", plan.strokes == 2, { "Four stroke: fires every second turn", "Two stroke: fires every turn" }) ? 2 : 4;
 	const bool ported = plan.strokes == 2 && plan.fuel == Fuel::Petrol;
 	if (plan.shape == Rows::V90 && plan.cylinders == 8 && plan.strokes == 4)
-		plan.cross_plane = pick("##crank", plan.cross_plane, { "Flat crank: screams", "Cross crank: burbles" });
+		plan.cross_plane = pick("##crank", "plan_cross_plane", plan.cross_plane, { "Flat crank: screams", "Cross crank: burbles" });
 	put_right(plan);
 	static const char *const FEEDS[] = { "Turbo", "One throttle and an air box", "A trumpet for each cylinder", "Roots supercharger", "Screw supercharger", "Centrifugal supercharger" };
 	if (ImGui::BeginCombo("##feed", FEEDS[int(plan.breathing)], ImGuiComboFlags_HeightLargest)) {
@@ -665,35 +678,38 @@ void StudioApp::build_tab() {
 			if (ImGui::Selectable(FEEDS[int(each)], each == plan.breathing) && each != plan.breathing)
 				plan.breathing = each, done = true;
 		ImGui::EndCombo();
+	} else {
+		explain("plan_breathing");
 	}
 	if (ported && plan.breathing != Feed::Turbo)
-		plan.chambers = pick("##chambers", plan.chambers, { "Plain exhaust pipes", "Expansion chambers" });
+		plan.chambers = pick("##chambers", "plan_chambers", plan.chambers, { "Plain exhaust pipes", "Expansion chambers" });
 	const bool chambers = has_chambers(plan);
 	if (boosted(plan.breathing))
-		number("Boost", plan.breathing == Feed::Centrifugal ? "At the most revs. It makes far less below them. Too much with a high compression knocks."
-				: plan.breathing != Feed::Turbo ? "It is there at once, but the engine has to turn it. Too much with a high compression knocks." : "How hard the turbo pushes. Too much with a high compression knocks.", plan.boost_bar, 0.2, 2, "%.2f bar");
+		number("Boost", plan.breathing == Feed::Centrifugal ? "plan_boost_centrifugal" : plan.breathing != Feed::Turbo ? "plan_boost_belt" : "plan_boost_turbo", plan.boost_bar, 0.2, 2, "%.2f bar");
 	if (rotary) {
-		number("Rotor width", "Wider rotors move more air. Those of an RX-7 have 80 mm.", plan.rotor_width_mm, 50, 100, "%.0f mm");
+		number("Rotor width", "plan_rotor_width_mm", plan.rotor_width_mm, 50, 100, "%.0f mm");
 	} else {
-		number("Bore", "How wide the cylinders are. Wide ones have room for big valves.", plan.bore_mm, 40, 140, "%.0f mm");
-		number("Stroke", "How far the pistons go. A long stroke pulls low down, but can't rev as high.", plan.stroke_mm, 35, 150, "%.0f mm");
+		number("Bore", "plan_bore_mm", plan.bore_mm, 40, 140, "%.0f mm");
+		number("Stroke", "plan_stroke_mm", plan.stroke_mm, 35, 150, "%.0f mm");
 	}
 	put_right(plan);
 	const Range revs = revs_of(plan), squeezed = compression_of(plan);
-	number("Most revs", rotary ? "Its idle follows from the ports, and the rest from this." : "Limited by how fast the pistons may go. Its valves and cams follow.", plan.redline_rpm, revs.low, revs.high, "%.0f rpm");
-	number("Compression", plan.fuel == Fuel::Diesel ? "This has to be high, because only the heat of it lights the diesel." : "Squeezes more work out of the same petrol, until it knocks.", plan.compression, squeezed.low, squeezed.high, "%.1f : 1");
-	number("Intake pipes", "Long ones fill the engine at low revs, short ones at high revs.", plan.intake_cm, 5, 80, "%.0f cm");
+	number("Most revs", rotary ? "plan_redline_rotary" : "plan_redline_rpm", plan.redline_rpm, revs.low, revs.high, "%.0f rpm");
+	number("Compression", plan.fuel == Fuel::Diesel ? "plan_compression_diesel" : "plan_compression", plan.compression, squeezed.low, squeezed.high, "%.1f : 1");
+	number("Intake pipes", "plan_intake_cm", plan.intake_cm, 5, 80, "%.0f cm");
 	if (chambers)
-		number("Chambers made for", "At this share of the most revs they push the mixture back in. Below that it is weak, and then it takes off.", plan.tuned, 0.5, 1.1, "%.0f%%", 100);
+		number("Chambers made for", "plan_tuned", plan.tuned, 0.5, 1.1, "%.0f%%", 100);
 	else
-		number("Headers", "From the engine to where they meet.", plan.header_cm, 10, 120, "%.0f cm");
+		number("Headers", "plan_header_cm", plan.header_cm, 10, 120, "%.0f cm");
 	if (rotary ? plan.rotors > 1 : !chambers || plan.cylinders > 1)
-		number("Uneven headers", "Different lengths make the bangs arrive unevenly: the rumble of a Subaru.", plan.uneven, 0, 1, "%.0f%%", 100);
-	number("Header width", "Beside what fits its power.", plan.header_width, 0.5, 2, "%.0f%%", 100);
-	number("Exhaust", "From there to the back of the car.", plan.tail_m, 0.3, 4, "%.1f m");
-	number("Exhaust width", "Beside what fits its power.", plan.tail_width, 0.4, 2, "%.0f%%", 100);
+		number("Uneven headers", "plan_uneven", plan.uneven, 0, 1, "%.0f%%", 100);
+	number("Header width", "plan_header_width", plan.header_width, 0.5, 2, "%.0f%%", 100);
+	number("Exhaust", "plan_tail_m", plan.tail_m, 0.3, 4, "%.1f m");
+	number("Exhaust width", "plan_tail_width", plan.tail_width, 0.4, 2, "%.0f%%", 100);
 	if (two_sided(plan.shape) && !chambers && ImGui::Checkbox("Two exhausts", &plan.two_exhausts))
 		done = true;
+	if (two_sided(plan.shape) && !chambers)
+		explain("plan_two_exhausts");
 	ImGui::PopItemWidth();
 	ImGui::EndChild();
 	if (done)
@@ -717,22 +733,25 @@ void StudioApp::build_tab() {
 }
 
 void StudioApp::health_tab() {
-	auto share = [&](const char *title, const char *tip, float &value, float low) {
+	auto share = [&](const char *title, const char *key, float &value, float low) {
 		float percent = value * 100;
-		if (slim_slider(title, tip, percent, low, 100, "%.0f%%"))
+		if (slim_slider(title, key, percent, low, 100, "%.0f%%"))
 			value = percent / 100;
 	};
-	share("Condition", "What is left of its power after crashes.", condition, 5);
-	share("Misfires", "How many of its bangs fail.", misfire, 0);
-	share("Broken radiator", "It cools worse, and gets too hot when it works hard.", radiator, 0);
+	share("Condition", "condition", condition, 5);
+	share("Misfires", "misfire", misfire, 0);
+	share("Broken radiator", "radiator", radiator, 0);
 	if (ImGui::Button("Repair", { -FLT_MIN, 0 }))
 		condition = 1, misfire = radiator = 0;
 	if (ImGui::Button("Start again from cold", { -FLT_MIN, 0 })) {
 		esim_reset_state(sim, 1);
 		car.speed = 0;
 	}
-	ImGui::SetItemTooltip("Parked and cooled down. It warms up while you drive.");
-	ImGui::TextDisabled("Coolant %.0f, oil %.0f degrees", now.coolant_c, now.oil_c);
+	explain_text("Parked and cooled down. It warms up while you drive.");
+	ImGui::TextDisabled("Coolant %.0f °C", now.coolant_c);
+	explain("coolant");
+	ImGui::TextDisabled("Oil %.0f °C", now.oil_c);
+	explain("oil");
 	if (now.coolant_c > 112) {
 		ImGui::PushStyleColor(ImGuiCol_Text, GROUND);
 		ImGui::TextUnformatted("Too hot: it loses power.");
@@ -760,12 +779,15 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 				ImGui::Text("%.0f hp", measured.hp[hp]);
 				ImGui::PopFont();
 				ImGui::SameLine();
-				ImGui::TextDisabled("at %.0f rpm", measured.rpm[hp]);
+				ImGui::TextDisabled("at %.0f rpm  (?)", measured.rpm[hp]);
+				explain("peak_power");
 				ImGui::PushFont(big);
 				ImGui::Text("%.0f Nm", measured.nm[nm]);
 				ImGui::PopFont();
 				ImGui::SameLine();
-				ImGui::TextDisabled("at %.0f rpm", measured.rpm[nm]);
+				ImGui::TextDisabled("at %.0f rpm  (?)", measured.rpm[nm]);
+				explain("peak_torque");
+				caption("Full gas at each number of revs", "dyno");
 			}
 			if (!measured.rpm.empty() && ImPlot::BeginPlot("##dyno", { -1, -1 }, still)) {
 				double top = 0;
@@ -814,7 +836,7 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 void StudioApp::pressure_plots(int flags) {
 	const float half = (ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() * 2) / 2;
 	const float top = std::max(20.0f, *std::max_element(view.trace.begin(), view.trace.end()) / 1e5f * 1.12f);
-	ImGui::TextDisabled(built.block.rotors > 0 ? "Pressure on one side of a rotor, over three turns of the shaft" : built.block.two_stroke ? "Pressure in one cylinder, over one turn of the crank" : "Pressure in one cylinder, over two turns of the crank");
+	caption(built.block.rotors > 0 ? "Pressure on one side of a rotor, over three turns of the shaft" : built.block.two_stroke ? "Pressure in one cylinder, over one turn of the crank" : "Pressure in one cylinder, over two turns of the crank", "pressure");
 	if (ImPlot::BeginPlot("##pressure", { -1, half }, flags)) {
 		// A two stroke is back where it was after one turn, and there is nothing in the rest.
 		const int spots = int(built.cycle() / 4);
@@ -832,7 +854,7 @@ void StudioApp::pressure_plots(int flags) {
 		ImPlot::PlotLine("##line", degrees.data(), bars.data(), spots);
 		ImPlot::EndPlot();
 	}
-	ImGui::TextDisabled("The same against the room above the piston: what is inside the loop is work");
+	caption("The same against the room above the piston: what is inside the loop is work", "work");
 	if (ImPlot::BeginPlot("##work", { -1, half }, flags)) {
 		const BlockSpec &b = built.block;
 		const double r = b.stroke / 2, rod = b.stroke * b.rod_ratio, area = PI / 4 * b.bore * b.bore;
@@ -855,7 +877,7 @@ void StudioApp::pressure_plots(int flags) {
 void StudioApp::sound_plots(int flags) {
 	const float half = (ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() * 2) / 2;
 	audio.look(wave);
-	ImGui::TextDisabled("What the speakers get, 21 milliseconds of it");
+	caption("What the speakers get, 21 milliseconds of it", "wave");
 	if (ImPlot::BeginPlot("##sound", { -1, half }, flags)) {
 		ImPlot::SetupAxes(nullptr, nullptr, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoTickLabels);
 		ImPlot::SetupAxesLimits(0, 1024, -1, 1, ImPlotCond_Always);
@@ -863,7 +885,7 @@ void StudioApp::sound_plots(int flags) {
 		ImPlot::PlotLine("##wave", wave.data() + AudioWorker::SEEN - 1024, 1024);
 		ImPlot::EndPlot();
 	}
-	ImGui::TextDisabled("How loud each pitch is in it, from low to high");
+	caption("How loud each pitch is in it, from low to high", "pitches");
 	// A plain fast Fourier transform of all that is kept.
 	constexpr size_t SIZE = AudioWorker::SEEN;
 	static std::array<std::complex<float>, SIZE> f;
@@ -910,7 +932,7 @@ void StudioApp::sound_plots(int flags) {
 void StudioApp::pipes_plot() {
 	std::array<esim_pipe_summary_t, 64> pipes;
 	const unsigned count = esim_get_pipe_summaries(sim, pipes.data(), unsigned(pipes.size()));
-	ImGui::TextDisabled("Red is more pressure than the air outside, blue less");
+	caption("Red is more pressure than the air outside, blue less", "pipes");
 	const ImVec2 at = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
 	if (!count)
 		return;
@@ -1005,6 +1027,19 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 	ImDrawList *draw = ImGui::GetWindowDrawList();
 	const float r = size.y / 2, foot = std::clamp(size.x * 0.13f, 110.0f, 180.0f);
 	gauge({ at.x + size.x / 2, at.y + r }, r);
+	// The first one that the mouse is over gets it, so the small ones on the dial come before the dial.
+	const float cx = at.x + size.x / 2, cy = at.y + r;
+	char text[32];
+	auto spot_for = [&](const char *key, ImVec2 from, ImVec2 to, const char *value) {
+		ImGui::SetCursorScreenPos(from);
+		ImGui::InvisibleButton(key, { to.x - from.x, to.y - from.y });
+		explain(key, value);
+	};
+	spot_for("gear", { cx - r * 0.25f, cy + r * 0.2f }, { cx + r * 0.25f, cy + r * 0.54f }, nullptr);
+	snprintf(text, sizeof text, "%.0f km/h", std::fabs(car.speed) * 3.6);
+	spot_for("speed", { cx - r * 0.4f, cy + r * 0.55f }, { cx + r * 0.4f, cy + r * 0.8f }, text);
+	snprintf(text, sizeof text, "%.0f rpm", now.rpm);
+	spot_for("rpm", { cx - r * 0.75f, cy - r * 0.75f }, { cx + r * 0.75f, cy + r * 0.75f }, text);
 
 	ImGui::SetCursorScreenPos(at);
 	pedal("Brake", { foot, size.y }, mouse_brake, STOP);
@@ -1024,7 +1059,7 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 		ImGui::PushStyleColor(ImGuiCol_Text, on ? INK : FACE);
 		const bool pressed = ImGui::Button(title, { wide, tall });
 		ImGui::PopStyleColor(4);
-		ImGui::SetItemTooltip("%s", tip);
+		explain_text(tip);
 		return pressed;
 	};
 	auto turned = [&](SDL_Scancode key) {
@@ -1056,21 +1091,34 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 
 	const float nx = at.x + size.x / 2 + r + 18;
 	int row = 0;
-	auto number = [&](const char *what, const char *format, double value) {
-		char text[32];
-		snprintf(text, sizeof text, format, std::fabs(value) < 0.5 && strstr(format, ".0f") ? 0.0 : value); // No -0.
+	auto number = [&](const char *what, const char *key, const char *format, double value, double shown) {
+		snprintf(text, sizeof text, format, shown);
 		const ImVec2 p{ nx + (row % 2) * (wide + 10), at.y + (row / 2) * (tall + 10) };
 		row++;
-		draw->AddRectFilled(p, { p.x + wide, p.y + tall }, DEEP, 10);
+		ImGui::SetCursorScreenPos(p);
+		ImGui::InvisibleButton(what, { wide, tall });
+		draw->AddRectFilled(p, { p.x + wide, p.y + tall }, ImGui::IsItemHovered() ? IM_COL32(145, 34, 26, 255) : DEEP, 10);
 		middle_text(draw, big, std::min(tall * 0.46f, 30.0f), { p.x + wide / 2, p.y + tall * 0.36f }, FACE, text);
 		middle_text(draw, normal, 16, { p.x + wide / 2, p.y + tall * 0.76f }, IM_COL32(235, 205, 198, 255), what);
+		snprintf(text, sizeof text, format, value);
+		explain(key, text);
 	};
-	number("torque", "%.0f Nm", now.shaft_torque_nm);
-	number("power", "%.0f hp", now.shaft_torque_nm * now.rpm * PI / 30 / 745.7);
-	number("boost", "%.2f bar", now.boost_bar);
-	number("air to fuel", "%.1f", now.afr);
-	number("coolant", "%.0f °C", now.coolant_c);
-	number("exhaust", "%.0f °C", now.exhaust_c);
+	// Off the gas the car turns the engine, and then these two are below zero. Dials show that as 0, so this
+	// does too, and what it really is stands in the explanation. Around idle it only wobbles.
+	const bool diesel = built.block.diesel, braked = now.shaft_torque_nm < 0 && now.rpm > info.idle_rpm * 1.25f && !now.stalled;
+	auto twist = [&](const char *what, const char *format, double value) {
+		number(what, now.on_limiter ? "limiter" : braked ? diesel ? "braking_diesel" : "braking" : what, format, braked || now.on_limiter ? std::round(value) + 0.0 : std::max(value, 0.0), std::max(value, 0.0)); // + 0 because of -0.
+	};
+	twist("torque", "%.0f Nm", now.shaft_torque_nm);
+	twist("power", "%.0f hp", now.shaft_torque_nm * now.rpm * PI / 30 / 745.7);
+	const bool belt = built.turbo.kind != Charger::Turbo;
+	if (built.turbo.boost_bar > 0)
+		number("boost", belt ? "boost_belt" : "boost_turbo", "%.2f bar", now.boost_bar, now.boost_bar);
+	else
+		number("manifold", "manifold", "%.0f kPa", now.manifold_kpa, now.manifold_kpa);
+	number("air to fuel", diesel ? "afr_diesel" : "afr", "%.1f", now.afr, now.afr);
+	number("coolant", "coolant", "%.0f °C", now.coolant_c, now.coolant_c);
+	number("exhaust", "exhaust", "%.0f °C", now.exhaust_c, now.exhaust_c);
 	ImGui::End();
 	ImGui::PopStyleVar();
 }

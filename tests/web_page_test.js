@@ -43,6 +43,15 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 	check(most > 0.8 && most < 1.2, `builds its 1 bar of boost, ${most} bar`);
 	await page.screenshot({ path: shots + '/drive.png' });
 	await page.mouse.up();
+	// Off the gas the car turns the engine: the dial shows 0, and the explanation what it really is.
+	await page.mouse.move(...await middle('[data-tip=power]'));
+	await wait(700);
+	const tip = () => page.evaluate(() => { const t = document.getElementById('tip'); return t.hidden ? '' : t.textContent; });
+	check(/^Engine braking -\d+ hp/.test(await tip()), `explains the power below zero: ${(await tip()).slice(0, 40)}`);
+	await page.mouse.move(2, 2);
+	await wait(100);
+	check(await tip() == '', 'and stops when the mouse leaves');
+	check(await page.evaluate(() => [...document.querySelectorAll('label[data-tip]')].every(l => l.querySelector('.what'))), 'all the sliders can be explained');
 	await page.click('#tab-engine');
 	await wait(1200);
 	const crank = () => page.evaluate(() => window.ngen.model && window.ngen.model.crank);
