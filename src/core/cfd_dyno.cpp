@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "drivetrain.hpp"
+#include "even_line.hpp"
 #include "live_core.h"
 #include "parallel.hpp"
 
@@ -21,9 +22,10 @@ CfdPoint CfdCurve::at(double rpm) const {
 	if (rpm >= points.back().rpm)
 		return points.back();
 	const auto after = std::upper_bound(points.begin(), points.end(), rpm, [](double r, const CfdPoint &p) { return r < p.rpm; });
-	const CfdPoint &b = *after, &a = *(after - 1);
-	const double share = (rpm - a.rpm) / (b.rpm - a.rpm);
-	auto mix = [&](double CfdPoint::*what) { return a.*what + (b.*what - a.*what) * share; };
+	const size_t before = size_t(after - points.begin()) - 1;
+	auto mix = [&](double CfdPoint::*what) {
+		return even_line([&](size_t i) { return points[i].rpm; }, [&](size_t i) { return points[i].*what; }, points.size(), before, rpm);
+	};
 	return { rpm, mix(&CfdPoint::open_nm), mix(&CfdPoint::boosted_nm), mix(&CfdPoint::closed_nm), mix(&CfdPoint::friction_nm),
 		mix(&CfdPoint::filling), mix(&CfdPoint::boosted_filling), mix(&CfdPoint::peak_bar) };
 }
@@ -271,9 +273,10 @@ double fit_dyno(EngineSpec &spec, const DynoTarget &target) {
 		EngineSpec test = apply(x);
 		return misses(test, target);
 	};
-	// It can't have its most torque before the turbo is there, whatever it breathes like.
+	// It can't have its most torque before the turbo is there, whatever it breathes like. The last bit of the
+	// pressure comes slowly, so it has to be nearly there a bit sooner.
 	if (spec.turbo.boost_bar > 0 && spec.drive.boost_full_rpm > target.torque_rpm)
-		spec.dyno.boost_full_rpm = std::round(target.torque_rpm * 0.97);
+		spec.dyno.boost_full_rpm = std::round(target.torque_rpm * 0.9);
 	const DynoSpec usual;
 	std::array<Place, 5> places;
 	std::array<double, 5> costs;

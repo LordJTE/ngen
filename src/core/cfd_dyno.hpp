@@ -25,7 +25,7 @@ struct CfdCurve {
 	double boost_bar = 0;         // What counts as all of the boost.
 
 	bool ok() const { return points.size() >= 2; }
-	// In between it goes evenly, and past the ends it stays the same.
+	// In between it bends from one to the next without corners, and past the ends it stays the same.
 	CfdPoint at(double rpm) const;
 	double peak_nm() const; // The most that reaches the flywheel, with all of the boost.
 };

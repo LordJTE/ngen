@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/cfd_dyno.hpp"
+#include "core/even_line.hpp"
 #include "core/loops.hpp"
 #include "core/real_voice.hpp"
 #include "core/sound_pack.hpp"
@@ -887,7 +888,17 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 				ImPlot::SetupLegend(ImPlotLocation_NorthWest);
 				auto line = [&](const char *title, const Curve &c, const std::vector<float> &what, ImU32 colour, float weight) {
 					ImPlot::SetNextLineStyle(mix(colour), weight);
-					ImPlot::PlotLine(title, c.rpm.data(), what.data(), int(c.rpm.size()));
+					// Bent through the points, so that it shows no corners that the engine doesn't have.
+					constexpr size_t BITS = 8;
+					std::vector<float> x, y;
+					for (size_t i = 0; i + 1 < c.rpm.size(); i++)
+						for (size_t k = 0; k < BITS; k++) {
+							x.push_back(c.rpm[i] + (c.rpm[i + 1] - c.rpm[i]) * float(k) / BITS);
+							y.push_back(float(ngen::even_line([&](size_t n) { return double(c.rpm[n]); }, [&](size_t n) { return double(what[n]); }, c.rpm.size(), i, x.back())));
+						}
+					if (!c.rpm.empty())
+						x.push_back(c.rpm.back()), y.push_back(what.back());
+					ImPlot::PlotLine(title, x.data(), y.data(), int(x.size()));
 				};
 				if (measured.nm != original.nm) {
 					line("##was nm", original, original.nm, IM_COL32(163, 35, 27, 80), 1.8f);

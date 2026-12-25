@@ -56,6 +56,7 @@ public:
 	double belt_nm(double rpm, double air, double bar) const; // What it takes from the crank.
 
 	Charger kind = Charger::Turbo;
+	bool like_game = false; // Comes on all at once, exactly like Gunkride's.
 	bool always = false; // It has no flap that lets it off the gas.
 	double belt_full_rpm = 7000, belt_load_nm = 0;
 
