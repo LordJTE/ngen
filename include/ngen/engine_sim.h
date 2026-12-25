@@ -148,6 +148,11 @@ NGEN_API void esim_set_recordings(esim_handle_t* ctx, float share);
 /* How loud the turbo is beside the engine: its whistle, and the air it lets out. From 0 to 1, and usually
    0.6. The sound of the engine itself stays the same. */
 NGEN_API void esim_set_turbo_sound(esim_handle_t* ctx, float loudness);
+/* How loud the rest of the car is: gearbox, tyres, road and wind. From 0 (the usual, because many games have
+   their own) to 1. Beside the engine 0.6 is about right. It follows car_speed_mps, the gear and the torque. */
+NGEN_API void esim_set_car_sound(esim_handle_t* ctx, float loudness);
+/* How much of their grip the tyres use, for their squeal. From about 0.9 they start, and above 1 they slide. */
+NGEN_API void esim_set_tyre_slip(esim_handle_t* ctx, float slip);
 NGEN_API void esim_set_torque_mode(esim_handle_t* ctx, esim_torque_mode_t mode);
 NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
 

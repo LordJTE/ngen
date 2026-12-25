@@ -108,7 +108,7 @@ h1{display:none}
 <p class="note" id="how"></p>
 </section>
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
-<div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
+<div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
 <div id="sliders"></div>
 <div class="row"><button type="button" id="reset">Back to standard</button><button type="button" id="copy">Copy engine file</button></div>
@@ -144,7 +144,7 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6 };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6, car: 0.6 };
 const SOUNDS = ['Gunkride', 'realistic', 'real recordings'];
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
 // It used to be a switch with two sides.
@@ -262,7 +262,7 @@ function toggles() {
 	$('seat').setAttribute('aria-pressed', saved.seat);
 	$('sound').setAttribute('aria-pressed', saved.sound > 0);
 	$('sound').textContent = 'Sound: ' + SOUNDS[saved.sound];
-	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['recordings', saved.sound == 2]]) {
+	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['car', true], ['recordings', saved.sound == 2]]) {
 		$(id).parentNode.hidden = !fits;
 		$(id).value = saved[id];
 		$(id).parentNode.querySelector('b').textContent = saved[id] > 0 ? Math.round(saved[id] * 100) + '%' : 'off';
@@ -282,7 +282,7 @@ $('sound').onclick = async () => {
 	const { error } = await player.ask('sound', { sound: saved.sound });
 	if (error) { saved.sound = 0; save(); toggles(); await player.ask('sound', { sound: 0 }); trouble("This engine can't play the realistic sounds."); }
 };
-for (const id of ['turbo', 'recordings'])
+for (const id of ['turbo', 'car', 'recordings'])
 	$(id).oninput = e => { saved[id] = +e.target.value; save(); toggles(); player.ask(id, { share: saved[id] }); };
 $('key').onclick = () => {
 	const stopped = look && look[10];
@@ -839,7 +839,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	// The heaviest engine picks the rate, so that none of them stutters.
 	({ rate } = await player.ask('pick', { spec: presets.red_bull_rb1 }));
 	await player.ask('sound', { sound: saved.sound });
-	for (const id of ['turbo', 'recordings']) await player.ask(id, { share: saved[id] });
+	for (const id of ['turbo', 'car', 'recordings']) await player.ask(id, { share: saved[id] });
 	toggles();
 	planner();
 	sliders();

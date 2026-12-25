@@ -27,6 +27,7 @@
 
 - `RealVoice` (`real_voice.*`) is a second, more realistic sound beside `sample()`. It takes the raw sources from `Engine::listen()` and a recipe of its own (`make_real_recipe`). Tune realism there, from the engine's own parts and never for one engine alone. With `recorded` it plays the simulated exhaust through short recordings of a real pipe, street and car cabin (`recordings.*`, sources in `CREDITS.md`). Only add recordings whose license allows sharing them.
 - `RealVoice` also plays in stereo. The side signal is worked out beside the mono sound and never changes it: both ears together must stay the mono sound, and low notes stay in the middle.
+- `CarSound` (`car_sound.*`) is the rest of the car: gears, tyres, road and wind. Like `TurboSound` it is added after the engine and never changes it. It is off in the C API until a game asks for it.
 
 - `engine_body.*` builds the outside of every engine as plain triangles, for the web page (`ngen_body`) and Studio alike. Units are bores, X is along the crank, +Z is the intake side. A preset without its own function there gets a plain outside made from its parts. Nothing copied from photos or badges goes in the repository.
 

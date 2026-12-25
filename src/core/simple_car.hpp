@@ -7,6 +7,7 @@ namespace ngen {
 
 struct SimpleCar {
 	double speed = 0, mass = 1300, grip = 1; // Metres per second and kilograms.
+	double slip = 0; // How much of the grip the tyres use. Above 1 they slide.
 
 	void weigh(double kilograms) {
 		mass = kilograms;
@@ -15,6 +16,9 @@ struct SimpleCar {
 	void roll(double wheel_nm, double radius, double brake, bool handbrake, double delta) {
 		constexpr double AIR_DRAG = 0.42, ROLLING = 0.013, GRAVITY = 9.81;
 		const double most = grip * mass * GRAVITY;
+		slip = std::fabs(wheel_nm / radius) / most;
+		if (std::fabs(speed) > 0.5)
+			slip = std::max({ slip, brake * 1.02, handbrake ? 1.3 : 0.0 });
 		const double push = std::clamp(wheel_nm / radius, -most, most);
 		const double way = speed > 0 ? 1 : speed < 0 ? -1 : 0;
 		const double against = AIR_DRAG * speed * speed * way;

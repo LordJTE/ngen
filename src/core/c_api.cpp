@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 
+#include "car_sound.hpp"
 #include "cfd_dyno.hpp"
 #include "drivetrain.hpp"
 #include "live_core.h"
@@ -34,6 +35,21 @@ struct Wishes {
 	std::atomic<bool> chatters{ false };
 	std::atomic<uint32_t> vents{ 0 };
 
+	std::atomic<float> car_loud{ 0 }, speed{ 0 }, wheel_turns{ 0 }, ratio{ 0 }, pull{ 0 }, slip{ 0 };
+	std::atomic<int> place{ 0 };
+	std::atomic<bool> racing{ false };
+
+	void set(const ngen::Powertrain &train, const esim_controls_t &controls) {
+		const ngen::CarState s = ngen::car_state_from(train, controls.car_speed_mps, 0, controls.seat_blend);
+		speed = s.speed, wheel_turns = s.wheel_turns, ratio = s.ratio, pull = s.pull, racing = s.racing, place = s.place;
+		set(train.engine, controls.seat_blend);
+	}
+	ngen::CarState car() const {
+		ngen::CarState s;
+		s.speed = speed, s.wheel_turns = wheel_turns, s.ratio = ratio, s.pull = pull, s.slip = slip, s.seat = seat;
+		s.place = place, s.racing = racing;
+		return s;
+	}
 	void set(const ngen::CarEngine &engine, float its_seat) {
 		set(ngen::controls_from(engine, its_seat));
 		const ngen::TurboState t = ngen::turbo_state_from(engine, its_seat);
@@ -97,6 +113,7 @@ struct esim_handle {
 	float leaving_loud = 1, leaving_part = 0;
 	live::TelemetrySnapshot heard;
 	ngen::TurboSound turbo;
+	ngen::CarSound car;
 
 	// --- What changes hands
 	Wishes wishes;
@@ -166,7 +183,7 @@ struct esim_handle {
 			train.carry_on(was);
 		else
 			time_left = 0;
-		wishes.set(train.engine, controls.seat_blend);
+		wishes.set(train, controls);
 		{
 			std::lock_guard<std::mutex> inside(curve_door);
 			has_curve = false;
@@ -230,7 +247,7 @@ struct esim_handle {
 			time_left -= ngen::STEP_S;
 			train.step(in);
 		}
-		wishes.set(engine, controls.seat_blend);
+		wishes.set(train, controls);
 	}
 
 	// With right it is stereo, and out is the left ear.
@@ -270,6 +287,7 @@ struct esim_handle {
 			done += count;
 		}
 		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames, right);
+		car.add(wishes.car(), wishes.car_loud, rate, out, frames, right);
 		if (playing->broken())
 			broken = true;
 		playing->gas().snapshot(heard);
@@ -376,6 +394,16 @@ void esim_set_turbo_sound(esim_handle_t *ctx, float loudness) {
 		ctx->wishes.turbo_loud = number(loudness, 0, 1);
 }
 
+void esim_set_car_sound(esim_handle_t *ctx, float loudness) {
+	if (ctx)
+		ctx->wishes.car_loud = number(loudness, 0, 1);
+}
+
+void esim_set_tyre_slip(esim_handle_t *ctx, float slip) {
+	if (ctx)
+		ctx->wishes.slip = number(slip, 0, 4);
+}
+
 uint32_t esim_preset_count(void) {
 	uint32_t count = 0;
 	safely([&] { return count = uint32_t(ngen::preset_names().size()); });
@@ -456,7 +484,7 @@ void esim_reset_state(esim_handle_t *ctx, int cold_start) {
 	else
 		ctx->train.engine.settle();
 	ctx->time_left = 0;
-	ctx->wishes.set(ctx->train.engine, ctx->controls.seat_blend);
+	ctx->wishes.set(ctx->train, ctx->controls);
 	if (ctx->loaded)
 		safely([&] { return ctx->send_engine(); });
 }
