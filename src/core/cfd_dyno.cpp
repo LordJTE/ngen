@@ -134,8 +134,8 @@ double breath_share(const EngineSpec &spec, double rpm) {
 	const double open = spec.valves.intake_cm2 * 1e-4 * (spec.valves.intake_closes - spec.valves.intake_opens) / USUAL_DEG;
 	const double choked = 1 / (1 + std::pow(piston * speed / (open * SOUND) / spec.dyno.choke_mach, 6));
 	// Slow air has time to get warm on its way in, and the mixture burns lazily without a swirl. The
-	// room in a rotary is stretched along the housing, so it always swirls.
-	const double lazy = b.rotors > 0 ? 0 : 0.2 * std::exp(-speed / 3);
+	// long seals of a rotor leak instead, and the slower it turns, the more time they have.
+	const double lazy = b.rotors > 0 ? 0.35 * std::exp(-rpm / 2000) : 0.2 * std::exp(-speed / 3);
 	return choked * (1 - lazy);
 }
 

@@ -38,7 +38,7 @@ double knock_share(const EngineSpec &spec, double rpm, double boost_bar);
 // of the filling. The gas sums lose this, because their cells are long and the valve is only a hole.
 double ram_share(const EngineSpec &spec, double rpm);
 // Share of the air that is left where the gas sums are too kind: the valves get too small for it at high
-// revs, and slow air gets warm at low ones.
+// revs, and at low ones the air gets warm or leaks away.
 double breath_share(const EngineSpec &spec, double rpm);
 
 struct SweepOptions {

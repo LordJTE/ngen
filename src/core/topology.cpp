@@ -228,6 +228,9 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 		// a number, but the ear hears it as hiss.
 		d.flow = std::min(d.flow, 2.0);
 		d.heat = std::min(d.heat, 1.0);
+		// Valves that stay open for so long make the dyno weak at low revs, but dull the sound.
+		d.overlap = std::min(d.overlap, 0.2);
+		d.intake_later = std::min(d.intake_later, -15.0);
 	}
 	std::string out;
 	std::istringstream lines(make_recipe(spec));
