@@ -1,4 +1,4 @@
-# Ngen in Godot 4.3 and later
+# Ngen in Godot 4.8
 
 One node for a car: it makes the engine's sound, and turns the wheels. There is a demo to drive in.
 
@@ -39,6 +39,8 @@ Simulate the player's car, and give the others an **NgenLoops** node. Copy an en
 into your project, pick it as **Folder**, and set `rpm` and `throttle`. It costs next to nothing.
 
 ## Good to know
+
+It is made for and tested in Godot 4.8. The addon by itself still loads in 4.3 and later, but the demo doesn't.
 
 It is an `AudioStreamPlayer3D`, so the volume, distance and bus work as always. Windows and Linux with 64 bits are
 in the download. The simulation takes up to two thirds of a core, for the V10, so use it for the player's car.
