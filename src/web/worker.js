@@ -2,6 +2,8 @@
 // speaker's own thread. The packed page puts NgenCore above this.
 let core, call, port = null, rate = 48000, loaded = false;
 let ahead = 0, sent = 0, played = 0, timer = 0, frames = 0, busy = 0, made = 0;
+// The speaker keeps the rate that it started with, the engine may have to go lower.
+let heard = 48000, between = 0, before = [0, 0, 0], dries = [], heavy = 0, holes = 0, load_now = 0;
 
 const text = (name, types = [], args = []) => JSON.parse(core.ccall(name, 'string', types, args));
 const load = (spec, curve, mass, keep) => text('ngen_load', ['string', 'string', 'number', 'number', 'number'],
@@ -16,9 +18,9 @@ function fill() {
 		const count = core._ngen_step();
 		if (!count) return;
 		const from = core._ngen_samples() >> 2;
-		const sound = core.HEAPF32.slice(from, from + count);
+		const sound = to_speaker(core.HEAPF32.slice(from, from + count));
+		sent += sound.length; // Before it is given away, because then it is empty.
 		port.postMessage(sound, [sound.buffer]);
-		sent += count;
 		made += count;
 		steps++;
 	}
@@ -26,11 +28,40 @@ function fill() {
 	if (steps && ++frames % 2 == 0) show();
 }
 
+// From the rate of the engine to that of the speaker, with a curve through four samples.
+function to_speaker(sound) {
+	if (rate == heard) return sound;
+	const step = rate / heard, all = [...before, ...sound], out = [];
+	for (; between < sound.length; between += step) {
+		const i = Math.floor(between), t = between - i, [a, b, c, d] = [all[i], all[i + 1], all[i + 2], all[i + 3]];
+		out.push(b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))));
+	}
+	between -= sound.length;
+	before = all.slice(-3);
+	return new Float32Array(out);
+}
+
+// A phone gets slower when it is warm, long after the rate was picked. Then fewer samples have to do.
+function ease() {
+	const lower = { 48000: 32000, 32000: 24000 }[rate];
+	if (!lower) return;
+	if (text('ngen_rate', ['number'], [lower]).error) return;
+	rate = lower;
+	between = heavy = 0;
+	before = [0, 0, 0];
+	dries = [];
+}
+
 function show() {
 	const size = core._ngen_look(), at = core._ngen_shown() >> 2;
 	const look = core.HEAPF32.slice(at, at + size);
-	postMessage({ look, load: made ? busy / (made / rate * 1000) : 0 }, [look.buffer]);
-	if (made > rate) made = busy = 0;
+	if (made > rate) {
+		load_now = busy / (made / rate * 1000);
+		made = busy = 0;
+		heavy = load_now > 0.8 ? heavy + 1 : 0;
+		if (heavy >= 2 && port) ease();
+	}
+	postMessage({ look, load: load_now, holes }, [look.buffer]);
 }
 
 // How much of the time one second of this engine takes, to pick a rate that the phone can keep up with.
@@ -95,10 +126,19 @@ const jobs = {
 	speaker(m) {
 		port = m.port;
 		ahead = m.ahead;
+		heard = m.rate;
 		sent = played = 0;
 		port.onmessage = e => {
 			played = e.data.played;
-			if (e.data.ran_dry) ahead = Math.min(ahead * 1.25, rate * 0.25);
+			if (e.data.ran_dry) {
+				holes++;
+				ahead = Math.min(ahead * 1.5, Math.max(m.ahead, heard * 0.3));
+				port.postMessage(Math.round(ahead * 0.5));
+				// Again and again, with that much in store, means that it can't keep up.
+				const now = performance.now();
+				dries = [...dries.filter(t => now - t < 8000), now];
+				if (dries.length >= 5) ease();
+			}
 			fill();
 		};
 		clearInterval(timer);
