@@ -93,9 +93,9 @@ runs live. It can't do everything:
 
 - The dyno measures a corrected copy of each engine. The corrections are fitted so that the peak torque and power come close to the real ones, and the curve between them is the simulation's.
 - What the moving intake air adds, and how much knock costs, are standard rules of thumb on top of the gas sums. So are the choking of the intake valves at high revs and the warm, lazy air at low ones.
-- The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. It needs far more heat from its petrol than a real one.
+- The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. Its corrections were set by hand, and below 14,000 rpm it has more torque than the real one.
 - The RX-7's rotary has real rotary volumes, port timing and firing: six rooms, each firing once in three turns of the shaft. The three rooms of a rotor share its ports through a small chamber, how wide the ports are is an estimate, and the gas leaks past no seals. The flame burns as in a piston engine, from one place instead of two plugs.
-- Peak power and torque land within about 6% of the maker's numbers, but where the torque peaks can be off by up to a third of the revs, because most of these curves are flat there.
+- At the revs where a maker gives its torque and power, the engines come within about 6% of both. The revs of the peak itself can be further off, because most of these curves are flat there.
 - In 3D, sizes, layout and timing come from the simulated engine. The outsides are drawn by hand from photos and descriptions, and simplified. The shapes of the moving parts are general ones.
 
 The names of cars only say which engine each one is modelled after. Their makers have nothing to do with this.

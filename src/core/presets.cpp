@@ -360,8 +360,8 @@ EngineSpec bull() {
 	b.e.drive.valve_flow = 0.45, b.e.drive.lies_along = true;
 	b.e.drive.wheel_radius_m = 0.36;
 	b.car(330, { 23.0, 16.6, 12.4, 9.4, 7.2 }, 11000, 10200, 7600);
-	b.real(3.6, 1.82, 0.78, -52, 0.42); // 370 Nm at 15500, 900 hp at 18000. Set by hand, so that its cams still matter
-	return b.done(10.99, 0.666, 0.4, 36.58);
+	b.real(3.6, 1.8, 0.75, -54, 0.43); // 370 Nm at 15500, 900 hp at 18000. Set by hand, so that its cams still matter
+	return b.done(10.99, 0.666, 0.4, 39.45);
 }
 
 EngineSpec sheep() {
