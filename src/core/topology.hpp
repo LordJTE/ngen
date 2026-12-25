@@ -138,6 +138,9 @@ struct DriveSpec {
 	// Where an automatic shifts with hardly any gas, and in between with more. 0 shifts at the same revs always,
 	// as in Gunkride.
 	double calm_up_rpm = 0, calm_down_rpm = 0;
+	// With the pedal on the floor it takes a lower gear up to here. 0 is as in Gunkride, and the engine's own
+	// drivetrain fills it in.
+	double kick_down_rpm = 0;
 };
 
 struct EngineSpec {

@@ -499,7 +499,7 @@ EngineSpec kompressor() {
 	b.e.drive.wheel_radius_m = 0.31, b.e.drive.reverse_ratio = 9.67, b.e.drive.clutch_nm = 400;
 	// The five speed automatic. When it shifts, and how long it takes, is an estimate.
 	b.car(220, { 12.13, 7.43, 4.57, 3.07, 2.55 }, 6000, 5700, 4200);
-	b.e.drive.calm_up_rpm = 2100, b.e.drive.calm_down_rpm = 1500, b.e.drive.shift_time_s = 0.3;
+	b.e.drive.calm_up_rpm = 2100, b.e.drive.calm_down_rpm = 1600, b.e.drive.shift_time_s = 0.3;
 	b.real(3.6, 1, 0.417, -24.2, 0.38); // 220 Nm from 2500 to 4200, 143 hp at 5200
 	return b.done(0.104881, 0.942, 0.05, 0.7256);
 }

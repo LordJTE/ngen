@@ -196,6 +196,7 @@ static DriveSpec for_own_revs(const EngineSpec &spec) {
 	d.shift_down_rpm *= fast;
 	d.calm_up_rpm *= fast;
 	d.calm_down_rpm *= fast;
+	d.kick_down_rpm = d.kick_down_rpm > 0 ? d.kick_down_rpm * fast : 0.9 * d.shift_up_rpm;
 	// Shorter gears for faster engines, so the car drives as fast in each.
 	for (double &ratio : d.ratios)
 		ratio *= fast;
@@ -546,7 +547,7 @@ static double rpm_of(double wheel_spin, double ratio) {
 	return std::fabs(wheel_spin) * ratio * RAD_TO_RPM;
 }
 
-void Gearbox::shift(double speed, double max_rpm, double wheel_spin, double gas, double delta) {
+void Gearbox::shift(double speed, double max_rpm, double wheel_spin, double gas, double brake, double delta) {
 	constexpr double LIMITER_WAIT = 0.3;
 	time_left = std::max(0.0, time_left - delta);
 	if (!automatic || neutral || reverse || time_left > 0)
@@ -555,8 +556,16 @@ void Gearbox::shift(double speed, double max_rpm, double wheel_spin, double gas,
 	const bool on = rpm_of(turning, drive.ratios[gear]) > max_rpm * 0.95;
 	on_limiter = on ? on_limiter + delta : std::max(0.0, on_limiter - delta);
 	const int top = int(drive.ratios.size()) - 1;
-	const double hurry = drive.calm_up_rpm > 0 ? std::pow(std::clamp(gas, 0.0, 1.0), 2) : 1;
-	const double up = drive.calm_up_rpm + (drive.shift_up_rpm - drive.calm_up_rpm) * hurry, down = drive.calm_down_rpm + (drive.shift_down_rpm - drive.calm_down_rpm) * hurry;
+	double up = drive.shift_up_rpm, down = drive.shift_down_rpm;
+	if (drive.calm_up_rpm > 0) {
+		// The more gas or brake, the more revs. Off the gas it stays in its gear, to slow down with the engine.
+		const double hurry = std::clamp(std::max(gas * gas, brake > 0.03 ? 0.35 + 0.35 * brake : 0), 0.0, 1.0);
+		if (gas > 0.03)
+			up = lerp(drive.calm_up_rpm, up, hurry);
+		down = lerp(drive.calm_down_rpm, down, hurry);
+	}
+	if (gas > 0.9)
+		down = std::max(down, drive.kick_down_rpm);
 	if (gear < top && (rpm_of(road_spin, drive.ratios[gear]) > up || on_limiter > LIMITER_WAIT))
 		shift_to(gear + 1);
 	else if (gear > 0 && rpm_of(road_spin, drive.ratios[gear - 1]) < down && rpm_of(turning, drive.ratios[gear - 1]) < drive.shift_up_rpm)
@@ -689,7 +698,7 @@ void Powertrain::step(const DriverInput &in, double delta) {
 			clutch.take_over(engine, gearbox, wheel_spin);
 	}
 	gearbox.automatic = in.automatic;
-	gearbox.shift(in.car_speed, engine.drive.max_rpm, wheel_spin, in.throttle, delta);
+	gearbox.shift(in.car_speed, engine.drive.max_rpm, wheel_spin, in.throttle, in.brake, delta);
 
 	if (gearbox.neutral && in.load_nm != 0) {
 		// A dyno instead of a gearbox. It can stall the engine.
