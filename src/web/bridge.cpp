@@ -324,8 +324,12 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	engine.starter = world.starter;
 	engine.antilag_allowed = world.antilag;
 	world.driver.car_speed = world.car.speed;
-	world.train.step(world.driver);
-	world.car.roll(world.train.wheel_nm, world.train.gearbox.drive.wheel_radius_m, world.driver.brake, world.driver.handbrake, ngen::STEP_S);
+	ngen::DriverInput now = world.driver;
+	// Asked for the other way, it stops first.
+	if (world.car.rolls_against(now.gear))
+		now.gear = 0, now.throttle = 0, now.brake = 1;
+	world.train.step(now);
+	world.car.roll(world.train.wheel_nm, world.train.gearbox.drive.wheel_radius_m, now.brake, now.handbrake, ngen::STEP_S);
 	world.left += world.rate * ngen::STEP_S;
 	const int count = int(world.left);
 	world.left -= count;

@@ -13,6 +13,8 @@ struct SimpleCar {
 		mass = kilograms;
 		grip = std::clamp(1300 / mass, 0.6, 1.4);
 	}
+	// Reverse can't go in while it still rolls forwards, nor a forward gear while it rolls backwards.
+	bool rolls_against(int gear) const { return gear < 0 ? speed > 1 : gear > 0 && speed < -1; }
 	void roll(double wheel_nm, double radius, double brake, bool handbrake, double delta) {
 		constexpr double AIR_DRAG = 0.42, ROLLING = 0.013, GRAVITY = 9.81;
 		const double most = grip * mass * GRAVITY;

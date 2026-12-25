@@ -83,6 +83,50 @@ static void extras(esim_handle_t *sim) {
     check(esim_get_gear(sim) == 2, "it says its gear");
 }
 
+/* Metres per second after six seconds of full gas in this gear, from a standstill. */
+static float pulls_away(const char *name, int gear, int automatic) {
+    esim_handle_t *sim = esim_create(RATE);
+    esim_controls_t c;
+    esim_telemetry_t t;
+    esim_engine_info_t info;
+    float speed = 0;
+    int i;
+    memset(&c, 0, sizeof c);
+    c.condition = 1;
+    c.ignition_on = 1;
+    c.gear = gear;
+    c.automatic = automatic;
+    esim_load_preset(sim, name);
+    esim_get_engine_info(sim, &info);
+    for (i = 0; i < 840; i++) {
+        c.throttle = i < 120 ? 0.0f : 1.0f;
+        c.clutch_pedal = i < 120 && !automatic ? 1.0f : 0.0f;
+        c.car_speed_mps = speed;
+        esim_set_controls(sim, &c);
+        esim_step_physics(sim, 1 / 120.0f);
+        esim_get_telemetry(sim, &t);
+        speed += t.wheel_torque_nm / info.wheel_radius_m / info.car_mass_kg / 120;
+    }
+    esim_destroy(sim);
+    return speed;
+}
+
+/* No car may get stuck at walking pace, whichever way it goes. */
+static void both_ways(void) {
+    uint32_t i;
+    int automatic, fine = 1;
+    for (i = 0; i < esim_preset_count(); i++)
+        for (automatic = 0; automatic < 2; automatic++) {
+            const char *name = esim_preset_name(i);
+            const float on = pulls_away(name, 1, automatic), back = pulls_away(name, -1, automatic);
+            if (on < 4 || back > -4) {
+                printf("%s, automatic %d: %.1f m/s forwards, %.1f in reverse\n", name, automatic, on, back);
+                fine = 0;
+            }
+        }
+    check(fine, "every car pulls away, forwards and in reverse");
+}
+
 /* How much the rest of the car adds at this speed. */
 static float car_heard(float speed, float tyres, float gears, float slip, float wind) {
     esim_handle_t *with = esim_create(RATE), *without = esim_create(RATE);
@@ -191,6 +235,7 @@ int main(void) {
     int sound;
 
     check(sim != NULL, "create");
+    both_ways();
     loud = turbo_heard("mitsubishi_lancer_evo", 0.6f);
     check(loud > 0.01f && loud < 0.5f, "the turbo is heard");
     check(turbo_heard("mitsubishi_lancer_evo", 0) == 0 && turbo_heard("nissan_primera", 1) == 0, "and leaves the engine alone");
