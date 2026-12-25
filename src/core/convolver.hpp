@@ -31,6 +31,8 @@ public:
 
 	// Loud has a number for every kernel. One that is not heard costs nothing.
 	float pass(float in, const float *loud, float *side = nullptr) {
+		if (heard.empty())
+			return 0;
 		float out = 0;
 		for (size_t i = 0; i < kernels.size(); i++)
 			if (!kernels[i].side)

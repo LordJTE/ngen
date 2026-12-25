@@ -99,6 +99,7 @@ public:
 	void reset(); // A cold start: idling, with the temperatures of a parked car.
 	void warm_up(); // Idling, as hot as after a drive. For a dyno.
 	void settle(); // Idles at once, but stays as hot as it was.
+	void carry_on(const CarEngine &was); // See Powertrain.
 	double rpm() const { return omega_rad_s * RAD_TO_RPM; }
 	double temp_norm() const; // 0 cold, 0.78 warm, above 1 too hot.
 	double torque(double throttle, double at_rpm) const; // What it could give, without changing anything.
@@ -199,6 +200,7 @@ private:
 struct DriverInput {
 	double throttle = 0, brake = 0, clutch = 0, kick = 0, car_speed = 0;
 	double load_nm = 0;    // A dyno on the flywheel. Only works in neutral.
+	double hold_nm = 0;    // The most that the brake of that dyno takes. It lets go at idle, so it never stalls the engine.
 	int gear = 0;          // -1 reverse, 0 neutral. An automatic picks its own forward gear.
 	bool automatic = false, handbrake = false;
 };

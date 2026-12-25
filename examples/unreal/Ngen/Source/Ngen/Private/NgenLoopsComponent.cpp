@@ -94,7 +94,7 @@ void UNgenLoopsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Mix(WithGas, Players.Num(), FMath::Cos(Gas * HALF_PI));
 }
 
-// The two loops around these revs share the sound. The others rest.
+// The two loops around these revs share the sound. The others rest, also a second one for the same revs.
 void UNgenLoopsComponent::Mix(int32 First, int32 End, float Share)
 {
 	for (int32 i = First; i < End; i++)
@@ -105,9 +105,9 @@ void UNgenLoopsComponent::Mix(int32 First, int32 End, float Share)
 		const float Own = PlayerRpm[i];
 		float Loud = 1;
 		if (Rpm <= Own && i > First)
-			Loud = (Rpm - PlayerRpm[i - 1]) / (Own - PlayerRpm[i - 1]);
+			Loud = (Rpm - PlayerRpm[i - 1]) / FMath::Max(Own - PlayerRpm[i - 1], 0.001f);
 		else if (Rpm > Own && i + 1 < End)
-			Loud = (PlayerRpm[i + 1] - Rpm) / (PlayerRpm[i + 1] - Own);
+			Loud = (PlayerRpm[i + 1] - Rpm) / FMath::Max(PlayerRpm[i + 1] - Own, 0.001f);
 		Loud = FMath::Sin(FMath::Clamp(Loud, 0.0f, 1.0f) * HALF_PI) * Share;
 		// A standing engine is silent.
 		Loud *= FMath::Clamp((Rpm - 100) / 300, 0.0f, 1.0f);

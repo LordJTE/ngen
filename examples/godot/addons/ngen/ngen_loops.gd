@@ -60,17 +60,17 @@ func _load() -> void:
 		push_warning("NgenLoops: there are no loops in " + folder)
 
 
-## The two loops around these revs share the sound. The others rest.
+## The two loops around these revs share the sound. The others rest, also a second one for the same revs.
 func _mix(row: Array[AudioStreamPlayer3D], share: float) -> void:
 	for i in row.size():
 		var own: float = row[i].get_meta("rpm")
 		var loud := 0.0
 		if rpm <= own:
 			var below: float = row[i - 1].get_meta("rpm") if i > 0 else -INF
-			loud = 1.0 if i == 0 else clampf((rpm - below) / (own - below), 0.0, 1.0)
+			loud = 1.0 if i == 0 else clampf((rpm - below) / maxf(own - below, 0.001), 0.0, 1.0)
 		else:
 			var above: float = row[i + 1].get_meta("rpm") if i + 1 < row.size() else INF
-			loud = 1.0 if i + 1 == row.size() else clampf((above - rpm) / (above - own), 0.0, 1.0)
+			loud = 1.0 if i + 1 == row.size() else clampf((above - rpm) / maxf(above - own, 0.001), 0.0, 1.0)
 		loud = sin(loud * PI / 2) * share
 		# A standing engine is silent.
 		loud *= clampf((rpm - 100.0) / 300.0, 0.0, 1.0)

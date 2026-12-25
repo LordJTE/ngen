@@ -16,7 +16,8 @@ static void play_loop(Loop &loop, const EngineSpec &spec, Sound which, float rec
 	loop.rpm = cycles * cycle * rate / length;
 
 	Voice voice;
-	loop.broken = !voice.load(spec, float(rate), which);
+	EngineSpec heard = spec; // Of its own, because the others play at the same time.
+	loop.broken = !voice.load(heard, float(rate), which);
 	if (loop.broken)
 		return;
 	voice.set_recordings(recordings);

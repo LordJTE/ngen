@@ -61,6 +61,7 @@ private:
 	void take(const EngineSpec &spec, bool keep_going);
 	void build_plan(const EnginePlan &wanted);
 	void work_on_plan();
+	void put_back();
 	void plots(ImVec2 at, ImVec2 size);
 	void dashboard(ImVec2 at, ImVec2 size);
 	void gauge(ImVec2 middle, float radius);
@@ -81,6 +82,9 @@ private:
 	std::string name = "subaru_impreza_wrx";
 	std::vector<double> values;
 	bool dirty = false;
+	// The parts that were saved for the engine of one's own, while it is still being worked out at the start.
+	bool restoring = false;
+	std::vector<double> kept;
 	// The engine of one's own. Working out how loud a new one is takes a moment, so that goes on beside the window.
 	// The plan is only a drawing until somebody asks for the engine.
 	EnginePlan plan, built_plan;

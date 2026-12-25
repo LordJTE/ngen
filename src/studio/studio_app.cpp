@@ -98,11 +98,12 @@ bool StudioApp::start(bool silent, std::string &why) {
 	esim_set_gear_sound(sim, gears);
 	esim_set_wind_sound(sim, wind);
 	set_sound(sound);
-	const std::vector<double> kept = values;
+	kept = values;
 	if (name == OWN) {
 		// Something has to run until it is worked out.
 		choose("subaru_impreza_wrx");
 		choose(OWN);
+		restoring = true;
 		return play(silent);
 	}
 	choose(name);
@@ -129,13 +130,14 @@ void StudioApp::choose(const std::string &wanted) {
 	EngineSpec spec;
 	if (!find_preset(wanted, spec) || !esim_load_preset(sim, spec.name.c_str()))
 		return;
-	plan_waits = false;
+	plan_waits = restoring = false;
 	unwanted = in_work.valid(); // Somebody chose another one before it was done.
 	take(spec, false);
 }
 
 void StudioApp::set_plan(const EnginePlan &wanted) {
 	plan = wanted;
+	restoring = false;
 	put_right(plan);
 	build_plan(plan);
 }
@@ -158,9 +160,10 @@ void StudioApp::work_on_plan() {
 			if (made.name.empty())
 				trouble = "This engine makes no sound.";
 			else if (keep ? esim_tune_json(sim, to_json(made).c_str()) : esim_load_json(sim, to_json(made).c_str()))
-				take(made, keep), ever_built = true, save();
+				take(made, keep), ever_built = true, put_back(), save();
 			else
 				trouble = "This engine doesn't run.";
+			restoring = false;
 		}
 		unwanted = false;
 	}
@@ -174,6 +177,15 @@ void StudioApp::work_on_plan() {
 			return spec;
 		});
 	}
+}
+
+// The sliders of the engine of one's own, as they were saved.
+void StudioApp::put_back() {
+	if (!restoring || kept.size() != values.size())
+		return;
+	// Boost and compression, the first two, are in its plan.
+	std::copy(kept.begin() + 2, kept.end(), values.begin() + 2);
+	tune();
 }
 
 // The engine plays already. This is about the window, and the car around it.
@@ -306,10 +318,10 @@ void StudioApp::drive(double seconds) {
 
 	esim_controls_t c{};
 	c.throttle = float(gas);
-	// In neutral the engine would take the brake for that of a dyno, and stall.
-	c.brake = turning_back ? 0 : float(brake);
 	c.seat_blend = inside;
 	c.gear = turning_back ? 0 : wanted;
+	// In neutral the engine would take the brake for that of a dyno, and lose its revs.
+	c.brake = c.gear ? float(brake) : 0;
 	c.automatic = automatic;
 	c.ignition_on = ignition;
 	c.antilag = antilag;
@@ -348,7 +360,8 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
+	// Until the engine of one's own is there another one plays, and that isn't what was chosen.
+	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
 }
 
 void StudioApp::load_saved() {
