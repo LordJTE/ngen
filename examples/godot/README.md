@@ -5,7 +5,7 @@ One node for a car: it makes the engine's sound, and turns the wheels. There is 
 ## Try the demo
 
 Unpack `Ngen-Godot.zip`, open its `project.godot` in Godot, and press **F5**. Arrows or WASD drive, and a gamepad
-works too. The list in the corner has all 16 engines.
+works too. The list in the corner has all 17 engines.
 
 ## In your own game
 

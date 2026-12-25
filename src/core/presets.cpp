@@ -504,12 +504,37 @@ EngineSpec kompressor() {
 	return b.done(0.104881, 0.942, 0.05, 0.7256);
 }
 
+// Not from Gunkride. The RS13 of a friend of Jax, with the CA18DET. Bore, stroke, compression, weight and tyres are from its
+// data sheet, the gears from a list of Nissan's European gearboxes, and the valve timing is what owners give for the
+// standard camshafts. Its owner has put another exhaust on it: a wide pipe, one big silencer that the gas goes
+// straight through, and a wide tip. The pipes follow what that looks and sounds like in videos of it. The turbo
+// and the rest are standard here.
+EngineSpec silvia() {
+	Builder b("nissan_200sx", "1.8 turbo four with a wide exhaust and one straight silencer: a deep, uneven burble that gets hollow when it revs");
+	b.block(0.083, 0.0836, 8.5);
+	b.turbo(0.69, 2000, 3400);
+	b.revs(900, 7500);
+	b.e.valves = { 360, 600, 116, 364, 8.8, 7.2 };
+	b.e.voice.rough = 0.08, b.e.voice.rough_off = 0.24, b.e.voice.missed_off = 0.1;
+	b.e.block.strength = { 1.12, 0.82, 1.06, 0.96 }; // Its idle limps like this.
+	b.turbo_intake();
+	b.into_turbo({ 0.30, 0.22, 0.22, 0.30 }, 10.5, 0.6, 7.2);
+	b.tail("down", 44.0, 3.0, 0.45, 0.35, 30, 12.0);
+	b.drive(900, 4700, 38, 0.16, 420, 2650, 0.5, 1.0);
+	b.shaft(3500, 0.33, 3.4e-5, 130000, 0.06, true, false);
+	b.e.drive.wheel_radius_m = 0.307, b.e.drive.reverse_ratio = 14.3;
+	b.car(224, { 14.07, 8.06, 5.33, 3.92, 3.22 }, 7500, 7000, 4600);
+	b.real(1.63, 0.901, 0, 5, 0.52); // 224 Nm at 4000, 169 hp at 6400
+	return b.done(0.0940135, 0.875, 0.6, 0.453);
+}
+
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
 		{ "lancia_delta_integrale", dealta }, { "volvo_240_turbo", bolbo }, { "nissan_primera", primavera }, { "nissan_laurel_c33", floral },
 		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
 		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
 		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc }, { "mercedes_c180_kompressor", kompressor },
+		{ "nissan_200sx", silvia },
 	};
 	return presets;
 }
@@ -571,6 +596,7 @@ const char *preset_title(const std::string &name) {
 		{ "jeep_willys", "Jeep Willys, 2.2 side valve" },
 		{ "mazda_rx7_fc", "Mazda RX-7 FC, 1.3 turbo rotary" },
 		{ "mercedes_c180_kompressor", "Mercedes C 180 Kompressor, 1.8" },
+		{ "nissan_200sx", "Nissan 200SX, 1.8 turbo" },
 		{ "gunk", "Gunk, a wreck" },
 		{ "boss", "Boss, truck diesel" },
 	};
@@ -579,7 +605,7 @@ const char *preset_title(const std::string &name) {
 }
 
 double car_mass_kg(const std::string &name) {
-	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 } };
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 } };
 	const auto found = heavy.find(name);
 	return found == heavy.end() ? 1250 : found->second;
 }

@@ -101,6 +101,7 @@ runs live. It can't do everything:
 - The 19,000 rpm V10 is the least accurate, because its pipes are too short for the simulation. Its corrections were set by hand, and below 14,000 rpm it has more torque than the real one.
 - The RX-7's rotary has real rotary volumes, port timing and firing: six rooms, each firing once in three turns of the shaft. The three rooms of a rotor share its ports through a small chamber, how wide the ports are is an estimate, and the gas leaks past no seals. The flame burns as in a piston engine, from one place instead of two plugs.
 - The boost, valve timing and pipes of the C 180 Kompressor are estimates. Its intake camshaft can't turn while it runs, as the real one's does.
+- The 200SX has the pipes of one real car, which has a wide exhaust that is not standard. They are matched to phone videos of it. Its power is the standard one, and its boost and rev limit are estimates.
 - At the revs where a maker gives its torque and power, the engines come within about 6% of both. The revs of the peak itself can be further off, because most of these curves are flat there.
 - In 3D, sizes, layout and timing come from the simulated engine. The outsides are drawn by hand from photos and descriptions, and simplified. The shapes of the moving parts are general ones.
 
