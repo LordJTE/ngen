@@ -33,6 +33,7 @@ struct World {
 	ngen::Powertrain train;
 	std::unique_ptr<ngen::Voice> sound;
 	ngen::Sound which = ngen::Sound::Gunkride;
+	ngen::Place where = ngen::Place::Street;
 	live::Controls now;
 	float loud = 1, recordings = 1, turbo_loud = ngen::TurboSound::USUAL;
 	ngen::TurboSound turbo;
@@ -94,7 +95,7 @@ ngen::CfdCurve curve_from(const json &from) {
 
 void start_sound(bool blend = false, ngen::Sound which = world.which) {
 	auto fresh = std::make_unique<ngen::Voice>();
-	if (!fresh->load(world.spec, float(world.rate), which))
+	if (!fresh->load(world.spec, float(world.rate), which, world.where))
 		throw std::runtime_error("the live engine refuses this one");
 	if (blend && world.sound) {
 		world.leaving = std::move(world.sound);
@@ -279,6 +280,22 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_sound(int which) {
 			throw;
 		}
 		return json{ { "sound", int(world.which) } }.dump();
+	});
+}
+
+// Where the car is, for sound 2: a street, a garage or a tunnel.
+EMSCRIPTEN_KEEPALIVE const char *ngen_place(int where) {
+	return safely([&] {
+		const ngen::Place before = world.where;
+		world.where = ngen::Place(std::clamp(where, 0, 2));
+		try {
+			if (world.sound && world.where != before && world.which == ngen::Sound::Recorded)
+				start_sound(true);
+		} catch (...) {
+			world.where = before;
+			throw;
+		}
+		return json{ { "place", int(world.where) } }.dump();
 	});
 }
 

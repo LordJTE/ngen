@@ -46,6 +46,7 @@ What to do:
   --throttle <0..1>      for the dyno
   --sound <gunkride|real|recorded>  the sound of the game (the usual), the more realistic one, or that one
                          played through recordings of a real pipe and street
+  --place <street|garage|tunnel>  where the car is, with the recordings
   --recordings <0..1>    how much of them is heard, usually all
   --turbo <0..1>         how loud the turbo is beside the engine, usually 0. The games start with 0.6
   --stereo               a WAV with a left and a right ear, in the realistic sounds
@@ -177,12 +178,13 @@ static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &c
 	return out;
 }
 
-static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, Sound sound, float recordings = 1, float turbo = 0, bool stereo = false) {
+static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, Sound sound, float recordings = 1, float turbo = 0, bool stereo = false, Place place = Place::Street) {
 	Drive out;
 	if (sound != Sound::Gunkride) {
 		RealVoice voice;
 		voice.recorded = sound == Sound::Recorded;
 		voice.recordings = recordings;
+		voice.where = place;
 		if (voice.load(spec, float(rate))) {
 			out = drive_with(voice, spec, curve, mode, rate, seat, turbo, stereo);
 			out.bangs = voice.gas.bangs;
@@ -337,6 +339,7 @@ int main(int count, char **words) {
 	TorqueMode mode = TorqueMode::Cfd;
 	double throttle = 1, seat = 0, recordings = 1, turbo = 0, rate = 48000, fit_hp = 0;
 	bool stereo = false;
+	Place place = Place::Street;
 	DynoTarget fit;
 	for (int i = 1; i < count; i++) {
 		const std::string word = words[i];
@@ -383,6 +386,9 @@ int main(int count, char **words) {
 		} else if (word == "--sound") {
 			fine = text(value) && (value == "real" || value == "gunkride" || value == "recorded");
 			sound = value == "real" ? Sound::Real : value == "recorded" ? Sound::Recorded : Sound::Gunkride;
+		} else if (word == "--place") {
+			fine = text(value) && (value == "street" || value == "garage" || value == "tunnel");
+			place = value == "tunnel" ? Place::Tunnel : value == "garage" ? Place::Garage : Place::Street;
 		} else if (word == "--stereo") {
 			stereo = fine = true;
 		} else if (word == "--loops") {
@@ -508,7 +514,7 @@ int main(int count, char **words) {
 		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
 	}
 	if (!wav_path.empty()) {
-		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound, float(recordings), float(turbo), stereo);
+		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound, float(recordings), float(turbo), stereo, place);
 		const SoundStats s = look_at(played.sound, int(rate));
 		if (played.broken || s.strange > 0)
 			return fail("the live engine broke, so there is no sound");
