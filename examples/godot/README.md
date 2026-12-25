@@ -29,7 +29,7 @@ too if you want the tyres to squeal: from about 0.9 they start, and above 1 they
 
 | | |
 |---|---|
-| To set | `preset`, `sound` (0 Gunkride, 1 realistic, 2 with real recordings), `recordings` (how much of them, 0 to 1), `place` (where those are heard: 0 a street, 1 a parking garage, 2 a tunnel), `turbo_sound` (how loud it is, 0 to 1), `car_sound` (the same for the gears and tyres; 0 if your game has its own), `wind_sound` (off at 0, which is the usual), `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition` |
+| To set | `preset`, `sound` (0 Gunkride, 1 realistic, 2 with real recordings), `recordings` (how much of them, 0 to 1), `place` (where those are heard: 0 a street, 1 a parking garage, 2 a tunnel), `turbo_sound` (how loud it is, 0 to 1), `tyre_sound` and `gear_sound` (the same for those; 0 if your game has its own), `wind_sound` (off at 0, which is the usual), `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition` |
 | To read | `rpm`, `current_gear`, `boost`, `torque`, `wheel_torque`, `coolant`, `afr`, `exhaust_flash`, `stalled` |
 | To call | `NgenEngine.get_presets()`, `get_info()`, `get_dyno()`, `get_cylinders()`, `get_json()`, `tune_json()`, `load_json()`, `restart()` |
 

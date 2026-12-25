@@ -36,7 +36,7 @@ struct Wishes {
 	std::atomic<ngen::Charger> charger{ ngen::Charger::Turbo };
 	std::atomic<uint32_t> vents{ 0 };
 
-	std::atomic<float> car_loud{ 0 }, wind_loud{ 0 }, speed{ 0 }, wheel_turns{ 0 }, ratio{ 0 }, pull{ 0 }, slip{ 0 };
+	std::atomic<float> tyres_loud{ 0 }, gears_loud{ 0 }, wind_loud{ 0 }, speed{ 0 }, wheel_turns{ 0 }, ratio{ 0 }, pull{ 0 }, slip{ 0 };
 	std::atomic<int> place{ 0 };
 	std::atomic<bool> racing{ false };
 
@@ -291,8 +291,8 @@ struct esim_handle {
 			done += count;
 		}
 		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames, right);
-		car.wind = wishes.wind_loud;
-		car.add(wishes.car(), wishes.car_loud, rate, out, frames, right);
+		car.tyres = wishes.tyres_loud, car.gears = wishes.gears_loud, car.wind = wishes.wind_loud;
+		car.add(wishes.car(), rate, out, frames, right);
 		if (playing->broken())
 			broken = true;
 		playing->gas().snapshot(heard);
@@ -412,9 +412,14 @@ void esim_set_turbo_sound(esim_handle_t *ctx, float loudness) {
 		ctx->wishes.turbo_loud = number(loudness, 0, 1);
 }
 
-void esim_set_car_sound(esim_handle_t *ctx, float loudness) {
+void esim_set_tyre_sound(esim_handle_t *ctx, float loudness) {
 	if (ctx)
-		ctx->wishes.car_loud = number(loudness, 0, 1);
+		ctx->wishes.tyres_loud = number(loudness, 0, 1);
+}
+
+void esim_set_gear_sound(esim_handle_t *ctx, float loudness) {
+	if (ctx)
+		ctx->wishes.gears_loud = number(loudness, 0, 1);
 }
 
 void esim_set_wind_sound(esim_handle_t *ctx, float loudness) {

@@ -80,8 +80,10 @@ public:
 	double get_recordings() const { return recordings; }
 	void set_place(int where);
 	int get_place() const { return place; }
-	void set_car_sound(double loudness);
-	double get_car_sound() const { return car_sound; }
+	void set_tyre_sound(double loudness);
+	double get_tyre_sound() const { return tyre_sound; }
+	void set_gear_sound(double loudness);
+	double get_gear_sound() const { return gear_sound; }
 	void set_wind_sound(double loudness);
 	double get_wind_sound() const { return wind_sound; }
 
@@ -125,7 +127,7 @@ private:
 	String preset = "subaru_impreza_wrx";
 	int sound = ESIM_SOUND_REALISTIC;
 	int place = ESIM_PLACE_STREET;
-	double recordings = 1, turbo_sound = 0.6, car_sound = 0.6, wind_sound = 0;
+	double recordings = 1, turbo_sound = 0.6, tyre_sound = 0.6, gear_sound = 0.6, wind_sound = 0;
 	int in_gear = 0;
 };
 
