@@ -159,7 +159,7 @@ private:
 class Gearbox {
 public:
 	explicit Gearbox(const DriveSpec &spec = {}) : drive(spec) {}
-	void shift(double speed, double max_rpm, double wheel_spin, double delta);
+	void shift(double speed, double max_rpm, double wheel_spin, double gas, double delta);
 	double ratio() const;
 	double engine_rpm(double wheel_spin, double idle_rpm) const;
 	int place() const { return neutral ? 0 : reverse ? -1 : gear + 1; }
