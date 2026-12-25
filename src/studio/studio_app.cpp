@@ -87,7 +87,8 @@ bool StudioApp::start(bool silent, std::string &why) {
 	esim_set_recordings(sim, recordings);
 	esim_set_place(sim, esim_place_t(place));
 	esim_set_turbo_sound(sim, turbo);
-	esim_set_car_sound(sim, rest_of_car);
+	esim_set_tyre_sound(sim, tyres);
+	esim_set_gear_sound(sim, gears);
 	esim_set_wind_sound(sim, wind);
 	set_sound(sound);
 	const std::vector<double> kept = values;
@@ -325,7 +326,7 @@ void StudioApp::save() const {
 	if (path.empty())
 		return;
 	std::ofstream file(path);
-	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "car", rest_of_car }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
+	file << nlohmann::json{ { "engine", name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -362,7 +363,9 @@ void StudioApp::load_saved() {
 		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
 		place = std::clamp(saved.value("place", place), 0, 2);
 		turbo = std::clamp(saved.value("turbo", turbo), 0.0f, 1.0f);
-		rest_of_car = std::clamp(saved.value("car", rest_of_car), 0.0f, 1.0f);
+		// They had one slider together before.
+		tyres = std::clamp(saved.value("tyres", saved.value("car", tyres)), 0.0f, 1.0f);
+		gears = std::clamp(saved.value("gears", saved.value("car", gears)), 0.0f, 1.0f);
 		wind = std::clamp(saved.value("wind", wind), 0.0f, 1.0f);
 		inside = saved.value("inside", inside);
 		automatic = saved.value("automatic", automatic);
@@ -559,8 +562,10 @@ void StudioApp::sound_tab() {
 		esim_set_recordings(sim, recordings);
 	if (built.turbo.boost_bar > 0 && share(built.turbo.kind == Charger::Turbo ? "Turbo sound" : "Supercharger sound", built.turbo.kind == Charger::Turbo ? "Its whistle, and the air it lets out when you lift." : "The whine of its lobes and gears.", turbo))
 		esim_set_turbo_sound(sim, turbo);
-	if (share("Tyres and gears", "The rest of the car, once it rolls.", rest_of_car))
-		esim_set_car_sound(sim, rest_of_car);
+	if (share("Tyres", "They hiss and drum on the road, and squeal when they slide.", tyres))
+		esim_set_tyre_sound(sim, tyres);
+	if (share("Gears", "The whine of the teeth, and the clunk of a new gear.", gears))
+		esim_set_gear_sound(sim, gears);
 	if (share("Wind", "Around the car, louder the faster it goes.", wind))
 		esim_set_wind_sound(sim, wind);
 	if (share("Volume", "Of this app only.", volume))

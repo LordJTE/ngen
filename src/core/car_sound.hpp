@@ -24,11 +24,10 @@ CarState car_state_from(const Powertrain &train, float speed, float slip, float 
 class CarSound {
 public:
 	static constexpr float USUAL = 0.6f;
-	// How loud the wind is, 0 to 1. Apart from the rest, and off until somebody asks for it.
-	float wind = 0;
-	// Adds it to what the engine plays. Loud is for all but the wind, and goes from 0 to 1. With right, out is
-	// the left ear.
-	void add(const CarState &wanted, float loud, float rate, float *out, int count, float *right = nullptr);
+	// How loud each of them is, 0 to 1. The wind is off until somebody asks for it.
+	float tyres = 0, gears = 0, wind = 0;
+	// Adds it to what the engine plays. With right, out is the left ear.
+	void add(const CarState &wanted, float rate, float *out, int count, float *right = nullptr);
 
 private:
 	struct Low {
@@ -48,7 +47,7 @@ private:
 	uint64_t luck = 0x8C3F92E1D5B7A64Bull;
 	std::array<Ear, 2> ears;
 	std::array<Ring, 6> metal;
-	float speed = 0, turns = 0, pull = 0, slip = 0, seat = 0, loud_now = 0, wind_now = 0, mesh = 0; // They follow evenly.
+	float speed = 0, turns = 0, pull = 0, slip = 0, seat = 0, tyres_now = 0, gears_now = 0, wind_now = 0, mesh = 0; // They follow evenly.
 	float axle_at = 0, gear_at = 0, shaft_at = 0;
 	float hit = 0, hit_loud = 0, second_hit = 0, second_in = -1, rest = 0;
 	int place = 0, last_way = 0;
