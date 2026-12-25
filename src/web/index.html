@@ -37,7 +37,7 @@ canvas{display:block;flex:1;width:100%;min-height:0}
 #damage{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
 #damage[hidden]{display:none}
 #repair{grid-column:1/-1}
-#repair[hidden]{display:none}
+#hurt{margin-left:6px}
 #how3d{display:grid;grid-template-columns:repeat(4,auto);gap:0;background:var(--deep);border-radius:8px}
 #how3d button{background:none;padding:0 6px}
 #how3d button[aria-pressed=true],#hurt[aria-expanded=true]{background:var(--face);color:var(--ink);font-weight:700}
@@ -106,7 +106,7 @@ h1{display:none}
 <section id="engine-view" role="tabpanel" aria-labelledby="tab-engine" hidden>
 <canvas id="parts3d" role="img" aria-label="The engine in 3D. Drag to turn it, pinch to zoom."></canvas>
 <div class="row" id="how3d"><button type="button" data-how="whole">Whole</button><button type="button" data-how="cut">Cut open</button><button type="button" data-how="inside">Moving parts</button><button type="button" id="hurt" aria-expanded="false" aria-controls="damage">Damage</button></div>
-<div id="damage" class="sliders" hidden><label for="condition">Condition<b></b><input id="condition" type="range" min="0.05" max="1" step="0.01" value="1"></label><label for="misfire">Misfires<b></b><input id="misfire" type="range" min="0" max="0.85" step="0.01" value="0"></label><label for="radiator">Radiator<b></b><input id="radiator" type="range" min="0" max="1" step="0.01" value="1"></label><button type="button" id="repair" hidden>Repair</button></div>
+<div id="damage" class="sliders" hidden><label for="condition">Condition<b></b><input id="condition" type="range" min="0.05" max="1" step="0.01" value="1"></label><label for="misfire">Misfires<b></b><input id="misfire" type="range" min="0" max="0.85" step="0.01" value="0"></label><label for="radiator">Radiator<b></b><input id="radiator" type="range" min="0" max="1" step="0.01" value="1"></label><button type="button" id="repair">Repair</button></div>
 <label id="slow"><span id="slowly">20 times slower</span><b id="turning"></b><input id="pace" type="range" min="0" max="100" value="43" aria-label="Slow motion"></label>
 </section>
 <section id="dyno" role="tabpanel" aria-labelledby="tab-dyno" hidden>
@@ -116,7 +116,7 @@ h1{display:none}
 <p class="note" id="how"></p>
 </section>
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
-<div id="mix" class="sliders"><label for="turbo"><span id="charger">Turbo sound</span><b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="place">Place<select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
+<div id="mix" class="sliders"><label for="turbo"><span id="charger">Turbo sound</span><b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="wind">Wind<b></b><input id="wind" type="range" min="0" max="1" step="0.01"></label><label for="place">Place<select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
 <button type="button" id="build" hidden>BUILD</button>
 <div id="sliders"></div>
@@ -153,7 +153,7 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6, car: 0.6, place: 0 };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 0, recordings: 1, turbo: 0.6, car: 0.6, wind: 0, place: 0 };
 const SOUNDS = ['Gunkride', 'realistic', 'real recordings'];
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
 // It used to be a switch with two sides.
@@ -271,7 +271,7 @@ function toggles() {
 	$('seat').setAttribute('aria-pressed', saved.seat);
 	$('sound').setAttribute('aria-pressed', saved.sound > 0);
 	$('sound').textContent = 'Sound: ' + SOUNDS[saved.sound];
-	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['car', true], ['recordings', saved.sound == 2]]) {
+	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['car', true], ['wind', true], ['recordings', saved.sound == 2]]) {
 		$(id).parentNode.hidden = !fits;
 		$(id).value = saved[id];
 		$(id).parentNode.querySelector('b').textContent = saved[id] > 0 ? Math.round(saved[id] * 100) + '%' : 'off';
@@ -303,14 +303,13 @@ function hurt(change) {
 		$(id).value = v;
 		$(id).parentNode.querySelector('b').textContent = Math.round(v * 100) + '%';
 	}
-	$('repair').hidden = Object.keys(FINE).every(id => health[id] == FINE[id]);
 	player?.tell('health', { ...health, radiator: 1 - health.radiator });
 }
 for (const id in health) $(id).oninput = e => hurt({ [id]: +e.target.value });
 $('hurt').onclick = () => { const open = $('damage').hidden; $('damage').hidden = !open; $('hurt').setAttribute('aria-expanded', open); };
 $('repair').onclick = () => hurt(FINE);
 hurt({});
-for (const id of ['turbo', 'car', 'recordings'])
+for (const id of ['turbo', 'car', 'wind', 'recordings'])
 	$(id).oninput = e => { saved[id] = +e.target.value; save(); toggles(); player.ask(id, { share: saved[id] }); };
 $('key').onclick = () => {
 	const stopped = look && look[10];
@@ -888,7 +887,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	({ rate } = await player.ask('pick', { spec: presets.own?.block.fires.length > 10 ? presets.own : presets.red_bull_rb1 }));
 	await player.ask('place', { place: saved.place });
 	await player.ask('sound', { sound: saved.sound });
-	for (const id of ['turbo', 'car', 'recordings']) await player.ask(id, { share: saved[id] });
+	for (const id of ['turbo', 'car', 'wind', 'recordings']) await player.ask(id, { share: saved[id] });
 	toggles();
 	planner();
 	sliders();

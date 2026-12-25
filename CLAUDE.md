@@ -28,10 +28,12 @@
 
 - `RealVoice` (`real_voice.*`) is a second, more realistic sound beside `sample()`. It takes the raw sources from `Engine::listen()` and a recipe of its own (`make_real_recipe`). Tune realism there, from the engine's own parts and never for one engine alone. With `recorded` it plays the simulated exhaust through short recordings of a real pipe, street and car cabin (`recordings.*`, sources in `CREDITS.md`). Only add recordings whose license allows sharing them.
 - `RealVoice` also plays in stereo. The side signal is worked out beside the mono sound and never changes it: both ears together must stay the mono sound, and low notes stay in the middle.
-- `CarSound` (`car_sound.*`) is the rest of the car: gears, tyres, road and wind. Like `TurboSound` it is added after the engine and never changes it. It is off in the C API until a game asks for it.
+- `CarSound` (`car_sound.*`) is the rest of the car: gears, tyres and road, and the wind with a loudness of its own that is 0 everywhere until somebody turns it up (Jax wants that). Like `TurboSound` it is added after the engine and never changes it. It is off in the C API until a game asks for it.
 - `Place` picks the recorded echoes: street, garage or tunnel. Big rooms play a quarter of a second from the recording, and `ring_on()` carries on from there. Louder walls make falling revs choppy, so measure that when changing them.
 
 - `engine_plan.*` is the engine of one's own: a few choices, from which `build()` makes a whole `EngineSpec`. Studio's *Build* tab and `src/web/plan.js` show the same choices and limits, so change them together. Nothing is built until somebody presses BUILD.
+
+- `src/web/engine3d.js` and `src/studio/engine_view.cpp` show the same engine, so change them together. Their crank is slower than the real one, so each bang on the screen takes over how the last real one of that cylinder went (`bang` in `live::Cylinder`, only for looking at). Misfires, the limiter and fuel cuts then show by themselves.
 
 - `engine_body.*` builds the outside of every engine as plain triangles, for the web page (`ngen_body`) and Studio alike. Units are bores, X is along the crank, +Z is the intake side. A preset without its own function there gets a plain outside made from its parts. Nothing copied from photos or badges goes in the repository.
 

@@ -57,6 +57,21 @@ const check = (fine, what) => { console.log(fine ? 'ok   ' : 'WRONG', what); wro
 		check(await page.evaluate(how => window.ngen.model.eye.how == how && document.getElementById('parts3d').getContext('webgl2').getError() == 0, how), `shows the engine ${how}`);
 		await page.screenshot({ path: `${shots}/engine_${how}.png` });
 	}
+	const hurt = (id, v) => page.evaluate((id, v) => { const s = document.getElementById(id); s.value = v; s.dispatchEvent(new Event('input')); }, id, v);
+	// How many of the last bangs failed, over a second.
+	const failed = async () => { let bad = 0, all = 0; for (let i = 0; i < 20; i++) { await wait(50); for (const b of await page.evaluate(() => [...window.ngen.look.slice(-window.ngen.look[16])])) { all++; bad += b < 0.5; } } return bad / all; };
+	await page.click('#hurt');
+	const usual = await failed();
+	await hurt('misfire', 0.6);
+	await hurt('condition', 0.3);
+	await wait(300);
+	const many = await failed();
+	check(many > 0.4 && many > usual + 0.2, `misfires show: ${(100 * usual).toFixed(0)}% of the bangs failed before, ${(100 * many).toFixed(0)}% now`);
+	check(await page.evaluate(() => window.ngen.model.health.condition) == 0.3, 'and so does the wear');
+	await page.screenshot({ path: shots + '/damage.png' });
+	await page.click('#repair');
+	await wait(1000);
+	check(await failed() < many - 0.2, 'until it is repaired');
 	await page.click('#tab-dyno');
 	await wait(400);
 	await page.screenshot({ path: shots + '/dyno.png' });

@@ -147,6 +147,7 @@ const jobs = {
 	mode: m => text('ngen_mode', ['number'], [m.preset ? 1 : 0]),
 	sound: m => text('ngen_sound', ['number'], [m.sound]),
 	place: m => text('ngen_place', ['number'], [m.place]),
+	wind(m) { core._ngen_wind(m.share); },
 	car(m) { core._ngen_car(m.share); },
 	health(m) { core._ngen_health(m.condition, m.misfire, m.radiator); },
 	turbo(m) { core._ngen_turbo(m.share); },
