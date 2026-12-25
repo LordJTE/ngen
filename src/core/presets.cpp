@@ -474,12 +474,40 @@ EngineSpec fc() {
 	return b.done(0.118758, 0.942, 0.6, 0.4312);
 }
 
+// Not from Gunkride. The sedan of 2002 to 2004 with the M 271.946: bore, stroke, compression, gears and weight
+// are from Mercedes-Benz's public archive. The pressure is what owners say they measure.
+EngineSpec kompressor() {
+	Builder b("mercedes_c180_kompressor", "1.8 four with a belt driven supercharger: pulls from low revs, and is quiet and civil behind its silencer");
+	b.block(0.082, 0.085, 10.2);
+	b.turbo(0.42, 120, 2100);
+	b.e.turbo.kind = Charger::Roots;
+	b.revs(750, 6000);
+	// Its intake camshaft can turn, so these are a middle way. Estimate, as are the pipes.
+	b.e.valves = { 346, 580, 132, 372, 8.6, 6.8 };
+	b.e.voice.rough = 0.03, b.e.voice.rough_off = 0.1, b.e.voice.missed_off = 0.02, b.e.voice.rattle = 0.7;
+	b.e.voice.hiss_tail = 0.012;
+	b.turbo_intake();
+	b.vol("manifold", 0.45);
+	b.primaries(10.0, { { 0.34, "manifold" }, { 0.26, "manifold" }, { 0.26, "manifold" }, { 0.34, "manifold" } });
+	// The catalyst is close to the engine.
+	b.vol("cat", 0.8, WARM);
+	b.pipe(0.35, 19.0, "manifold", "cat");
+	b.tail("cat", 23.0, 1.4, 0.40, 1.0, 20);
+	b.drive(750, 4000, 28, 0.17, 400, 2300, 0.05, 1.05);
+	b.shaft(2400, 0.25, 4.4e-5, 13500, 0, false, false);
+	b.e.drive.lies_along = true;
+	b.e.drive.wheel_radius_m = 0.31, b.e.drive.reverse_ratio = 12.46, b.e.drive.clutch_nm = 400;
+	b.car(220, { 13.69, 8.01, 5.28, 3.84, 3.07, 2.58 }, 6000, 5700, 3300);
+	b.real(3.6, 1, 0.417, -24.2, 0.38); // 220 Nm from 2500 to 4200, 143 hp at 5200
+	return b.done(0.104881, 0.942, 0.05, 0.7256);
+}
+
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
 		{ "lancia_delta_integrale", dealta }, { "volvo_240_turbo", bolbo }, { "nissan_primera", primavera }, { "nissan_laurel_c33", floral },
 		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
 		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
-		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc },
+		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc }, { "mercedes_c180_kompressor", kompressor },
 	};
 	return presets;
 }
@@ -540,6 +568,7 @@ const char *preset_title(const std::string &name) {
 		{ "red_bull_rb1", "Red Bull RB1, 3.0 V10" },
 		{ "jeep_willys", "Jeep Willys, 2.2 side valve" },
 		{ "mazda_rx7_fc", "Mazda RX-7 FC, 1.3 turbo rotary" },
+		{ "mercedes_c180_kompressor", "Mercedes C 180 Kompressor, 1.8" },
 		{ "gunk", "Gunk, a wreck" },
 		{ "boss", "Boss, truck diesel" },
 	};
@@ -548,7 +577,7 @@ const char *preset_title(const std::string &name) {
 }
 
 double car_mass_kg(const std::string &name) {
-	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 } };
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 } };
 	const auto found = heavy.find(name);
 	return found == heavy.end() ? 1250 : found->second;
 }
