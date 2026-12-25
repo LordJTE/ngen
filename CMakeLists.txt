@@ -148,6 +148,8 @@ if(NGEN_BUILD_TESTS)
         # Engines of one's own, from small to strange.
         add_test(NAME plan_twin COMMAND ngen_cli --plan [[{"shape":"v60","cylinders":2,"bore_mm":100,"stroke_mm":110,"redline_rpm":5500}]] --sound real --wav plan_twin.wav)
         add_test(NAME plan_v8 COMMAND ngen_cli --plan [[{"shape":"v90","cylinders":8,"bore_mm":101,"stroke_mm":88,"redline_rpm":6500}]] --wav plan_v8.wav)
+        add_test(NAME plan_two_stroke COMMAND ngen_cli --plan [[{"strokes":2,"cylinders":2,"bore_mm":64,"stroke_mm":54,"redline_rpm":10000,"breathing":"trumpets"}]] --sound real --wav plan_two_stroke.wav)
+        add_test(NAME plan_bus COMMAND ngen_cli --plan [[{"strokes":2,"fuel":"diesel","shape":"v60","cylinders":6,"bore_mm":108,"stroke_mm":127,"redline_rpm":2300,"breathing":"roots"}]] --wav plan_bus.wav)
         add_test(NAME plan_flat_turbo COMMAND ngen_cli --plan [[{"shape":"flat","cylinders":6,"breathing":"turbo","boost_bar":2,"uneven":1}]] --sound recorded --wav plan_flat.wav)
         add_test(NAME plan_wrong COMMAND ngen_cli --plan [[{"shape":]])
         set_tests_properties(plan_wrong PROPERTIES WILL_FAIL ON)
