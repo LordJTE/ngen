@@ -249,18 +249,26 @@ void StudioApp::event(const SDL_Event &event) {
 		automatic = false;
 		hand_gear = std::clamp(hand_gear + by, -1, info.forward_gears);
 	};
+	// The other gearbox goes on in the gear that is in.
+	auto swap = [&] {
+		automatic = !automatic;
+		if (automatic)
+			backwards = hand_gear < 0;
+		else
+			hand_gear = backwards ? -1 : std::max(esim_get_gear(sim), 1);
+	};
 	if (event.type == SDL_CONTROLLERBUTTONDOWN)
 		switch (event.cbutton.button) {
 			case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: shift(1); break;
 			case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: shift(-1); break;
-			case SDL_CONTROLLER_BUTTON_Y: automatic = !automatic; break;
+			case SDL_CONTROLLER_BUTTON_Y: swap(); break;
 			case SDL_CONTROLLER_BUTTON_B: inside = !inside; break;
 		}
 	if (event.type == SDL_KEYDOWN && !event.key.repeat && !typing)
 		switch (event.key.keysym.scancode) {
 			case SDL_SCANCODE_E: shift(1); break;
 			case SDL_SCANCODE_Q: shift(-1); break;
-			case SDL_SCANCODE_F: automatic = !automatic; break;
+			case SDL_SCANCODE_F: swap(); break;
 			case SDL_SCANCODE_I: turn_key(); break;
 			case SDL_SCANCODE_C: inside = !inside; break;
 			case SDL_SCANCODE_R: set_sound((sound + 1) % 3); break;
@@ -287,15 +295,21 @@ void StudioApp::drive(double seconds) {
 	}
 	if (fake_gas >= 0)
 		up = fake_gas, down = fake_brake;
+	const int wanted = automatic ? (backwards ? -1 : 1) : hand_gear;
+	// Asked for the other way, it stops first.
+	const bool turning_back = car.rolls_against(wanted);
+	if (turning_back)
+		up = 0, down = 1;
 	// A key is all or nothing, but a foot takes a moment.
 	const double quick = std::min(1.0, seconds * 14);
 	gas += (up - gas) * quick, brake += (down - brake) * quick;
 
 	esim_controls_t c{};
 	c.throttle = float(gas);
-	c.brake = float(brake);
+	// In neutral the engine would take the brake for that of a dyno, and stall.
+	c.brake = turning_back ? 0 : float(brake);
 	c.seat_blend = inside;
-	c.gear = automatic ? (backwards ? -1 : 1) : hand_gear;
+	c.gear = turning_back ? 0 : wanted;
 	c.automatic = automatic;
 	c.ignition_on = ignition;
 	c.antilag = antilag;
@@ -987,11 +1001,12 @@ void StudioApp::gauge(ImVec2 m, float r) {
 		if (i % every == 0)
 			middle_text(draw, big, r * 0.17f, at(a, r - 34), INK, text);
 	}
-	const int gear = esim_get_gear(sim);
+	// While it brakes to go the other way, the gear that was asked for.
+	const int wanted = automatic ? (backwards ? -1 : 1) : hand_gear, gear = car.rolls_against(wanted) ? wanted : esim_get_gear(sim);
 	char text[32];
 	snprintf(text, sizeof text, gear < 0 ? "R" : gear == 0 ? "N" : automatic ? "D%d" : "%d", gear);
 	middle_text(draw, big, r * 0.36f, { m.x, m.y + r * 0.36f }, INK, text);
-	snprintf(text, sizeof text, "%.0f km/h", std::fabs(car.speed) * 3.6);
+	snprintf(text, sizeof text, "%.0f km/h", std::round(car.speed * 3.6) + 0.0); // No -0.
 	middle_text(draw, big, r * 0.17f, { m.x, m.y + r * 0.65f }, INK, text);
 	const float a = angle(needle);
 	draw->AddLine(at(a + PI, r * 0.16f), at(a, r - 16), IM_COL32(204, 38, 28, 255), 5);
@@ -1069,9 +1084,9 @@ void StudioApp::dashboard(ImVec2 at, ImVec2 size) {
 		event(e);
 	};
 	if (automatic) {
-		if (button("Drive", !backwards, "Forwards") && std::fabs(car.speed) < 3)
+		if (button("Drive", !backwards, "Forwards. It stops first if it rolls backwards"))
 			backwards = false;
-		if (button("Reverse", backwards, "Only when it stands still") && std::fabs(car.speed) < 3)
+		if (button("Reverse", backwards, "Backwards. It stops first if it rolls forwards"))
 			backwards = true;
 	} else {
 		if (button("Gear down", false, "Q, or the left shoulder of a gamepad"))

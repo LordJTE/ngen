@@ -94,6 +94,7 @@ public:
 	void set_mode(TorqueMode wanted);
 	// True when the measured curve is really in use, and not still being worked out.
 	bool uses_cfd() const { return mode == TorqueMode::Cfd && curve.ok(); }
+	bool as_in_game() const { return mode == TorqueMode::Preset; }
 	const CfdCurve &measured() const { return curve; }
 
 	void reset(); // A cold start: idling, with the temperatures of a parked car.
