@@ -55,7 +55,7 @@ void main() { q = at; vec4 w = model * vec4(at, 1.); p = w.xyz; n = transpose(in
 // Metal that mirrors a workshop with two long lamps.
 const char *PIXEL = R"(#version 330 core
 in vec3 n, p, q; out vec4 result;
-uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain, worn;
+uniform vec3 eye, colour, glow; uniform vec4 cut; uniform float rough, metal, glass, grain, worn, leaks;
 vec3 dice(vec3 c) { c = fract(c * vec3(.1031, .103, .0973)); c += dot(c, c.yxz + 33.33); return fract((c.xxy + c.yxx) * c.zyx); }
 vec3 speckle(vec3 spot) {
 	vec3 c = floor(spot), k = smoothstep(0., 1., spot - c), sum = vec3(0.);
@@ -94,12 +94,16 @@ void main() {
 		return;
 	}
 	float dull = rough, bare = metal;
-	if (worn > 0.) { // Soot, oil and rust, in spots that grow together.
-		vec3 big = speckle(q * 60.), small = speckle(q * 260. + 7.);
-		float line = mix(.74, .2, worn), dirt = smoothstep(line, line + .3, big.x * .55 + small.x * .45) * .88;
-		paint = mix(paint, mix(vec3(.025, .02, .017), vec3(.13, .055, .026), smoothstep(.45, .75, big.y * .6 + small.y * .4)), dirt);
-		dull = mix(rough, .85, dirt);
-		bare = mix(metal, .15, dirt);
+	if (worn > 0.) { // The shine goes first.
+		dull = mix(rough, max(rough, .62), worn);
+		paint *= 1. - .3 * worn;
+	}
+	if (leaks > 0.) { // Oil that runs down the sides, dark and wet.
+		float runs = speckle(vec3(q.x * 110., q.y * 6., q.z * 110.)).x * .7 + speckle(vec3(q.x * 260., q.y * 12., q.z * 260.) + 3.).y * .3;
+		float line = mix(.86, .64, leaks), oil = smoothstep(line, line + .07, runs) * smoothstep(.25, .7, 1. - abs(normalize(n).y));
+		paint = mix(paint, vec3(.03, .02, .012), oil * .8);
+		dull = mix(dull, .14, oil);
+		bare = mix(bare, .3, oil);
 	}
 	vec3 base = mix(vec3(.04), paint, bare);
 	vec3 c = room(reflect(-v, m), dull) * (base + (1. - base) * f * (1. - dull * .7));
@@ -121,7 +125,7 @@ struct Cylinder {
 
 struct EngineView::Parts {
 	GLuint program = 0;
-	GLint model = 0, view = 0, eye = 0, colour = 0, glow = 0, rough = 0, metal = 0, glass = 0, grain = 0, worn = 0, cut = 0;
+	GLint model = 0, view = 0, eye = 0, colour = 0, glow = 0, rough = 0, metal = 0, glass = 0, grain = 0, worn = 0, leaks = 0, cut = 0;
 	std::vector<Mesh> made;
 	Mesh cheek, pin, main, conrod, piston, grooves, wrist, liner, rim, gas, in, out, cup, coil, shaft, lobe_in, lobe_out, pulley, wheel, puff;
 	EngineLayout plan;
@@ -180,7 +184,7 @@ struct EngineView::Parts {
 	}
 	bool four() const { return plan.valves == 4; }
 	// What is around the moving parts, whole or without the half that is towards the eye.
-	void draw_body(float crank, float yaw, bool open) const {
+	void draw_body(float crank, float yaw, bool open, float condition) const {
 		gl.glUniform1f(glass, 0);
 		gl.glUniform3f(glow, 0, 0, 0);
 		const float side = !body.cut_top && cosf(yaw) < 0 ? -1.0f : 1.0f;
@@ -189,9 +193,11 @@ struct EngineView::Parts {
 			const bool whole = !open || p.turns != 0; // What turns is never cut.
 			whole ? gl.glUniform4f(cut, 0, 0, 0, 1) : gl.glUniform4f(cut, body.cut[0] * side, body.cut[1] * side, body.cut[2] * side, 0);
 			gl.glUniform1f(grain, p.grain);
+			gl.glUniform1f(leaks, p.turns != 0 ? 0 : std::max(0.0f, .8f - condition) / .8f);
 			part(around[i], move(0, p.y, p.z) * turn_x(-crank * p.turns * RAD), { { p.colour[0], p.colour[1], p.colour[2] }, p.rough, p.metal });
 		}
 		gl.glUniform1f(grain, 0);
+		gl.glUniform1f(leaks, 0);
 		gl.glUniform4f(cut, 0, 0, 0, 1);
 	}
 };
@@ -226,7 +232,7 @@ bool EngineView::start() {
 	auto place = [&](const char *name) { return gl.glGetUniformLocation(program, name); };
 	it->program = program;
 	it->model = place("model"), it->view = place("view"), it->eye = place("eye"), it->colour = place("colour");
-	it->glow = place("glow"), it->rough = place("rough"), it->metal = place("metal"), it->glass = place("glass"), it->grain = place("grain"), it->worn = place("worn"), it->cut = place("cut");
+	it->glow = place("glow"), it->rough = place("rough"), it->metal = place("metal"), it->glass = place("glass"), it->grain = place("grain"), it->worn = place("worn"), it->leaks = place("leaks"), it->cut = place("cut");
 	return true;
 }
 
@@ -438,14 +444,14 @@ float EngineView::pressure(float deg, float bang) const {
 }
 
 // What one sees of the gas: blue for fresh air, orange while it burns, brown on its way out. A charge that didn't
-// burn stays blue all the way, and a worn engine burns dull and red.
+// burn stays blue all the way. A worn engine burns dull and red, and its oil makes the rest grey.
 V3 EngineView::orange(float hot, float burns) const {
 	const float dull = 1 - (1 - float(condition)) * .45f, k = std::min(1.0f, burns), c = 1 - k;
 	return { 1.6f * hot * k * dull + .02f * c, (.62f * hot * hot * dull + .1f * hot) * k * dull + .07f * c, .08f * hot * k + (.1f + .16f * hot) * c };
 }
-V3 EngineView::brown(float much, float burns) {
-	const float k = std::min(1.0f, burns), c = 1 - k;
-	return { (.16f * k + .02f * c) * much, .07f * much, (.04f * k + .2f * c) * much };
+V3 EngineView::brown(float much, float burns) const {
+	const float k = std::min(1.0f, burns), c = 1 - k, oil = 1 - float(condition);
+	return { (.16f * k + .02f * c + .16f * oil) * much, (.07f + .24f * oil) * much, (.04f * k + .2f * c + .28f * oil) * much };
 }
 
 void EngineView::draw(int x, int y, int width, int height, double rpm, double seconds) {
@@ -483,10 +489,11 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	gl.glUniformMatrix4fv(e.view, 1, GL_FALSE, (lens * move(0, 0, -distance) * turn_x(pitch) * turn_y(-yaw) * move(-middle.x, -middle.y, -middle.z) * turn_x(lean)).v);
 	gl.glUniform3fv(e.eye, 1, &from.x);
 	gl.glUniform1f(e.grain, 0);
+	gl.glUniform1f(e.leaks, 0);
 	gl.glUniform1f(e.worn, 1 - float(condition));
 	gl.glUniform4f(e.cut, 0, 0, 0, 1);
 	if (dressed)
-		e.draw_body(float(crank), yaw, shown == Cut);
+		e.draw_body(float(crank), yaw, shown == Cut, float(condition));
 
 	const float B = e.B, R = e.R, L = e.L, deck = e.deck, half = (e.wide + e.web) / 2;
 	struct Soft {
@@ -499,7 +506,7 @@ void EngineView::draw(int x, int y, int width, int height, double rpm, double se
 	std::vector<Soft> soft;
 	if (e.rotary) {
 		const RotaryView::Gas gas{ [&](int room, float deg) { return bang(size_t(room), deg); }, [&](float deg, float good) { return pressure(deg, good); },
-			[&](float hot, float good) { return orange(hot, good); }, brown };
+			[&](float hot, float good) { return orange(hot, good); }, [&](float much, float good) { return brown(much, good); } };
 		for (const RotaryView::Drawn &d : e.rotary->draw(crank, gas)) {
 			const Mesh &mesh = e.rotary_meshes[d.shape];
 			if (d.moved) {

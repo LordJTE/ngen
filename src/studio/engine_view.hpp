@@ -48,7 +48,7 @@ private:
 	float bang(size_t cylinder, float deg);
 	float pressure(float deg, float bang) const;
 	V3 orange(float hot, float burns) const;
-	static V3 brown(float much, float burns);
+	V3 brown(float much, float burns) const;
 	struct Parts;
 	std::unique_ptr<Parts> it;
 };

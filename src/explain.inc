@@ -82,7 +82,7 @@
 { "volume", "Volume", "Of this app only." },
 
 // Its health
-{ "condition", "Condition", "What is left of its power after crashes. A worn engine gets dirty, burns dull and red, and smokes, because it burns its oil too." },
+{ "condition", "Condition", "What is left of its power after crashes. A worn engine loses its shine and leaks oil. It burns dull and red, and smokes, because it burns that oil too." },
 { "misfire", "Misfires", "How many of its bangs fail. A bang fails when a spark plug is worn out or the mixture is wrong. The engine shakes, and the unburnt petrol goes into the exhaust. In the 3D engine such a cylinder stays blue." },
 { "radiator", "Broken radiator", "It cools worse, and gets too hot when it works hard. Then it steams." },
 { "radiator_left", "Radiator", "What is left of it. A broken one cools worse, and the engine gets too hot when it works hard. Then it steams." },
