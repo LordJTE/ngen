@@ -33,7 +33,7 @@ Everything else is under [Releases](../../releases/latest). Nothing has to be in
 ![Ngen Studio](docs/studio.png)
 
 Arrows or WASD are the pedals, E and Q change gear, F switches the automatic, space is the handbrake, and R changes
-between the realistic sound, that of the game Gunkride, and the realistic one played through a real pipe and street
+between the realistic sound and that one played through a real pipe and street
 with a slider for how much. A gamepad works too. On a phone, press the gas high up
 for more of it.
 

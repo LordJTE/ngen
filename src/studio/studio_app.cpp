@@ -204,12 +204,12 @@ void StudioApp::set_part(size_t which, double value) {
 }
 
 void StudioApp::set_sound(int which) {
-	sound = std::clamp(which, 0, 2);
-	if (!esim_set_sound(sim, esim_sound_t(sound))) {
-		sound = ESIM_SOUND_GAME;
-		esim_set_sound(sim, ESIM_SOUND_GAME);
-		trouble = "This engine can't play the realistic sound.";
-	}
+	// That of the game Gunkride is only for the game, so it can't be picked here.
+	which = std::clamp(which, int(ESIM_SOUND_REALISTIC), int(ESIM_SOUND_RECORDED));
+	if (esim_set_sound(sim, esim_sound_t(which)))
+		sound = which;
+	else
+		trouble = "This engine can't play that sound.";
 }
 
 void StudioApp::tune() {
@@ -271,7 +271,7 @@ void StudioApp::event(const SDL_Event &event) {
 			case SDL_SCANCODE_F: swap(); break;
 			case SDL_SCANCODE_I: turn_key(); break;
 			case SDL_SCANCODE_C: inside = !inside; break;
-			case SDL_SCANCODE_R: set_sound((sound + 1) % 3); break;
+			case SDL_SCANCODE_R: set_sound(sound == ESIM_SOUND_RECORDED ? ESIM_SOUND_REALISTIC : ESIM_SOUND_RECORDED); break;
 			default: break;
 		}
 }
@@ -380,8 +380,8 @@ void StudioApp::load_saved() {
 		for (size_t i = 0; i < values.size(); i++)
 			if (all[i].fits(known))
 				values[i] = std::clamp(values[i], all[i].low, all[i].high);
-		// It used to be a switch with two sides.
-		sound = std::clamp(saved.value("sound", int(saved.value("realistic", true))), 0, 2);
+		// Older ones could also save the sound of Gunkride, which is 0.
+		sound = std::clamp(saved.value("sound", sound), int(ESIM_SOUND_REALISTIC), int(ESIM_SOUND_RECORDED));
 		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
 		place = std::clamp(saved.value("place", place), 0, 2);
 		turbo = std::clamp(saved.value("turbo", turbo), 0.0f, 1.0f);
@@ -551,10 +551,10 @@ void StudioApp::side_panel(ImVec2 at, ImVec2 size) {
 }
 
 void StudioApp::sound_tab() {
-	static const char *const SOUNDS[] = { "Gunkride's sound", "Realistic sound", "With real recordings" };
-	if (ImGui::BeginCombo("##which sound", SOUNDS[sound])) {
-		for (int i = 0; i < 3; i++)
-			if (ImGui::Selectable(SOUNDS[i], i == sound)) {
+	auto title = [](int which) { return which == ESIM_SOUND_RECORDED ? "With real recordings" : "Realistic sound"; };
+	if (ImGui::BeginCombo("##which sound", title(sound))) {
+		for (int i : { ESIM_SOUND_REALISTIC, ESIM_SOUND_RECORDED })
+			if (ImGui::Selectable(title(i), i == sound)) {
 				set_sound(i);
 				save();
 			}

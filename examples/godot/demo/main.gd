@@ -49,12 +49,13 @@ func _ready() -> void:
 		if preset == engine.preset:
 			$Screen/Engines.select($Screen/Engines.item_count - 1)
 	$Screen/Engines.item_selected.connect(func(i: int) -> void: use($Screen/Engines.get_item_metadata(i)))
-	for title: String in ["Gunkride's sound", "Realistic sound", "With real recordings"]:
-		$Screen/Sounds.add_item(title)
-	$Screen/Sounds.select(engine.sound)
+	# Their numbers are those of the node's sound. It has 0 too, the sound of the game Gunkride.
+	$Screen/Sounds.add_item("Realistic sound", 1)
+	$Screen/Sounds.add_item("With real recordings", 2)
+	$Screen/Sounds.select($Screen/Sounds.get_item_index(engine.sound))
 	$Screen/Sounds.item_selected.connect(func(i: int) -> void:
-		engine.sound = i
-		$Screen/Recordings.visible = i == 2)
+		engine.sound = $Screen/Sounds.get_item_id(i)
+		$Screen/Recordings.visible = engine.sound == 2)
 	$Screen/Recordings.visible = engine.sound == 2
 	$Screen/Recordings.value = engine.recordings
 	$Screen/Recordings.value_changed.connect(func(share: float) -> void: engine.recordings = share)
