@@ -43,6 +43,6 @@ into your project, pick it as **Folder**, and set `rpm` and `throttle`. It costs
 It is made for and tested in Godot 4.8. The addon by itself still loads in 4.3 and later, but the demo doesn't.
 
 It is an `AudioStreamPlayer3D`, so the volume, distance and bus work as always. Windows and Linux with 64 bits are
-in the download. The simulation takes up to two thirds of a core, for the V10, so use it for the player's car.
+in the download. The simulation takes up to a third of a core, for the V10, so use it for the player's car.
 
 To make the addon yourself, run `./release.sh`.
