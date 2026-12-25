@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <future>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "core/topology.hpp"
 #include "engine_view.hpp"
 #include "ngen/engine_sim.h"
+#include "themes.hpp"
 
 struct ImFont;
 struct ImVec2;
@@ -21,7 +23,6 @@ struct ImVec4;
 
 namespace ngen {
 
-struct Theme;
 struct LoopWork; // Its header and that of Windows, which main.cpp needs, don't go together.
 
 class StudioApp {
@@ -62,6 +63,7 @@ private:
 	void tune();
 	void read_dyno();
 	void look_like_the_page();
+	void set_panels(float light);
 	void theme_dots(float right, float top);
 	void side_panel(ImVec2 at, ImVec2 size);
 	void sound_tab();
@@ -131,7 +133,9 @@ private:
 	float pace = 0.33f, volume = 0.8f;
 	int ask_plot = -1, ask_panel = -1;
 	float hole[4] = {}; // Where the engine shows, as shares of the window from the lower left.
-	const Theme *theme;
+	Theme worn = themes().front(); // As it is with its panels.
+	const Theme *const theme = &worn;
+	std::map<std::string, float> panels; // How light they are in each theme where somebody chose that.
 	ImFont *normal = nullptr, *big = nullptr;
 	std::array<float, AudioWorker::SEEN> wave{};
 	std::array<float, 160> spectrum{};
