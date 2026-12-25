@@ -51,9 +51,12 @@ public:
 	/** How loud the turbo is beside the engine: its whistle, and the air it lets out. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float TurboSound = 0.6f;
-	/** How loud the rest of the car is: its gears and tyres. 0 if your game has its own. */
+	/** How loud the tyres are. 0 if your game has its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
-	float CarSound = 0.6f;
+	float TyreSound = 0.6f;
+	/** How loud the gears whine and clunk. 0 if your game has its own. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
+	float GearSound = 0.6f;
 	/** How loud the wind around the car is. Usually off. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float WindSound = 0;
