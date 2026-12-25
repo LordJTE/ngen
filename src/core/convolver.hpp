@@ -12,9 +12,11 @@ class Convolver {
 public:
 	static constexpr size_t LATE = 64;
 
-	// Every kernel hears the same sound. All of them have to be there before the first pass().
-	void add(const std::vector<float> &kernel) {
+	// Every kernel hears the same sound. All of them have to be there before the first pass(). One that is
+	// for the side comes out apart from the others.
+	void add(const std::vector<float> &kernel, bool side = false) {
 		Kernel k;
+		k.side = side;
 		for (size_t from = 0; from < kernel.size(); from += LATE) {
 			Block b;
 			for (size_t i = 0; i < LATE && from + i < kernel.size(); i++)
@@ -28,10 +30,13 @@ public:
 	}
 
 	// Loud has a number for every kernel. One that is not heard costs nothing.
-	float pass(float in, const float *loud) {
+	float pass(float in, const float *loud, float *side = nullptr) {
 		float out = 0;
 		for (size_t i = 0; i < kernels.size(); i++)
-			out += loud[i] * kernels[i].out[at];
+			if (!kernels[i].side)
+				out += loud[i] * kernels[i].out[at];
+			else if (side)
+				*side += loud[i] * kernels[i].out[at];
 		last[LATE + at] = in;
 		if (++at == LATE) {
 			at = 0;
@@ -48,6 +53,7 @@ private:
 	struct Kernel {
 		std::vector<Block> parts;
 		std::array<float, LATE> out{};
+		bool side = false;
 	};
 	std::vector<Kernel> kernels;
 	std::vector<Block> heard; // The sound of a while ago, newest at `newest`.

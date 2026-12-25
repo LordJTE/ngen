@@ -32,11 +32,11 @@ struct Voice {
 		EngineSpec heard = spec;
 		return (heard.voice.real_top > 0 || calibrate_real(heard)) && real->load(heard, rate);
 	}
-	void towards(live::Controls &now, const live::Controls &wanted, float *out, int count, float &loud) {
+	void towards(live::Controls &now, const live::Controls &wanted, float *out, int count, float &loud, float *right = nullptr) {
 		if (real)
-			play_towards(*real, now, wanted, out, count, loud);
+			play_towards(*real, now, wanted, out, count, loud, right);
 		else
-			play_towards(*old, now, wanted, out, count, loud);
+			play_towards(*old, now, wanted, out, count, loud, right);
 	}
 	bool broken() const { return real ? real->broken : old->broken; }
 	const live::Engine &gas() const { return real ? real->gas : *old; }

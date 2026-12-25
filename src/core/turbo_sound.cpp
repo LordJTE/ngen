@@ -39,7 +39,7 @@ float TurboSound::Band::pass(float in, float hz, float narrow, float rate) {
 	return middle * k * std::sqrt(narrow * rate / hz) * 1.38f;
 }
 
-void TurboSound::add(const TurboState &wanted, float loud, float rate, float *out, int count) {
+void TurboSound::add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right) {
 	if (wanted.vents > vents && wanted.vented > 0.2f) {
 		left = std::min(wanted.vented, 1.2f);
 		chatters = wanted.chatters;
@@ -89,7 +89,11 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 				sound += 0.035f * left * open * throat.pass(noise(), pace * 330, 1.2f, rate);
 			}
 		}
-		out[i] = std::clamp(out[i] + strength * sound, -1.0f, 1.0f);
+		// It sits at the engine, see RealVoice::sample(), and in the seat that is straight ahead.
+		const float aside = right ? 0.3f * (1 - seat) : 0;
+		out[i] = std::clamp(out[i] + strength * (1 - aside) * sound, -1.0f, 1.0f);
+		if (right)
+			right[i] = std::clamp(right[i] + strength * (1 + aside) * sound, -1.0f, 1.0f);
 	}
 	if (left <= 1e-3f)
 		left = 0;
