@@ -11,6 +11,8 @@
 
 namespace ngen {
 
+struct V3; // In shapes.hpp.
+
 class EngineView {
 public:
 	EngineView();
@@ -28,11 +30,25 @@ public:
 	int shown = Whole; // All of it, without its near half, or only the moving parts.
 	double slower = 40;
 	double crank = 0;
-	std::array<float, 180> trace{}; // Pressure for every 4 degrees, in pascal.
+	double condition = 1, coolant_c = 90; // What is left of it after crashes, and how hot its water is.
+	std::array<float, 180> trace{}; // Pressure for every 4 degrees, in pascal, of bangs that didn't fail.
 
 private:
 	std::array<bool, 180> heard{}; // Which of them were really there. The others are in between.
 	void fill_gaps();
+	// How well each cylinder burned last, and how well it burns on the screen. That one stays until its next bang.
+	struct Bang {
+		float real = 1, shown = 1, since = -1;
+	};
+	std::array<Bang, 32> bangs{};
+	unsigned bang_count = 0;
+	// Bangs that are weaker than the others rock the engine on its rubbers and hold up the crank.
+	float lean = 0, lean_speed = 0, lag = 0, usual = 1;
+	double time = 0;
+	float bang(size_t cylinder, float deg);
+	float pressure(float deg, float bang) const;
+	V3 orange(float hot, float burns) const;
+	static V3 brown(float much, float burns);
 	struct Parts;
 	std::unique_ptr<Parts> it;
 };

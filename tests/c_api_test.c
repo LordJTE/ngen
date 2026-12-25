@@ -225,6 +225,20 @@ static void stereo_heard(esim_sound_t sound, float *off_mono, float *apart) {
     esim_destroy(two);
 }
 
+/* Share of the last bangs of all cylinders that failed. */
+static float failed_share(esim_handle_t *sim, const esim_controls_t *c) {
+    esim_cyl_telemetry_t cylinders[16];
+    uint32_t i, count;
+    int k, bad = 0, all = 0;
+    for (k = 0; k < 60; k++) {
+        drive(sim, c, 0.05f);
+        count = esim_get_cylinders(sim, cylinders, 16);
+        for (i = 0; i < count; i++, all++)
+            bad += cylinders[i].bang < 0.5f;
+    }
+    return (float)bad / (float)all;
+}
+
 int main(void) {
     esim_handle_t *sim = esim_create(RATE);
     esim_controls_t c;
@@ -297,6 +311,12 @@ int main(void) {
     printf("       third gear: %.0f rpm, %.0f Nm, %.2f bar, %.0f Nm at the wheels\n", t.rpm, t.shaft_torque_nm, t.boost_bar, t.wheel_torque_nm);
     check(fabsf(t.rpm - 20 / 0.33f * 9 * 9.5493f) < 60, "the clutch holds the engine at the speed of the wheels");
     check(t.boost_bar > 0.7f && t.wheel_torque_nm > 1000, "it pulls with boost");
+    off = failed_share(sim, &c);
+    c.extra_misfire = 0.4f;
+    apart = failed_share(sim, &c);
+    printf("       %.0f%% of the bangs fail, %.0f%% with misfires\n", 100 * off, 100 * apart);
+    check(off < 0.05f && apart > 0.25f && apart < 0.55f, "one can see which bangs fail");
+    c.extra_misfire = 0;
 
     c.gear = 0;
     c.throttle = 0;

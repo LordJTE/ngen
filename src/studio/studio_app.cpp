@@ -338,6 +338,7 @@ void StudioApp::drive(double seconds) {
 	}
 	cylinder_count = esim_get_cylinders(sim, cylinders.data(), unsigned(cylinders.size()));
 	view.learn(cylinders.data(), cylinder_count);
+	view.condition = condition, view.coolant_c = now.coolant_c;
 }
 
 // --- Saved between runs

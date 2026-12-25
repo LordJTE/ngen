@@ -239,6 +239,7 @@ Array NgenEngine::get_cylinders() const {
 		one["intake_lift"] = all[i].intake_lift;
 		one["exhaust_lift"] = all[i].exhaust_lift;
 		one["pressure_bar"] = all[i].pressure_pa / 1e5f;
+		one["bang"] = all[i].bang;
 		to.push_back(one);
 	}
 	return to;
