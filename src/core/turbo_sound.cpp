@@ -19,6 +19,8 @@ TurboState turbo_state_from(const CarEngine &engine, float seat) {
 	s.vents = engine.vents;
 	s.vented = float(engine.vented_share);
 	s.chatters = engine.vent_chatters;
+	s.kind = engine.turbo.kind;
+	s.load = float(engine.turbo.boost_bar / std::max(engine.turbo.max_boost_bar, 0.01));
 	return s;
 }
 
@@ -37,6 +39,38 @@ float TurboSound::Band::pass(float in, float hz, float narrow, float rate) {
 	const float low = b + g * middle;
 	a = 2 * middle - a, b = 2 * low - b;
 	return middle * k * std::sqrt(narrow * rate / hz) * 1.38f;
+}
+
+float TurboSound::blower(const TurboState &wanted, float rate, float hiss) {
+	const float quick = 1 - std::exp(-2 * PI * 9 / rate);
+	load += (std::clamp(wanted.load, 0.0f, 1.3f) - load) * quick;
+	wobble += (noise() - wobble) * quick;
+	const float turns = std::max(wanted.full_hz, 1.0f) * spin * (1 + 0.04f * wobble);
+	turn += turns / rate;
+	turn -= std::floor(turn);
+	const float fast = std::min(spin, 1.2f), full = fast * (0.22f + 0.78f * load);
+	auto note = [&](int each, float at = 0) { // So often in a turn, if it can be heard at all.
+		return turns * float(each) < 0.42f * rate ? std::sin(2 * PI * (float(each) * turn + at)) : 0.0f;
+	};
+	// No lobe is quite like the next, so the whine comes and goes once in a turn.
+	const float uneven = 1 + 0.16f * note(1) + 0.08f * note(2, 0.3f);
+	switch (wanted.kind) {
+		case Charger::Roots: {
+			// Six pockets of air fall into the engine in each turn.
+			const float lobes = note(6) + 0.55f * note(12, 0.13f) + 0.33f * note(18, 0.41f) + 0.16f * note(24, 0.2f);
+			return full * uneven * (0.040f * lobes + 0.012f * note(30, 0.1f)) + full * fast * 0.012f * rush.pass(hiss, 350 + 6 * turns, 1.4f, rate) * (1 + 0.5f * note(6));
+		}
+		case Charger::Screw: {
+			// It squeezes the air inside, and lets it out in short, high bursts.
+			const float lobes = 0.7f * note(4) + note(8, 0.2f) + 0.62f * note(12, 0.37f) + 0.4f * note(16, 0.1f) + 0.2f * note(20, 0.6f);
+			return full * uneven * 0.036f * lobes + full * fast * 0.008f * rush.pass(hiss, 900 + 8 * turns, 1.8f, rate);
+		}
+		default: {
+			// The gears that speed its wheel up sing louder than the air.
+			const float gears = 0.5f * note(1, 0.2f) + 0.55f * note(3, 0.1f) + 0.35f * note(5, 0.4f);
+			return full * fast * 0.034f * gears + full * fast * 0.014f * rush.pass(hiss, 600 + 2.2f * turns, 1.8f, rate);
+		}
+	}
 }
 
 void TurboSound::add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right) {
@@ -63,13 +97,18 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 		// --- The shaft is never balanced perfectly, so it hums once a turn. The blades are far above what
 		// can be heard, but the air rushes through them.
 		drift += (noise() - drift) * slow;
-		const float hz = std::max(wanted.full_hz, 1.0f) * spin * (1 + 0.25f * drift);
-		turn += std::min(hz / rate, 0.45f);
-		turn -= std::floor(turn);
-		const float push = spin * spin * std::min(spin, 1.1f);
 		const float hiss = noise();
-		float sound = push * 0.026f * (std::sin(2 * PI * turn) + 0.18f * std::sin(4 * PI * turn));
-		sound += push * 0.009f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
+		float sound = 0;
+		if (wanted.kind != Charger::Turbo) {
+			sound = blower(wanted, rate, hiss);
+		} else {
+			const float hz = std::max(wanted.full_hz, 1.0f) * spin * (1 + 0.25f * drift);
+			turn += std::min(hz / rate, 0.45f);
+			turn -= std::floor(turn);
+			const float push = spin * spin * std::min(spin, 1.1f);
+			sound = push * 0.026f * (std::sin(2 * PI * turn) + 0.18f * std::sin(4 * PI * turn));
+			sound += push * 0.009f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
+		}
 
 		// --- The air that has to go somewhere when the throttle closes.
 		if (left > 1e-3f) {

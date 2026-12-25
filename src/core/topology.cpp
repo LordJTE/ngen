@@ -20,11 +20,11 @@ static constexpr int MOST_CYLINDERS = 16;
 double EngineSpec::litres() const {
 	// The short pi is what engines.py uses, and the recipes have to be the same.
 	const double all = 3.14159 / 4 * (block.bore * block.bore) * block.stroke * cylinders() * 1000;
-	return block.rotors > 0 ? all * turns() : all;
+	return block.rotors > 0 ? all * turns() : block.two_stroke ? 2 * all : all;
 }
 
 double EngineSpec::sold_litres() const {
-	return block.rotors > 0 ? litres() / 2 : litres();
+	return block.rotors > 0 || block.two_stroke ? litres() / 2 : litres();
 }
 
 // How much one side of a rotor sweeps, in cubic metres.
@@ -79,6 +79,13 @@ public:
 	void gap(const std::string &a, const std::string &b, double closed, double open) {
 		line({ "gap", a.substr(1), b.substr(1), text_of(closed), text_of(open) });
 	}
+	void reed(const std::string &a, const std::string &b, double cm2) {
+		line({ "reed", a.substr(1), b.substr(1), text_of(cm2) });
+	}
+	std::string room_under(int cylinder, double litres, double kelvin) {
+		line({ "case", text_of(litres), text_of(kelvin), "20", std::to_string(cylinder) });
+		return "v" + std::to_string(volumes++);
+	}
 	std::string out(double gain) {
 		outs.push_back(gain);
 		return "o" + std::to_string(outs.size() - 1);
@@ -105,7 +112,34 @@ constexpr double ROTOR_PORT_M = 0.08;
 // than a cam lifts a valve.
 constexpr const char *ROTOR_SNAP = "6";
 
+// A two stroke. The mixture goes through leaf valves under the piston, and from there up into the cylinder. One
+// without a crankcase for that has a blower, which pushes the air straight in.
+void add_ports(Net &net, const EngineSpec &e) {
+	const IntakeSpec &in = e.intake;
+	const int count = e.cylinders();
+	const bool turbo = in.kind == IntakeKind::Turbo, trumpets = in.kind == IntakeKind::Trumpets;
+	const double closed = in.closed_cm2_per_litre * e.litres(), swept = e.litres() / 2 / count;
+	std::string room;
+	for (int c = 0; c < count; c++) {
+		if (trumpets || c == 0) {
+			const std::string mouth = turbo ? net.air(1.0 + e.turbo.boost_bar, 320) : net.vol(in.box_litres, 300, 5);
+			room = net.vol(in.plenum_litres, turbo ? 320 : 310, 5);
+			net.gap(mouth, room, trumpets ? closed / count : closed, in.throttle_cm2);
+			if (!turbo)
+				net.pipe(in.mouth_m, in.mouth_cm2, mouth, net.out(in.gain), 300);
+		}
+		std::string from = room;
+		if (e.block.crankcase > 0) {
+			from = net.room_under(c, swept / (e.block.crankcase - 1), 350);
+			net.reed(room, from, in.runner_cm2);
+		}
+		net.line({ "ports", std::to_string(c), from.substr(1) });
+	}
+}
+
 void add_intake(Net &net, const EngineSpec &e) {
+	if (e.block.two_stroke)
+		return add_ports(net, e);
 	const IntakeSpec &in = e.intake;
 	const int count = e.cylinders();
 	const double closed = in.closed_cm2_per_litre * e.litres();
@@ -175,6 +209,17 @@ void add_exhaust(Net &net, const EngineSpec &e) {
 				net.pipe(part.after_m, part.cm2, y, net.out(part.gain), COOL);
 				break;
 			}
+			case ExhaustPart::Chamber: {
+				// Widening sucks the cylinder empty, and narrowing throws back the fresh mixture that came along.
+				const double all = part.metres + part.after_m + part.box_m, chamber = part.metres / all, box = (part.metres + part.after_m) / all;
+				const double silencer = part.end_cm2 * 1.5;
+				std::string points;
+				for (const auto &[at_, cm2] : { std::pair{ 0.0, part.cm2 }, { 0.30, 1.25 * part.cm2 }, { 0.64, part.belly * part.cm2 }, { 0.78, part.belly * part.cm2 }, { 1.0, part.end_cm2 } })
+					points += text_of(at_ * chamber) + " " + text_of(cm2) + " ";
+				points += text_of(box) + " " + text_of(part.end_cm2) + " " + text_of(box + 0.02) + " " + text_of(silencer) + " 1 " + text_of(silencer);
+				net.line({ "horn", text_of(all), text_of(part.kelvin), text_of(part.rub), text_of(part.wool), text_of(box), "e" + std::to_string(part.cylinder), net.out(part.gain), points });
+				break;
+			}
 			case ExhaustPart::Open:
 				net.pipe(part.metres, part.cm2, at[part.from], net.out(part.gain), part.kelvin, part.rub, part.soak);
 				break;
@@ -199,6 +244,11 @@ std::string make_recipe(const EngineSpec &e) {
 		net.line({ "turns", text_of(e.turns()) });
 		net.line({ "snap", ROTOR_SNAP });
 	}
+	if (b.two_stroke) {
+		net.line({ "strokes", "2" });
+		if (b.crankcase > 0) // The edge of the piston opens a square hole, quicker than a cam does.
+			net.line({ "snap", "1.6" });
+	}
 	net.line({ "luck", text_of(s.rough), text_of(s.rough_off), text_of(s.missed_off) });
 	net.line({ "hiss", text_of(s.hiss_valves), text_of(s.hiss_tail) });
 	net.line({ "revs", text_of(e.idle_rpm), text_of(e.redline_rpm), text_of(e.turbo.from_rpm), text_of(e.turbo.full_rpm) });
@@ -208,7 +258,7 @@ std::string make_recipe(const EngineSpec &e) {
 	double now = 0;
 	for (size_t i = 0; i < b.fires.size(); i++) {
 		at[b.fires[i]] = now;
-		now += b.gaps.empty() ? 720.0 / b.fires.size() : b.gaps[i];
+		now += b.gaps.empty() ? e.cycle() / b.fires.size() : b.gaps[i];
 	}
 	for (size_t c = 0; c < at.size(); c++)
 		net.line({ "cyl", text_of(at[c]), text_of(c < b.strength.size() ? b.strength[c] : 1.0) });
@@ -250,9 +300,11 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 			words[1] = text_of(number(1) + cut);
 			words[4] = text_of(number(4) - cut);
 			words[2] = text_of(number(2) + d.intake_later);
-			scale(5, d.flow);
-			scale(6, d.flow);
-			if (lucky) {
+			if (!spec.block.two_stroke) { // Its ports are as big as they really are.
+				scale(5, d.flow);
+				scale(6, d.flow);
+			}
+			if (lucky && !spec.block.two_stroke) {
 				// Bigger valves than these don't fit in the head, and would empty the cylinder in one step.
 				const double piston = 3.14159265 / 4 * spec.block.bore * spec.block.bore * 1e4;
 				words[5] = text_of(std::min(number(5), 0.30 * piston));
@@ -285,7 +337,7 @@ std::string make_dyno_recipe(const EngineSpec &spec) {
 }
 
 std::string make_real_recipe(const EngineSpec &spec) {
-	return corrected(spec, true) + (spec.block.rotors > 0 ? "" : "snap 3\n") + "coast 0.7\n";
+	return corrected(spec, true) + (spec.block.rotors > 0 || (spec.block.two_stroke && spec.block.crankcase > 0) ? "" : "snap 3\n") + "coast 0.7\n";
 }
 
 // --- Checks ------------------------------------------------------------------------------------
@@ -324,11 +376,19 @@ bool validate(const EngineSpec &e, std::string &why) {
 				return wrong("block.gaps must not be negative");
 			turn += gap;
 		}
-		if (e.block.gaps.size() != e.block.fires.size() || std::fabs(turn - 720) > 0.01)
-			return wrong("block.gaps needs one gap for each cylinder, 720 degrees together");
+		if (e.block.gaps.size() != e.block.fires.size() || std::fabs(turn - e.cycle()) > 0.01)
+			return wrong("block.gaps needs one gap for each cylinder, 720 degrees together or 360 in a two stroke");
 	}
 	if (!positive({ e.block.bore, e.block.stroke }) || !(e.block.compression > 1) || !(e.block.rod_ratio > 0.5))
 		return wrong("block needs a bore, a stroke, a compression above 1 and a rod_ratio above 0.5");
+	if (e.block.two_stroke) {
+		if (e.block.rotors > 0)
+			return wrong("a rotary is no two stroke");
+		if (e.block.crankcase != 0 && !(e.block.crankcase >= 1.1 && e.block.crankcase <= 2))
+			return wrong("block.crankcase is 1.1 to 2, or 0 with a blower");
+		if (!(e.valves.intake_closes <= 360) || !(e.valves.exhaust_closes <= 360))
+			return wrong("the ports of a two stroke open and close between 0 and 360 degrees");
+	}
 	if (rotors_wrong(e))
 		return wrong("a rotary has three cylinders for each rotor, and a bore and stroke that sweep as much as one side of it");
 	if (!positive({ e.valves.intake_cm2, e.valves.exhaust_cm2 }) || !(e.valves.intake_closes > e.valves.intake_opens) || !(e.valves.exhaust_closes > e.valves.exhaust_opens))
@@ -364,6 +424,7 @@ bool validate(const EngineSpec &e, std::string &why) {
 		const std::string where = "exhaust part " + std::to_string(i) + ": ";
 		const bool starts = p.kind == ExhaustPart::Pipe || p.kind == ExhaustPart::Gap || p.kind == ExhaustPart::Tail || p.kind == ExhaustPart::Open;
 		const bool stops = p.kind == ExhaustPart::Pipe || p.kind == ExhaustPart::Gap || p.kind == ExhaustPart::Primary;
+		const bool chamber = p.kind == ExhaustPart::Chamber;
 		if (starts && !volumes.count(p.from))
 			return wrong(where + "no volume called '" + p.from + "' before it");
 		if (stops && !volumes.count(p.to))
@@ -376,14 +437,16 @@ bool validate(const EngineSpec &e, std::string &why) {
 		} else if (!positive({ p.cm2 }) || (p.kind != ExhaustPart::Gap && !positive({ p.metres, p.kelvin }))) {
 			return wrong(where + "sizes must be above zero");
 		}
-		if (p.kind == ExhaustPart::Primary) {
+		if (chamber && (!e.block.two_stroke || !positive({ p.belly, p.end_cm2, p.after_m, p.box_m })))
+			return wrong(where + "a chamber needs a two stroke, and a belly, end_cm2, after_m and box_m");
+		if (p.kind == ExhaustPart::Primary || chamber) {
 			if (p.cylinder < 0 || p.cylinder >= count)
 				return wrong(where + "there is no such cylinder");
 			joined[p.cylinder]++;
 		}
 		if (p.kind == ExhaustPart::Tail && (!positive({ p.box_m, p.after_m }) || (p.second_m > 0 && !positive({ p.second_litres }))))
 			return wrong(where + "a tail needs box_m and after_m, and a second silencer its litres");
-		ends += p.kind == ExhaustPart::Tail || p.kind == ExhaustPart::Open;
+		ends += chamber || p.kind == ExhaustPart::Tail || p.kind == ExhaustPart::Open;
 	}
 	if (std::any_of(joined.begin(), joined.end(), [](int pipes) { return pipes != 1; }))
 		return wrong("every cylinder needs one primary pipe");
@@ -426,6 +489,11 @@ bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &wh
 			e.valves = { n(1, 342), n(2, 588), n(3, 128), n(4, 380), n(5, 8), n(6, 6.5) };
 		} else if (word == "turns") {
 			turns = n(1, 1);
+		} else if (word == "strokes") {
+			e.block.two_stroke = n(1, 4) == 2;
+			e.block.crankcase = 0;
+		} else if (word == "case") {
+			e.block.crankcase = 1.4;
 		} else if (word == "revs") {
 			e.idle_rpm = n(1, 900), e.redline_rpm = n(2, 7000), e.turbo.from_rpm = n(3, 2200), e.turbo.full_rpm = n(4, 3600);
 		} else if (word == "sound") {
@@ -447,7 +515,7 @@ bool spec_from_recipe(const std::string &recipe, EngineSpec &to, std::string &wh
 		e.block.fires[i] = int(i);
 	std::stable_sort(e.block.fires.begin(), e.block.fires.end(), [&](int a, int b) { return at[a] < at[b]; });
 	for (size_t i = 0; i < at.size(); i++)
-		e.block.gaps.push_back(i + 1 < at.size() ? at[e.block.fires[i + 1]] - at[e.block.fires[i]] : 720 - at[e.block.fires[i]] + at[e.block.fires[0]]);
+		e.block.gaps.push_back(i + 1 < at.size() ? at[e.block.fires[i + 1]] - at[e.block.fires[i]] : e.cycle() - at[e.block.fires[i]] + at[e.block.fires[0]]);
 	DriveSpec &d = e.drive;
 	d.idle_rpm = e.idle_rpm;
 	d.max_rpm = e.redline_rpm;
@@ -546,13 +614,14 @@ bool calibrate(EngineSpec &spec, bool quick) {
 
 using json = nlohmann::json;
 
+NLOHMANN_JSON_SERIALIZE_ENUM(Charger, { { Charger::Turbo, "turbo" }, { Charger::Roots, "roots" }, { Charger::Screw, "screw" }, { Charger::Centrifugal, "centrifugal" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(IntakeKind, { { IntakeKind::Turbo, "turbo" }, { IntakeKind::Airbox, "airbox" }, { IntakeKind::Trumpets, "trumpets" } })
-NLOHMANN_JSON_SERIALIZE_ENUM(ExhaustPart::Kind, { { ExhaustPart::Volume, "volume" }, { ExhaustPart::Primary, "primary" }, { ExhaustPart::Pipe, "pipe" }, { ExhaustPart::Gap, "gap" }, { ExhaustPart::Tail, "tail" }, { ExhaustPart::Open, "open" } })
+NLOHMANN_JSON_SERIALIZE_ENUM(ExhaustPart::Kind, { { ExhaustPart::Volume, "volume" }, { ExhaustPart::Primary, "primary" }, { ExhaustPart::Pipe, "pipe" }, { ExhaustPart::Gap, "gap" }, { ExhaustPart::Tail, "tail" }, { ExhaustPart::Open, "open" }, { ExhaustPart::Chamber, "chamber" } })
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel, vee, stagger, star, rotors, rotor_radius, eccentricity, rotor_width)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel, two_stroke, crankcase, vee, stagger, star, rotors, rotor_radius, eccentricity, rotor_width)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_closes, exhaust_opens, exhaust_closes, intake_cm2, exhaust_cm2)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm, kind)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim, real_top)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, boost_full_rpm)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DriveSpec, idle_rpm, max_rpm, peak_torque_nm, engine_braking_nm, valve_flow, cam_peak_rpm, cam_overlap, inertia, stall_rpm, converter_stall_rpm, boost_full_rpm, boost_share, shaft_inertia, shaft_rpm, taper, turbo_chatters, antilag, hard_limiter, lies_along, pop_chance, cooling, clutch_nm, ratios, reverse_ratio, wheel_radius_m, shift_up_rpm, shift_down_rpm, shift_time_s)
@@ -566,7 +635,7 @@ static void to_json(json &j, const ExhaustPart &p) {
 			j[key] = value;
 	};
 	put("id", p.id, usual.id);
-	if (p.kind == ExhaustPart::Primary)
+	if (p.kind == ExhaustPart::Primary || p.kind == ExhaustPart::Chamber)
 		j["cylinder"] = p.cylinder;
 	put("from", p.from, usual.from);
 	put("to", p.to, usual.to);
@@ -578,6 +647,8 @@ static void to_json(json &j, const ExhaustPart &p) {
 	put("rub", p.rub, usual.rub);
 	put("soak", p.soak, usual.soak);
 	put("gain", p.gain, usual.gain);
+	put("belly", p.belly, usual.belly);
+	put("end_cm2", p.end_cm2, usual.end_cm2);
 	put("box_m", p.box_m, usual.box_m);
 	put("after_m", p.after_m, usual.after_m);
 	put("wool", p.wool, usual.wool);
@@ -601,6 +672,8 @@ static void from_json(const json &j, ExhaustPart &p) {
 	p.rub = j.value("rub", usual.rub);
 	p.soak = j.value("soak", usual.soak);
 	p.gain = j.value("gain", usual.gain);
+	p.belly = j.value("belly", usual.belly);
+	p.end_cm2 = j.value("end_cm2", usual.end_cm2);
 	p.box_m = j.value("box_m", usual.box_m);
 	p.after_m = j.value("after_m", usual.after_m);
 	p.wool = j.value("wool", usual.wool);

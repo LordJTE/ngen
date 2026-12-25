@@ -52,7 +52,7 @@ label b{font-weight:700}
 #plan select,#place{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b1716' stroke-width='2'/%3E%3C/svg%3E");color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);min-width:0;height:40px;margin:3px 0;padding-block:0}
 label[hidden]{display:none}
 #build{position:sticky;bottom:-14px;flex:none;z-index:1;width:100%;min-height:52px;font-size:22px;font-weight:700;background:#f4c21b;color:var(--ink)}
-#build:disabled{background:var(--steel);color:var(--soft);cursor:default}
+#build:disabled{background:var(--steel);color:var(--soft);cursor:default;opacity:1}
 #plan label:has(select),#mix label:has(select){align-items:center;gap:10px;grid-template-columns:1fr 1.4fr}
 input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ground);touch-action:pan-y}
 footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:10px;height:clamp(118px,25vh,210px)}
@@ -111,7 +111,7 @@ h1{display:none}
 <p class="note" id="how"></p>
 </section>
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
-<div id="mix" class="sliders"><label for="turbo">Turbo sound<b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="place">Place<select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
+<div id="mix" class="sliders"><label for="turbo"><span id="charger">Turbo sound</span><b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="car">Tyres, wind and gears<b></b><input id="car" type="range" min="0" max="1" step="0.01"></label><label for="place">Place<select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings">Real recordings<b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
 <button type="button" id="build" hidden>BUILD</button>
 <div id="sliders"></div>
@@ -271,6 +271,7 @@ function toggles() {
 		$(id).value = saved[id];
 		$(id).parentNode.querySelector('b').textContent = saved[id] > 0 ? Math.round(saved[id] * 100) + '%' : 'off';
 	}
+	$('charger').textContent = (presets[saved.name]?.turbo.kind ?? 'turbo') == 'turbo' ? 'Turbo sound' : 'Supercharger';
 	$('place').parentNode.hidden = saved.sound != 2;
 	$('place').value = saved.place;
 	$('down').textContent = saved.automatic ? 'R / N' : 'Down';
@@ -692,7 +693,15 @@ function works(c, x, y, w, h) {
 		c.fillRect(l, roof, bore, crown - roof);
 		c.fillStyle = '#2b2523';
 		c.fillRect(l, crown, bore, roof + body * 0.66 - crown);
-		for (const [side, lift] of [[-1, open], [1, shut]]) {
+		if (block.two_stroke) { // The piston uncovers holes in the wall: those of the exhaust reach higher up.
+			for (const [side, lift, high] of block.crankcase > 0 ? [[-1, open, 0.36], [1, shut, 0.31]] : [[-1, open, 0.36], [1, open, 0.36]]) {
+				const top = roof + body * high, low = roof + body * 0.45;
+				c.fillStyle = '#2b2523';
+				c.fillRect(side < 0 ? l - 5 : l + bore, top, 5, low - top);
+				if (lift > 0) c.fillStyle = side < 0 || !(block.crankcase > 0) ? '#5d9bd6' : '#e08a3c', c.fillRect(side < 0 ? l - 5 : l + bore, top, 5, Math.max(0, Math.min(crown, low) - top));
+			}
+		}
+		for (const [side, lift] of !block.two_stroke ? [[-1, open], [1, shut]] : block.crankcase > 0 ? [] : [[-1, shut], [1, shut]]) {
 			const v = mid + side * bore * 0.25, low = roof + lift * body * 0.07;
 			c.fillStyle = '#1b1716';
 			c.fillRect(v - 1.2, roof - 8, 2.4, low - roof + 8);

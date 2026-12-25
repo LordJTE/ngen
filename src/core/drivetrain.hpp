@@ -49,6 +49,15 @@ public:
 	void stop();
 	void step(double air, double exhaust_c, double gas, double upgrade, bool antilag, double delta);
 	double outlet_c(double bar) const;
+	// One that hangs on a belt instead: always as fast as the crank says, but the crank has to turn it.
+	bool belt() const { return has_turbo && kind != Charger::Turbo; }
+	void step_belt(double rpm, double air, double gas, double upgrade, double delta);
+	double belt_bar(double rpm, double upgrade) const;
+	double belt_nm(double rpm, double air, double bar) const; // What it takes from the crank.
+
+	Charger kind = Charger::Turbo;
+	bool always = false; // It has no flap that lets it off the gas.
+	double belt_full_rpm = 7000, belt_load_nm = 0;
 
 	bool has_turbo = true, chatters = false;
 	double max_boost_bar = 1, shaft_inertia = 4.2e-5, full_shaft_rpm = 130000, taper = 0;
