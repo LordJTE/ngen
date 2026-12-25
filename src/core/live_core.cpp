@@ -12,105 +12,6 @@ static constexpr float G = 1.35f, R = 287.0f, P0 = 101325.0f, T0 = 300.0f, PI = 
 static constexpr float CV = R / (G - 1.0f), CP = G * CV;
 static constexpr int MOST_CELLS = 256;
 
-float Engine::random() {
-	luck ^= luck << 13;
-	luck ^= luck >> 7;
-	luck ^= luck << 17;
-	return float(double(luck >> 11) * (1.0 / 9007199254740992.0));
-}
-
-float Engine::bell() {
-	float sum = 0;
-	for (int i = 0; i < 6; i++)
-		sum += random();
-	return (sum - 3.0f) * 1.41421f;
-}
-
-// Kilograms per second through a hole, from the higher pressure to the lower.
-static float hole(float pa, float ta, float pb, float tb, float area) {
-	float sign = 1;
-	if (pb > pa) {
-		std::swap(pa, pb);
-		ta = tb;
-		sign = -1;
-	}
-	float ratio = std::max(pb / pa, 0.5369f);
-	float k = powf(ratio, 1.0f / G);
-	float s = 2.0f * G / (G - 1.0f) * (1.0f - ratio / k);
-	return sign * area * pa / sqrtf(R * ta) * k * sqrtf(s > 0 ? s : 0);
-}
-
-static inline void hllc(float rl, float ul, float pl, float rr, float ur, float pr, float *f0, float *f1, float *f2) {
-	float cl = sqrtf(G * pl / rl), cr = sqrtf(G * pr / rr);
-	float sl = fminf(ul - cl, ur - cr), sr = fmaxf(ul + cl, ur + cr);
-	float el = pl / (G - 1) + 0.5f * rl * ul * ul, er = pr / (G - 1) + 0.5f * rr * ur * ur;
-	float ml = rl * (sl - ul), mr = rr * (sr - ur);
-	float sm = (pr - pl + ml * ul - mr * ur) / (ml - mr);
-	bool left = sm >= 0;
-	float r = left ? rl : rr, u = left ? ul : ur, p = left ? pl : pr, e = left ? el : er, s = left ? sl : sr;
-	float a = r * u, b = r * u * u + p, c = u * (e + p);
-	bool inside = left ? sl < 0 : sr > 0;
-	float star = r * (s - u) / (s - sm);
-	float es = star * (e / r + (sm - u) * (sm + p / (r * (s - u))));
-	*f0 = inside ? a + s * (star - r) : a;
-	*f1 = inside ? b + s * (star * sm - r * u) : b;
-	*f2 = inside ? c + s * (es - e) : c;
-}
-
-static inline float limited(float a, float b) {
-	float ab = a * b;
-	return ab > 0 ? 2 * ab / (a + b) : 0;
-}
-
-void Engine::flow(Pipe &q) {
-	alignas(32) float rr[MOST_CELLS], u[MOST_CELLS], p[MOST_CELLS];
-	alignas(32) float a0[MOST_CELLS], a1[MOST_CELLS], a2[MOST_CELLS], b0[MOST_CELLS], b1[MOST_CELLS], b2[MOST_CELLS];
-	const int n = q.n;
-	const float h = dt / q.dx * 0.5f;
-	for (int i = 0; i < n; i++) {
-		rr[i] = q.r[i];
-		u[i] = q.m[i] / rr[i];
-		p[i] = (G - 1) * (q.e[i] - 0.5f * q.m[i] * u[i]);
-	}
-	auto cell = [&](int i, int l, int k) {
-		float dr = limited(rr[i] - rr[l], rr[k] - rr[i]), du = limited(u[i] - u[l], u[k] - u[i]), dp = limited(p[i] - p[l], p[k] - p[i]);
-		// Half a step ahead in time.
-		float r1 = rr[i] - h * (u[i] * dr + rr[i] * du);
-		float u1 = u[i] - h * (u[i] * du + dp / rr[i]);
-		float p1 = p[i] - h * (u[i] * dp + G * p[i] * du);
-		// A wave too steep for this would tear the gas apart.
-		bool steep = r1 < fabsf(dr) || p1 < fabsf(dp);
-		r1 = steep ? rr[i] : r1;
-		u1 = steep ? u[i] : u1;
-		p1 = steep ? p[i] : p1;
-		dr = steep ? 0 : dr;
-		du = steep ? 0 : du;
-		dp = steep ? 0 : dp;
-		a0[i] = r1 - 0.5f * dr;
-		b0[i] = r1 + 0.5f * dr;
-		a1[i] = u1 - 0.5f * du;
-		b1[i] = u1 + 0.5f * du;
-		a2[i] = p1 - 0.5f * dp;
-		b2[i] = p1 + 0.5f * dp;
-	};
-	cell(0, 0, 1);
-	for (int i = 1; i < n - 1; i++)
-		cell(i, i - 1, i + 1);
-	cell(n - 1, n - 2, n - 1);
-	float *f0 = q.f0.data(), *f1 = q.f1.data(), *f2 = q.f2.data();
-	for (int i = 1; i < n; i++)
-		hllc(b0[i - 1], b1[i - 1], b2[i - 1], a0[i], a1[i], a2[i], &f0[i], &f1[i], &f2[i]);
-}
-
-static float valve(float at, float from, float to, float snap = 0) {
-	float x = (at - from) / (to - from);
-	if (x <= 0 || x >= 1)
-		return 0;
-	const float lift = powf(sinf(PI * x), 1.3f);
-	// Once a real valve is a quarter of its width open, the port behind it lets no more through.
-	return snap > 0 ? tanhf(lift * snap) / tanhf(snap) : lift;
-}
-
 // --- Sound -------------------------------------------------------------------------------------
 
 void Bells::add(float rate, float tone, float fade, float loud) {
@@ -243,12 +144,7 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			q.area = area * 1e-4f;
 			end(a, q.kind[0], q.to[0]);
 			end(b, q.kind[1], q.to[1]);
-			q.r.assign(q.n, P0 / (R * q.wall));
-			q.m.assign(q.n, 0);
-			q.e.assign(q.n, P0 / (G - 1));
-			q.slow.assign(q.n, 0);
-			q.f0.assign(q.n + 1, 0);
-			q.f1 = q.f2 = q.f0;
+			q.first = pipe_gas.add(q.n, P0 / (R * q.wall), P0 / (G - 1), dt, q.dx, q.area, q.rub, q.soak, q.wall);
 			pipes.push_back(q);
 		} else if (word == "gap") {
 			Gap g;
@@ -264,6 +160,7 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 	}
 	if (cylinders.empty() || volumes.empty() || mouths.empty() || !(turns > 0))
 		return false;
+	pipe_gas.finish(dt);
 	idle *= turns, redline *= turns, boost_from *= turns, boost_full *= turns;
 	for (const Pipe &q : pipes)
 		for (int side = 0; side < 2; side++) {
@@ -312,271 +209,22 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 		c.p = P0;
 	}
 	omega = idle * 6.0f;
+	get_ready();
 
-	// The metal: many close notes that die out quickly. Every cylinder sits in another place.
-	auto bells = [&](Bells &to, int notes, float low, float high, float lasts, float dark, float share) {
-		std::vector<float> loud(notes);
-		float all = 0;
-		for (float &l : loud) {
-			l = bell();
-			all += l * l;
-		}
-		for (float l : loud) {
-			float tone = low * powf(high / low, random());
-			to.add(rate, tone, lasts * (0.4f + 0.9f * random()) * powf(low / tone, 0.4f), share * l / sqrtf(all) * powf(low / tone, dark));
-		}
-	};
-	bells(block, 48, 350, 5000, 0.007f, 0.75f, 1);
+	// Every cylinder sits in another place.
+	bells(block, 48, 350, 5000, 0.007f, 0.75f);
 	own.resize(cylinders.size());
 	for (Bells &b : own)
-		bells(b, 16, 450, 5000, 0.005f, 0.7f, 1);
-	bells(pipe_steel, 32, 260, 2600, 0.012f, 0.9f, 1);
-	bells(valves, 48, 650, 3800, 0.004f, 0.85f, 1);
+		bells(b, 16, 450, 5000, 0.005f, 0.7f);
+	bells(pipe_steel, 32, 260, 2600, 0.012f, 0.9f);
+	bells(valves, 48, 650, 3800, 0.004f, 0.85f);
 	delay.assign(size_t(rate * 0.012f) + 8, 0);
 	return true;
 }
 
-// Moves the gas on by one sample.
-void Engine::step(const Controls &wanted, float &air, float &knock_shared) {
-	const bool cranking = wanted.cranking && !wanted.running;
-	const float rpm = cranking ? 245.0f : std::max(wanted.rpm, 0.0f);
-	const float share = std::clamp((rpm - idle) / (redline - idle), 0.0f, 1.0f);
-	omega += (rpm * 6.0f - omega) * (1 - expf(-dt / 0.012f));
-	gas += (std::clamp(wanted.running ? wanted.gas : cranking ? 0.25f : 0.0f, 0.0f, 1.0f) - gas) * (dt / 0.018f);
-	const float push = std::clamp((omega / 6.0f - boost_from) / (boost_full - boost_from), 0.0f, 1.0f) * gas;
-	spool += (push - spool) * (dt / (push > spool ? 0.28f : 0.10f));
-	const float turning = omega * (1 + swing);
-	angle += double(turning) * dt;
-	if (angle > 720.0 * 1e6)
-		angle -= 720.0 * 1e6;
-	// As loud as in engine_sim.c, which takes 128000 steps a second.
-	rush_now += (1 - expf(-dt * 2 * PI * 5000)) * (bell() * sqrtf(rate / 128000.0f) - rush_now);
-
-	for (Volume &v : volumes) {
-		v.dm = v.de = 0;
-		if (v.fixed) {
-			// Only behind the turbo is there more than the air outside.
-			const float p = 1e5f + (wanted.has_sim && v.push > 0 ? wanted.boost_bar * 1e5f : v.push * spool);
-			v.energy = p * v.litres / (G - 1);
-			v.mass = p * v.litres / (R * v.wall);
-		}
-	}
-	for (Cylinder &c : cylinders)
-		c.dm = c.de = c.df = 0;
-
-	for (Pipe &q : pipes) {
-		flow(q);
-		for (int side = 0; side < 2; side++) {
-			const int k = side ? q.n - 1 : 0, face = side ? q.n : 0;
-			const float away = side ? 1.0f : -1.0f;
-			const float r = q.r[k], u = q.m[k] / r * away, p = (G - 1) * (q.e[k] - 0.5f * r * u * u), c = sqrtf(G * p / r);
-			float f0, f1, f2; // Counted towards the end of the pipe.
-			if (q.kind[side] == 'v') {
-				Volume &v = volumes[q.to[side]];
-				const float vp = (G - 1) * v.energy / v.litres;
-				hllc(r, u, p, v.mass / v.litres, 0, vp, &f0, &f1, &f2);
-				v.dm += f0 * q.area;
-				v.de += f2 * q.area;
-			} else if (q.kind[side] == 'o') {
-				// The air outside is pushed along, so high notes leave and low ones bounce back.
-				Mouth &o = mouths[q.to[side]];
-				const float tau = 0.61f * sqrtf(q.area / PI) / c;
-				o.press += dt / (tau + dt) * (u - o.press);
-				const float pg = std::max(P0 + r * c * (u - o.press), 0.3f * P0);
-				if (u < c) {
-					const float rg = u > 0 ? r * powf(pg / p, 1 / G) : P0 / (R * T0);
-					hllc(r, u, p, rg, u + (p - pg) / (r * c), pg, &f0, &f1, &f2);
-				} else {
-					f0 = r * u;
-					f1 = r * u * u + p;
-					f2 = u * (q.e[k] + p);
-				}
-				o.q = f0 * q.area;
-				o.u = u;
-				o.density = r;
-			} else {
-				Cylinder &y = cylinders[q.to[side]];
-				const float turned = float(fmod(angle + 1440.0 - y.at, 720.0));
-				const bool in = q.kind[side] == 'i';
-				const float area = (in ? valve(turned, ivo, ivc, snap) * intake : valve(turned, evo, evc, snap) * exhaust) * 1e-4f;
-				float md = 0, heat = 0;
-				if (area > 0) {
-					const float ct = y.energy / (y.mass * CV), pt = p / (r * R);
-					md = hole(y.p, ct, p, pt, area) * (1 + rush * rush_now); // The rush past the valve is rough.
-					heat = CP * (md > 0 ? ct : pt);
-					y.dm -= md;
-					y.de -= md * heat;
-					if (in)
-						y.df -= md;
-					else if (md > 0)
-						y.df -= md * y.fresh / y.mass;
-				}
-				const float ub = std::max(-md / q.area / r, -0.95f * c);
-				f0 = -md / q.area;
-				f1 = std::max(p + r * c * (u - ub), 0.2f * p) + r * ub * ub;
-				f2 = f0 * heat;
-			}
-			q.f0[face] = f0 * away;
-			q.f1[face] = f1;
-			q.f2[face] = f2 * away;
-		}
-		const float h = dt / q.dx, wide = sqrtf(4 * q.area / PI);
-		const float least = 0.05f * P0 / (G - 1), rub = 2 * q.rub / wide * dt, warm = 2 * q.rub / wide * dt;
-		const float slowly = 1 - expf(-2 * PI * 60 * dt), wool = q.soak * dt / (1 + q.soak * dt);
-		float *__restrict qr = q.r.data(), *__restrict qm = q.m.data(), *__restrict qe = q.e.data(), *__restrict qs = q.slow.data();
-		const float *__restrict f0 = q.f0.data(), *__restrict f1 = q.f1.data(), *__restrict f2 = q.f2.data();
-		for (int k = 0; k < q.n; k++) {
-			const float r = fmaxf(qr[k] - h * (f0[k + 1] - f0[k]), 0.02f);
-			const float m = qm[k] - h * (f1[k + 1] - f1[k]);
-			const float e = qe[k] - h * (f2[k + 1] - f2[k]);
-			float u = m / r;
-			float heat = fminf(fmaxf(e - 0.5f * m * u, least), r * CV * 3500);
-			u = fminf(fmaxf(u, -1800.0f), 1800.0f);
-			u /= 1 + rub * fabsf(u);
-			// The wool in a silencer soaks up the pulses and lets the steady flow through.
-			qs[k] += slowly * (u - qs[k]);
-			u -= (u - qs[k]) * wool;
-			// Warmth lost to the wall, by the same rubbing.
-			const float w = warm * (fabsf(u) + 8), temp = heat / (r * CV);
-			heat = r * CV * (temp + (q.wall - temp) * w / (1 + w));
-			qr[k] = r;
-			qm[k] = r * u;
-			qe[k] = heat + 0.5f * r * u * u;
-		}
-	}
-
-	for (const Gap &g : gaps) {
-		Volume &a = volumes[g.a], &b = volumes[g.b];
-		const float ta = a.energy / (a.mass * CV), tb = b.energy / (b.mass * CV);
-		// A throttle opens much more in the first bit of the pedal than in the last.
-		const float area = g.closed == g.open ? g.open : g.closed * powf(g.open / g.closed, gas);
-		const float md = hole((G - 1) * a.energy / a.litres, ta, (G - 1) * b.energy / b.litres, tb, area);
-		const float heat = CP * (md > 0 ? ta : tb);
-		a.dm -= md;
-		a.de -= md * heat;
-		b.dm += md;
-		b.de += md * heat;
-	}
-	if (bang_left > 0) {
-		// It swells and dies down, so it doesn't click. The same energy as a steady push.
-		volumes[pop_at].de += bang * sinf(PI * (1 - bang_left / bang_lasts)) * PI / 2;
-		bang_left -= dt;
-	}
-	for (Volume &v : volumes) {
-		if (v.fixed)
-			continue;
-		v.mass = std::max(v.mass + v.dm * dt, 0.05f * P0 * v.litres / (R * 1500));
-		v.energy = std::max(v.energy + v.de * dt, 0.05f * P0 * v.litres / (G - 1));
-		v.energy += v.mass * CV * (v.wall - v.energy / (v.mass * CV)) * v.walls * dt;
-	}
-
-	// A cold or broken engine runs rough and misses some bangs.
-	const float worse = std::max(0.6f - wanted.warmth, 0.0f) * 0.14f + (1 - wanted.condition) * 0.18f;
-	const float spread = rough_off + (rough - rough_off) * gas + worse;
-	const float missed = std::min(missed_off * (1 - gas) + wanted.misfire, 0.85f);
-	const bool antilag = wanted.antilag && wanted.running;
-	const float begins = (diesel ? -4 : -20 + gas * (8 - omega / 6.0f / 700.0f)) + (antilag ? 28 : 0), lasts = diesel ? 75 - 30 * gas : 75 - 15 * gas;
-	const float strong = (diesel ? 0.5e6f + 1.2e6f * gas : 2.55e6f) * (0.7f + 0.3f * wanted.condition);
-	const float mean_speed = 2 * stroke * omega / 360.0f;
-	float torque = 0;
-	knock_shared = 0;
-	for (Cylinder &y : cylinders) {
-		const double turned = angle + 720.0 - y.at + 360.0;
-		const int64_t cycle = int64_t(floor(turned / 720.0));
-		const float deg = float(turned - double(cycle) * 720.0) - 360.0f; // 0 is the top before the bang.
-		if (cycle != y.cycle) {
-			y.cycle = cycle;
-			y.lit = false;
-			y.burnt = 0;
-		}
-		const float a = deg * PI / 180, sa = sinf(a), ca = cosf(a), root = sqrtf(conrod * conrod - crank * crank * sa * sa);
-		const float vol = clear + piston * (crank + conrod - crank * ca - root);
-		const float lever = piston * (crank * sa + crank * crank * sa * ca / root);
-		const float dv = lever * turning * PI / 180;
-		if (!y.lit && deg > begins - 12 && deg < 90) {
-			y.lit = true;
-			float good = std::max(1 + spread * bell(), 0.0f);
-			const bool fires = wanted.spark && wanted.running;
-			if (!fires || random() < missed) {
-				// What doesn't burn here collects in the hot exhaust, and may burn there.
-				good = fires ? 0.12f * random() : 0.0f;
-				if (wanted.running)
-					fuel += y.fresh * 2.55e6f;
-			}
-			// With the pedal up at high revs only part of the fuel still comes.
-			y.heat = y.fresh * strong * y.strength * good;
-			if (antilag || (gas < 0.2f && share > 0.3f))
-				fuel += (antilag ? 0.45f : 0.25f) * y.fresh * 2.55e6f;
-			y.start = begins + 25 * spread * bell();
-			y.length = lasts * std::max(1 + 0.6f * spread * bell(), 0.6f);
-			if (pop_at >= 0 && (pops > 0 || antilag) && bang_left <= 0 && fuel > 60 && random() < (antilag ? 0.22f : pops * 0.09f * glow)) {
-				const float burns = std::min(fuel, 900.0f) * (0.05f + 0.3f * random() * random());
-				const float takes = 0.0012f + 0.0015f * random();
-				bang = burns / takes;
-				bang_left = bang_lasts = takes;
-				fuel *= 0.3f;
-				bangs++;
-			}
-		}
-		if (y.lit && deg > y.start && y.burnt < 0.999f && deg < 120) {
-			const float x = (deg - y.start) / y.length, b = 1 - expf(-5 * x * x * x);
-			y.energy += y.heat * (b - y.burnt);
-			y.burnt = b;
-			if (b > 0.98f)
-				y.fresh = 0;
-		}
-		const float temp = y.energy / (y.mass * CV);
-		float loss = 3.26f * powf(bore, -0.2f) * powf(y.p / 1000, 0.8f) * powf(temp, -0.55f) * powf(2.28f * mean_speed + 2, 0.8f);
-		loss *= (2 * piston + PI * bore * (vol / piston)) * (temp - 460);
-		y.energy += (y.de - y.p * dv - loss) * dt;
-		y.mass += y.dm * dt;
-		y.fresh += y.df * dt;
-		y.mass = std::max(y.mass, 0.05f * P0 * vol / (R * 1500));
-		y.fresh = std::clamp(y.fresh, 0.0f, y.mass);
-		y.energy = std::max(y.energy, 0.05f * P0 * vol / (G - 1));
-		const float p = (G - 1) * y.energy / vol;
-		y.knock = (p - y.p) * rate * piston;
-		knock_shared += y.knock;
-		y.p = p;
-		torque += (p - P0) * lever;
-		// A valve that lands on its seat ticks.
-		const float before = deg - turning * dt;
-		for (float closes : { ivc - 720.0f, evc - 720.0f, ivc, evc })
-			if (before < closes && deg >= closes)
-				click += y.strength * (0.5f + 0.9f * random());
-	}
-	fuel *= 1 - dt * 3.0f;
-	// The exhaust is only hot enough for bangs just after hard work.
-	const float work = antilag ? 1.0f : gas * std::clamp(share * 1.6f - 0.3f, 0.0f, 1.0f);
-	glow += (work - glow) * dt / (work > glow ? 0.25f : 0.55f);
-	// Every bang speeds the crank up a little, and squeezing the next one slows it down.
-	torque_mean += (torque - torque_mean) * dt * 12;
-	swing += ((torque - torque_mean) / inertia / std::max(omega * PI / 180, 30.0f) - swing * 25) * dt;
-	swing = std::clamp(swing, -0.08f, 0.08f);
-	swinging = swing;
-
-	air = 0;
-	for (Mouth &o : mouths) {
-		const float dq = (o.q - o.last) * rate;
-		o.last = o.q;
-		float sound = dq / (4 * PI); // Pascal at one metre.
-		// The torn air behind the pipe hisses, most while a pulse comes out.
-		const float w = sqrtf(4 * o.area / PI), speed = fabsf(o.u), f = 0.35f * speed / w + 60;
-		o.near += std::min(2 * PI * f * dt, 0.9f) * (bell() * sqrtf(rate / (f + 100)) * 0.5f - o.near);
-		o.far += std::min(2 * PI * f * 0.25f * dt, 0.9f) * (o.near - o.far);
-		sound += (o.near - o.far) * 0.0035f * hiss * o.density * speed * speed * (speed / 340) * w;
-		air += sound * o.gain;
-	}
-	if (cranking) {
-		// The little gear of the starter whines, softer than the engine itself.
-		starter = fmodf(starter + dt * (520 + swing * 1200), 1.0f);
-		air += sinf(2 * PI * starter) * top * 0.15f;
-	}
-}
-
 float Engine::sample(const Controls &wanted) {
 	float air = 0, shared = 0;
-	step(wanted, air, shared);
+	step(wanted, &air, shared);
 	const float pass = 1 / (1 + 2 * PI * 350 * dt), slow = dt / 0.16f;
 
 	// The loud half of a wave travels faster than the quiet half, so its front gets steep.
@@ -662,7 +310,7 @@ void Engine::listen(const Controls &asked, Sources &to) {
 				if (q.kind[side] == 'o')
 					breathes_in[size_t(q.to[side])] = q.wall < 400;
 	}
-	float air = 0, before = 0, before_in = 0;
+	float before = 0, before_in = 0;
 	auto flowing = [&](float &out, float &in) {
 		for (size_t i = 0; i < mouths.size(); i++)
 			(breathes_in[i] ? in : out) += mouths[i].q * mouths[i].gain;
@@ -680,7 +328,7 @@ void Engine::listen(const Controls &asked, Sources &to) {
 	missed_off *= 1 - shut;
 	for (Cylinder &c : cylinders)
 		c.strength *= fed;
-	step(wanted, air, to.shared);
+	step(wanted, nullptr, to.shared);
 	rough_off = lent_rough;
 	missed_off = lent_missed;
 	for (Cylinder &c : cylinders)
@@ -732,8 +380,8 @@ void Engine::snapshot(TelemetrySnapshot &to) const {
 		const float down = crank + conrod - crank * cosf(a) - sqrtf(conrod * conrod - crank * crank * sa * sa);
 		c.piston = 1 - down / stroke;
 		c.volume_m3 = clear + piston * down;
-		c.intake_lift = valve(c.crank_deg, ivo, ivc);
-		c.exhaust_lift = valve(c.crank_deg, evo, evc);
+		c.intake_lift = valve(c.crank_deg, ivo, ivc, 0);
+		c.exhaust_lift = valve(c.crank_deg, evo, evc, 0);
 		c.pressure_pa = y.p;
 		c.temp_k = y.energy / (y.mass * CV);
 		c.burnt = y.burnt;
@@ -757,9 +405,10 @@ void Engine::snapshot(TelemetrySnapshot &to) const {
 			s.to[side] = q.to[side];
 		}
 		for (int k = 0; k < q.n; k++, at++) {
-			const float u = q.m[k] / q.r[k];
+			const int cell = q.first + k;
+			const float u = pipe_gas.m[cell] / pipe_gas.r[cell];
 			to.velocity_mps[at] = u;
-			to.pressure_pa[at] = (G - 1) * (q.e[k] - 0.5f * q.m[k] * u);
+			to.pressure_pa[at] = (G - 1) * (pipe_gas.e[cell] - 0.5f * pipe_gas.m[cell] * u);
 		}
 	}
 }
@@ -779,7 +428,7 @@ Probe Engine::probe() const {
 		for (int side = 0; side < 2; side++) {
 			if (q.kind[side] != 'i' && q.kind[side] != 'e')
 				continue;
-			const float into = q.f0[side ? q.n : 0] * (side ? 1.0f : -1.0f) * q.area;
+			const float into = pipe_gas.f0[size_t(q.first + (side ? q.n : 0))] * (side ? 1.0f : -1.0f) * q.area;
 			if (q.kind[side] == 'i')
 				out.intake_kg_s += into;
 			else
