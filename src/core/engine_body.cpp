@@ -48,6 +48,8 @@ static EngineLayout rows_of(const EngineSpec &spec) {
 		split({ 45, -45 }, [&](int i) { return int(i >= count / 2); });
 	else if (name == "boss")
 		split({ -45, 45 }, [](int i) { return i % 2; }), o.valves = 2, o.single = true;
+	else if (name == "dodge_charger_440") // The odd ones are on the left of the car.
+		split({ 45, -45 }, [](int i) { return i % 2; }), o.valves = 2, o.single = true;
 	else
 		o.bank.assign(size_t(count), 0);
 	if (name == "volvo_240_turbo" || name == "porsche_944" || name == "gunk")
@@ -1504,6 +1506,129 @@ void silvia(Maker &m) {
 	m.filter(PLASTIC, .5f, .2f, 1);
 }
 
+// A big block of Chrysler's, all in orange, under a round air cleaner. After descriptions of real ones.
+void magnum(Maker &m) {
+	constexpr Paint orange{ .80f, .105f, .012f, .38f, 0, .25f }, tin{ .62f, .60f, .55f, .4f, .8f, .1f };
+	const float w = std::max(m.swing / m.B + .05f, .62f), d = m.d(), f = m.from(), t = m.to();
+	m.body.turn = -.62f; // From the front, and the side of the driver.
+	crankcase(m, orange, 1.15f);
+	m.oil_pan(orange, w, .35f);
+	m.can(CAST, { t, .35f, 0 }, { t + .75f, .35f, 0 }, 1.65f, .1f, 40); // Where the gearbox starts.
+	const float base = d + .94f, top = d + 1.42f;
+	banks(m, [&](float s, int) {
+		const float o = -s, from = m.from() + .05f, to = m.to() - .05f; // o is out, where the exhaust leaves.
+		bank_block(m, orange);
+		m.head(orange);
+		// Pressed covers with a flat top and soft shoulders.
+		m.slab(orange, { { base, -.6f }, { base + .2f, -.6f }, { top - .06f, -.5f }, { top, -.4f }, { top, .4f }, { top - .06f, .5f }, { base + .2f, .6f }, { base, .6f } }, from, to, .1f, { base + .1f, 0 });
+		m.box(orange, from + .35f, to - .35f, top - .03f, top + .035f, -.3f, .3f, .03f, .025f);
+		m.box(orange, from - .04f, to + .04f, base - .01f, base + .05f, -.7f, .7f, .02f, .01f);
+		for (int i = 0; i < 4; i++)
+			for (float z : { -.65f, .65f })
+				m.bolt({ from + .15f + (to - from - .3f) * i / 3, base + .05f, z }, { 0, 1, 0 }, .045f);
+		// Four ports, that end in one iron pipe. It grows to the back and turns down there.
+		const float y = d + .38f;
+		for (size_t i = 0; i < m.count(); i++) {
+			const float x = m.at(i);
+			m.box(HOT_IRON, x - .3f, x + .3f, y - .26f, y + .26f, o * .7f, o * .8f, .09f, .02f);
+			for (float k : { -.21f, .21f })
+				m.bolt({ x + k, y - k, o * .8f }, { 0, 0, o }, .05f);
+			m.pipe(HOT_IRON, { { { x, y, o * .75f }, .22f }, { { x + .1f, y, o * 1.0f }, .22f }, { { x + .28f, y - .05f, o * 1.17f }, .22f }, { { x + .45f, y - .1f, o * 1.25f }, .2f } }, 16);
+		}
+		const float end = m.to();
+		m.pipe(HOT_IRON, { { { m.at(0) + .3f, y - .04f, o * 1.2f }, .2f }, { { m.at(1), y - .08f, o * 1.27f }, .25f }, { { m.at(2), y - .1f, o * 1.3f }, .28f }, { { m.at(3), y - .12f, o * 1.32f }, .3f }, { { end - .02f, y - .35f, o * 1.45f }, .31f }, { { end + .12f, y - .8f, o * 1.75f }, .3f } }, 18);
+		const V3 down{ 0, -.7071f, o * .7071f }, flange{ end + .12f, y - .8f, o * 1.75f };
+		m.can(HOT_IRON, flange - down * .04f, flange + down * .1f, .42f, .02f);
+		m.pipe(HOT_STEEL, { { flange + down * .08f, .3f }, { flange + down * .7f + V3{ .08f, 0, 0 }, .3f }, { flange + down * 1.6f + V3{ .35f, 0, 0 }, .3f }, { flange + down * 2.1f + V3{ .9f, 0, 0 }, .3f }, { flange + down * 2.2f + V3{ 1.7f, 0, 0 }, .3f } }, 18);
+		for (size_t i = 0; i < m.count(); i++) { // The plugs.
+			const float x = m.at(i) - .42f;
+			m.can(STEEL, { x, d + .72f, o * .66f }, { x, d + .76f, o * .82f }, .1f, .01f, 6);
+			m.can(RUBBER, { x, d + .76f, o * .8f }, { x, d + .85f, o * 1.12f }, .085f, .02f, 12);
+		}
+	});
+	// Fills for the oil and the air of the crankcase.
+	auto on = [&](int bank, V3 p) { const float a = m.body.layout.banks[size_t(bank)] * RAD; return leaning(a) * p; };
+	m.can(CRACKLE, on(0, { f + .7f, top, 0 }), on(0, { f + .7f, top + .42f, 0 }), .3f, .06f);
+	m.can(STEEL, on(1, { t - .7f, top, 0 }), on(1, { t - .7f, top + .1f, 0 }), .14f, .02f);
+	// A pressed sheet closes the valley, and the iron intake stands on it with a pipe to each port.
+	const float low = 1.75f, mid = 2.72f;
+	m.box(tin, f + .1f, t - .1f, low - .1f, low, -.85f, .85f, .04f, .02f);
+	for (size_t i = 0; i < m.count(); i++) {
+		const int bank = m.body.layout.bank[i];
+		const float x = m.at(i), s = bank ? -1.0f : 1.0f, z = s * 1.5f;
+		m.pipe(orange, { { { x, 2.48f, z }, .29f }, { { x * .97f, 2.6f, s * 1.15f }, .27f }, { { x * .75f, 2.66f, s * .75f }, .27f }, { { x * .42f, 2.62f, s * .3f }, .28f } }, 16);
+	}
+	for (float s : { -1.0f, 1.0f })
+		m.box(orange, f + .25f, t - .25f, 2.2f, 2.66f, s * 1.22f, s * 1.5f, .06f, .03f);
+	m.box(orange, -.85f, .85f, 2.2f, mid + .1f, -.6f, .6f, .1f, .05f);
+	m.can(orange, { f + .45f, 2.35f, 0 }, { f + .45f, 2.95f, 0 }, .34f, .05f); // The thermostat, and water to the radiator.
+	m.pipe(RUBBER, { { { f + .45f, 2.9f, 0 }, .24f }, { { f + .3f, 3.1f, .05f }, .24f }, { { f - .2f, 3.2f, .2f }, .24f }, { { f - 1.5f, 3.15f, .5f }, .24f } }, 18);
+	// The carburettor with its four barrels.
+	const float c = mid + .1f, lid = c + .78f;
+	m.box(PLASTIC, -.72f, .72f, c, c + .06f, -.58f, .58f, .06f, .01f);
+	m.box(ALLOY, -.68f, .68f, c + .06f, c + .2f, -.55f, .55f, .06f, .02f);
+	m.box(ALLOY, -.72f, .72f, c + .2f, c + .55f, -.62f, .62f, .1f, .04f);
+	for (float s : { -1.0f, 1.0f }) // The rooms for its petrol.
+		m.box(ALLOY, -.42f, .42f, c + .22f, c + .6f, s * .55f, s * .82f, .07f, .04f);
+	m.can(ALLOY, { 0, c + .5f, 0 }, { 0, lid, 0 }, .58f, .02f);
+	m.can(BRASS, { -.72f, c + .4f, .35f }, { -.86f, c + .4f, .35f }, .09f, .02f, 6);
+	m.pipe(STEEL, { { { -.84f, c + .4f, .35f }, .045f }, { { -1.2f, c + .42f, .3f }, .045f }, { { f + .1f, c + .1f, -.55f }, .045f }, { { f - .12f, 1.6f, -1.15f }, .045f }, { { f + .2f, .5f, -w - .15f }, .045f } }, 8);
+	m.can(CAST, { f + .3f, .35f, -w + .1f }, { f + .3f, .35f, -w - .45f }, .32f, .05f); // The pump that it comes from.
+	m.pipe(STEEL, { { { .5f, c + .3f, .85f }, .03f }, { { 1.2f, c + .35f, .9f }, .03f }, { { t + .4f, c + .4f, .6f }, .03f } }, 8);
+	// The air cleaner: a dish, the paper all around, a lid with a round plate, and two snorkels.
+	m.can(orange, { 0, lid - .04f, 0 }, { 0, lid + .14f, 0 }, 1.55f, .05f, 56);
+	m.can(WHITE, { 0, lid + .13f, 0 }, { 0, lid + .5f, 0 }, 1.42f, .01f, 56);
+	m.turned(orange, { 0, lid + .46f, 0 }, { 0, lid + 1, 0 }, { { 0, 0 }, { 1.6f, 0 }, { 1.62f, .04f }, { 1.58f, .1f }, { 1.3f, .13f }, { 1.22f, .17f }, { 0, .17f } }, 56);
+	const float plate = lid + .63f;
+	m.can(ALLOY, { 0, plate - .01f, 0 }, { 0, plate + .03f, 0 }, 1.05f, .015f, 56);
+	m.can(PLASTIC, { 0, plate + .02f, 0 }, { 0, plate + .04f, 0 }, .97f, .005f, 56);
+	m.can(ALLOY, { 0, plate, 0 }, { 0, plate + .1f, 0 }, .09f, .02f, 6);
+	m.text(WHITE, "440", { 0, plate + .04f, -.42f }, X, BACK, .46f, .17f);
+	m.text(orange, "MAGNUM", { 0, plate + .04f, .4f }, X, BACK, .28f, .19f);
+	for (float s : { -1.0f, 1.0f })
+		m.in(Place{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, {} } * Place{ { cosf(.5f), 0, s * sinf(.5f) }, { 0, 1, 0 }, { -s * sinf(.5f), 0, cosf(.5f) }, {} }, [&] {
+			m.box(orange, -2.45f, -1.35f, lid - .02f, lid + .36f, -.33f, .33f, .1f, .03f);
+			m.box(HOLLOW, -2.46f, -2.44f, lid + .02f, lid + .32f, -.28f, .28f, .08f, .004f);
+		});
+	// The cover of the chain and the case of the water pump, which reaches across the front.
+	m.slab(orange, { { -.4f, -.75f }, { -.4f, .75f }, { .3f, .85f }, { 1.5f, .6f }, { 1.5f, -.6f }, { .3f, -.85f } }, f - .18f, f + .02f, .04f, { .5f, 0 });
+	m.box(orange, f - .22f, f + .05f, 1.0f, 1.62f, -1.45f, 1.45f, .28f, .06f);
+	m.can(orange, { f - .32f, 1.3f, 0 }, { f, 1.3f, 0 }, .6f, .08f);
+	// Its distributor is at the front and leans to the right, and the same shaft turns the oil pump below on the left.
+	const V3 foot{ f - .02f, 1.75f, -.42f }, way = unit({ 0, .86f, -.5f }), cap = foot + way * 1.0f;
+	m.can(orange, foot - way * .3f, foot + way * .1f, .2f);
+	m.distributor(foot + way * .1f, way);
+	for (size_t i = 0; i < m.count(); i++) {
+		const int bank = m.body.layout.bank[i], row = int(i) / 2;
+		const float o = bank ? -1.0f : 1.0f, x = m.at(i), h = top + .1f + .045f * float(row), z = o * (.42f + .07f * float(row));
+		const V3 start = cap + V3{ .1f * float(row) - .15f, 0, o * .1f };
+		std::vector<Knot> lead{ { start - way * .1f, .04f }, { start + way * .25f, .04f } };
+		if (!bank) // Around the front of the intake to the other side.
+			lead.push_back({ { f + .1f + .06f * float(row), 3.02f, .5f }, .04f });
+		lead.push_back({ on(bank, { f + .35f, h + .06f, z - o * .2f }), .04f });
+		if (row)
+			lead.push_back({ on(bank, { (f + .4f + x) / 2, h, z }), .04f });
+		lead.push_back({ on(bank, { x - .5f, h, z }), .04f });
+		lead.push_back({ on(bank, { x - .43f, top - .15f, o * .85f }), .04f });
+		lead.push_back({ on(bank, { x - .42f, d + .84f, o * 1.1f }), .04f });
+		m.pipe(RUBBER, lead, 8);
+	}
+	m.can(CAST, { f + .15f, -.1f, w - .1f }, { f + .15f, -.1f, w + .35f }, .4f, .05f);
+	m.can(orange, { f + .15f, -.1f, w + .3f }, { f + .15f, -.6f, w + 1.15f }, .4f, .08f);
+	// One belt for the fan, the pump, the alternator on the right and the steering's pump on the left.
+	const float at = m.body.pulley_x / m.B;
+	const std::vector<Maker::Wheel> wheels{ { 0, 0, .75f }, { 1.3f, 0, .7f }, { .75f, -1.75f, .3f }, { .35f, 1.7f, .45f } };
+	m.belt(wheels, at, .14f);
+	m.pulley(wheels[1], at, .2f, 1.1f, PLASTIC);
+	m.pulley(wheels[2], at, .18f, 2.5f);
+	m.pulley(wheels[3], at, .18f, 1.6f, PLASTIC);
+	m.can(CAST, { at + .14f, .75f, -1.75f }, { at + 1.2f, .75f, -1.75f }, .55f, .08f);
+	m.can(PLASTIC, { at + .14f, .35f, 1.7f }, { at + .85f, .35f, 1.7f }, .42f, .08f);
+	m.box(IRON, f - .1f, f + .1f, .62f, .85f, -1.7f, -.6f, .05f, .02f);
+	m.box(IRON, f - .1f, f + .1f, .25f, .5f, .6f, 1.6f, .05f, .02f);
+	fan(m, 1.3f, 0, 2.0f, 7, 1.1f, STEEL);
+}
+
 void scoop(Maker &m, float x, float y, float z) {
 	m.box(CAST, x - .55f, x + .55f, y, y + .25f, z - .6f, z + .6f, .08f, .03f);
 	m.slab(ALLOY, { { y + .25f, z - .62f }, { y + .8f, z - .72f }, { y + .95f, z - .6f }, { y + .95f, z + .6f }, { y + .8f, z + .72f }, { y + .25f, z + .62f } }, x - .75f, x + .5f, .05f, { y + .6f, z });
@@ -1730,7 +1855,7 @@ EngineBody make_body(const EngineSpec &spec) {
 		{ "subaru_impreza_wrx", impreza }, { "mitsubishi_lancer_evo", evo }, { "lancia_stratos", stratos }, { "toyota_celica_gt_four", celica },
 		{ "toyota_mr2_turbo", mr2 }, { "porsche_944", transaxle }, { "red_bull_rb1", formula }, { "jeep_willys", willys },
 		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia },
+		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum },
 	};
 	const auto found = all.find(spec.name);
 	if (m.body.layout.star)

@@ -531,13 +531,51 @@ EngineSpec silvia() {
 	return b.done(0.056148, 0.859, 0.6, 0.224);
 }
 
+// Not from Gunkride. The 440 Magnum of the R/T, with the three speed automatic. Bore, stroke, rods, compression, valves,
+// camshaft, gears and axle are from what is published about it. How wide its ports flow, and the pipes, are an estimate.
+EngineSpec magnum() {
+	Builder b("dodge_charger_440", "7.2 V8 with a big carburettor and a pipe for each side: a slow, uneven burble that turns into a roar");
+	// Cylinders 1, 3, 5 and 7 are on the left, and they fire 1-8-4-3-6-5-7-2. Its crank has a cross of pins, so
+	// each side bangs unevenly.
+	b.block(0.1097, 0.09525, 10.1, { 0, 7, 3, 2, 5, 4, 6, 1 });
+	b.e.block.rod_ratio = 1.805;
+	b.revs(650, 5400);
+	// 268 and 284 degrees long, and both open together for 46.
+	b.e.valves = { 339, 607, 101, 385, 13.0, 9.0 };
+	b.e.voice.rough = 0.06, b.e.voice.rough_off = 0.2, b.e.voice.missed_off = 0.06, b.e.voice.rattle = 1.4;
+	b.open_intake(1.0, 0.30, 7.0, 0.20, 70);
+	b.e.intake.throttle_cm2 = 50, b.e.intake.runner_cm2 = 15, b.e.intake.plenum_litres = 3.5, b.e.intake.closed_cm2_per_litre = 0.45;
+	for (int bank = 0; bank < 2; bank++) {
+		const std::string side = bank ? "_right" : "_left";
+		b.vol("manifold" + side, 1.0);
+		b.vol("down" + side, 0.4, WARM);
+		for (int c = 0; c < 4; c++)
+			b.primary(bank + 2 * c, 0.42 - 0.10 * c, 14.0, "manifold" + side);
+		b.pipe(0.9 + 0.08 * bank, 28.0, "manifold" + side, "down" + side);
+	}
+	// One stands nearer to the left pipe. Both of them just as loud would sound like an even eight.
+	for (int bank = 0; bank < 2; bank++)
+		b.tail(bank ? "down_right" : "down_left", 25.0, 0.9 + 0.05 * bank, 0.50, 1.5, 20, 3.0).gain = bank ? 0.35 : 1;
+	b.drive(650, 3200, 46, 0.38, 350, 2300, 0.2, 1.1);
+	b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
+	b.e.drive.wheel_radius_m = 0.335, b.e.drive.reverse_ratio = 7.11, b.e.drive.clutch_nm = 1000;
+	// When it shifts, and how long it takes, is an estimate.
+	b.car(542, { 7.91, 4.68, 3.23 }, 5400, 4900, 2600);
+	b.e.drive.calm_up_rpm = 1900, b.e.drive.calm_down_rpm = 1100, b.e.drive.shift_time_s = 0.3;
+	// Its makers' 375 hp and 480 lb-ft were measured without the car's exhaust, fan and air cleaner. In 1971 they gave
+	// this engine's nearly identical successor both ways, 370 and 305 hp, so this one makes about 309 in the car. The
+	// torque is an estimate that lost as much.
+	b.real(3.6, 0.913, 0.265, -9.08, 0.42); // 542 Nm at 3200, 309 hp at 4600
+	return b.done(0.954168, 1.14, 0.3, 1.177);
+}
+
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
 		{ "lancia_delta_integrale", dealta }, { "volvo_240_turbo", bolbo }, { "nissan_primera", primavera }, { "nissan_laurel_c33", floral },
 		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
 		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
 		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia },
+		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum },
 	};
 	return presets;
 }
@@ -600,6 +638,7 @@ const char *preset_title(const std::string &name) {
 		{ "mazda_rx7_fc", "Mazda RX-7 FC, 1.3 turbo rotary" },
 		{ "mercedes_c180_kompressor", "Mercedes C 180 Kompressor, 1.8" },
 		{ "nissan_200sx", "Nissan 200SX, 1.8 turbo" },
+		{ "dodge_charger_440", "Dodge Charger R/T 1969, 7.2 V8" },
 		{ "gunk", "Gunk, a wreck" },
 		{ "boss", "Boss, truck diesel" },
 	};
@@ -608,7 +647,7 @@ const char *preset_title(const std::string &name) {
 }
 
 double car_mass_kg(const std::string &name) {
-	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 } };
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 }, { "dodge_charger_440", 1725 } };
 	const auto found = heavy.find(name);
 	return found == heavy.end() ? 1250 : found->second;
 }
