@@ -77,6 +77,8 @@ struct Wishes {
 		c.rpm = rpm, c.gas = gas, c.seat = seat, c.boost_bar = boost_bar;
 		c.warmth = warmth, c.condition = condition, c.misfire = misfire;
 		c.spark = spark, c.running = running, c.cranking = cranking, c.antilag = antilag;
+		if (bar > 0 && charger == ngen::Charger::Turbo)
+			c.spin = spin, c.wasted = wasted;
 		return c;
 	}
 };
@@ -322,7 +324,7 @@ struct esim_handle {
 			}
 			done += count;
 		}
-		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames, right);
+		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames, right, playing->beats());
 		car.tyres = wishes.tyres_loud, car.gears = wishes.gears_loud, car.wind = wishes.wind_loud;
 		car.add(wishes.car(), rate, out, frames, right);
 		if (playing->broken())

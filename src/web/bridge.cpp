@@ -412,7 +412,7 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 	}
 	ngen::TurboState blows = ngen::turbo_state_from(engine, world.seat);
 	blows.screamer = world.screamer;
-	world.turbo.add(blows, world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data());
+	world.turbo.add(blows, world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data(), world.sound->beats());
 	world.rest.add(ngen::car_state_from(world.train, float(world.car.speed), float(world.car.slip), world.seat), float(world.rate), samples.data(), count, other_ear.data());
 	calm = std::min(calm, 1 << 28) + count;
 	// Once is bad luck. Parts that are too wild for the realistic sounds may still work in Gunkride's. When even that

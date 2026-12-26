@@ -156,7 +156,7 @@ EngineSpec dealta() {
 	b.shaft(3600, 0.36, 4.4e-5, 125000, 0.0, false, true);
 	b.car(380);
 	b.real(1.72, 0.884, 0, 4.19, 0.5, 2700); // 298 Nm at 3000, 197 hp at 5500
-	return b.done(0.257746, 0.947, 0.6, 2.06);
+	return b.done(0.257746, 0.947, 0.6, 0.9898);
 }
 
 EngineSpec bolbo() {
@@ -176,7 +176,7 @@ EngineSpec bolbo() {
 	b.e.drive.hard_limiter = false, b.e.drive.lies_along = true;
 	b.car(470, { 14.5, 10.0, 7.4, 5.9, 5.1 }, 6200, 5600, 4300);
 	b.real(2.88, 0.778, 0.364, 5, 0.62); // 240 Nm at 3750, 153 hp at 5500
-	return b.done(0.0131291, 0.894, 0.15, 0.1795);
+	return b.done(0.0131291, 0.894, 0.15, 0.1096);
 }
 
 EngineSpec primavera() {
@@ -220,7 +220,7 @@ EngineSpec floral() {
 	b.e.drive.lies_along = true;
 	b.car(450, { 17.0, 12.0, 8.9, 7.0, 5.6 });
 	b.real(3.4, 0.778, 0.54, 5, 0.36, 2850); // 265 Nm at 3200, 202 hp at 6400
-	return b.done(0.491211, 1.03, 0.5, 2.908);
+	return b.done(0.491211, 1.03, 0.5, 1.131);
 }
 
 EngineSpec wrz() {
@@ -245,7 +245,7 @@ EngineSpec wrz() {
 	b.e.drive.lies_along = true;
 	b.car(385);
 	b.real(2.36, 0.877, 0.316, 5, 0.44); // 290 Nm at 4000, 208 hp at 5600
-	return b.done(0.223738, 0.977, 0.5, 1.213);
+	return b.done(0.223738, 0.977, 0.5, 0.601);
 }
 
 EngineSpec dancer() {
@@ -262,7 +262,7 @@ EngineSpec dancer() {
 	b.shaft(3700, 0.42, 4.6e-5, 140000, 0.0, true, true);
 	b.car(400, { 17.5, 12.6, 9.6, 7.7, 6.2 });
 	b.real(1.53, 0.888, 0, 5, 0.52, 2650); // 373 Nm at 3000, 276 hp at 6500
-	return b.done(0.712031, 0.955, 1.0, 6.858);
+	return b.done(0.712031, 0.955, 1.0, 4.006);
 }
 
 EngineSpec stratoast() {
@@ -304,7 +304,7 @@ EngineSpec celery() {
 	b.shaft(3900, 0.35, 4.4e-5, 125000, 0.05, false, true);
 	b.car(440, { 16.6, 11.8, 8.8, 6.8, 5.6 });
 	b.real(2.69, 0.826, 0.15, 5, 0.52); // 304 Nm at 4000, 242 hp at 6000
-	return b.done(0.202987, 0.94, 0.6, 1.762);
+	return b.done(0.202987, 0.94, 0.6, 0.779);
 }
 
 EngineSpec mister() {
@@ -317,7 +317,7 @@ EngineSpec mister() {
 	b.shaft(3800, 0.35, 4.2e-5, 125000, 0.05, true, false);
 	b.car(430, { 16.8, 11.8, 8.8, 6.9, 5.5 }, 7600, 6900, 5200);
 	b.real(2.51, 0.815, 0.0898, -0.82, 0.54); // 304 Nm at 4000, 242 hp at 6000
-	return b.done(0.389701, 0.964, 0.8, 5.04);
+	return b.done(0.389701, 0.964, 0.8, 2.051);
 }
 
 EngineSpec porkchop() {
@@ -428,7 +428,7 @@ EngineSpec boss() {
 	d.clutch_nm = 4200;
 	b.car(2600, { 40.0, 24.0, 15.0, 9.5, 6.0 }, 2300, 2100, 1600);
 	b.real(1, 1.14, 0, -30, 0.235, 1000); // 2500 Nm at 1200, 500 hp at 1800
-	return b.done(3.45168, 0.862, 0, 9.918);
+	return b.done(3.45168, 0.862, 0, 6.934);
 }
 
 // Not from Gunkride. The first turbo of the second generation, 1987 and 1988: its port timing, compression
@@ -471,7 +471,7 @@ EngineSpec fc() {
 	b.e.drive.wheel_radius_m = 0.316, b.e.drive.reverse_ratio = 14.3;
 	b.car(248, { 14.28, 8.26, 5.70, 4.10, 3.12 }, 7000, 6700, 4300);
 	b.real(2.6, 1.02, 0.384, 0.663, 0.505, 3395); // 248 Nm at 3500, 182 hp at 6500
-	return b.done(0.118758, 0.942, 0.6, 0.4312);
+	return b.done(0.118758, 0.942, 0.6, 0.2779);
 }
 
 // Not from Gunkride. The sedan of 2002 to 2004 with the M 271.946: bore, stroke, compression, gears and weight
@@ -528,7 +528,7 @@ EngineSpec silvia() {
 	b.e.drive.wheel_radius_m = 0.307, b.e.drive.reverse_ratio = 14.3;
 	b.car(224, { 14.07, 8.06, 5.33, 3.92, 3.22 }, 7500, 7000, 4600);
 	b.real(1.65, 0.899, 0.00394, 5, 0.52); // 224 Nm at 4000, 169 hp at 6400
-	return b.done(0.056148, 0.859, 0.6, 0.224);
+	return b.done(0.056148, 0.859, 0.6, 0.1104);
 }
 
 // Not from Gunkride. The 440 Magnum of the R/T, with the three speed automatic. Bore, stroke, rods, compression, valves,

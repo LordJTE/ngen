@@ -210,6 +210,27 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			g.closed *= 1e-4f;
 			g.open *= 1e-4f;
 			gaps.push_back(g);
+		} else if (word == "wheel") {
+			// The hot wheel of a turbo: from, to, and the square centimetres of its throat and its wastegate.
+			Wheel w;
+			s >> w.a >> w.b >> w.throat >> w.gate;
+			w.throat *= 1e-4f;
+			w.gate *= 1e-4f;
+			wheels.push_back(w);
+		} else if (word == "blower") {
+			// Its cold wheel: from which room, into which one, the litres of that, and grams per second at the most. What
+			// was endless air at some pressure is a room then.
+			s >> blower.from >> blower.to >> blower.litres >> blower.full;
+			if (size_t(blower.from) >= volumes.size() || size_t(blower.to) >= volumes.size() || !(blower.litres > 0) || !(blower.full > 0))
+				return false;
+			blower.full *= 1e-3f;
+			Volume &v = volumes[size_t(blower.to)];
+			blower.push = v.push;
+			v.fixed = false;
+			v.walls = 20;
+			v.litres = blower.litres * 1e-3f;
+			v.energy = P0 * v.litres / (G - 1);
+			v.mass = P0 * v.litres / (R * v.wall);
 		} else if (word == "reed") {
 			// Leaves of steel that let air into the second room and not back out.
 			Gap g;
@@ -237,6 +258,9 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 		}
 	for (const Gap &g : gaps)
 		if (size_t(g.a) >= volumes.size() || size_t(g.b) >= volumes.size())
+			return false;
+	for (const Wheel &w : wheels)
+		if (size_t(w.a) >= volumes.size() || size_t(w.b) >= volumes.size())
 			return false;
 	if (pop_at >= int(volumes.size()))
 		return false;
@@ -415,6 +439,8 @@ void Engine::listen(const Controls &asked, Sources &to) {
 	click = 0;
 	to.starter = wanted.cranking && !wanted.running ? 1 + swing : 0;
 	to.omega = omega / turns;
+	to.driven = driven / (blower.full * 6e4f);
+	to.drawn = blower.flow / blower.full;
 	to.gas = gas;
 	if (!std::isfinite(to.exhaust) || !std::isfinite(to.intake) || !std::isfinite(to.shared)) {
 		broken = true;

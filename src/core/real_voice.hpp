@@ -46,12 +46,17 @@ public:
 	float recordings = 1;
 	float loudest = 0; // Before it is evened out, like Engine::loudest.
 	live::Engine gas;
+	// What the wheels of a turbo feel, for each sample since start_beats(). Empty without one. TurboSound listens to it.
+	std::vector<float> beat, breath;
+	void start_beats() { beat.clear(), breath.clear(); }
 
 private:
 	struct Low { // One gentle low pass.
 		float now = 0;
 		float pass(float in, float part) { return now += part * (in - now); }
 	};
+	Low driven_mean, beat_soft; // Of a turbo.
+	bool turbo = false;
 	// How strong something has been lately.
 	struct Power {
 		float now = 0;

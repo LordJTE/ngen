@@ -120,6 +120,49 @@ void Engine::move_horn(Pipe &q) {
 	}
 }
 
+// Both wheels of a turbo. The hot one is a hole that the gas has to squeeze through, which holds back every bang
+// and lets it out more evenly. The cold one follows the pressure that the drivetrain asks for, but as slowly as the
+// air in its pipes, so what the cylinders swallow can be heard at its mouth.
+void Engine::move_turbo(const Controls &wanted) {
+	Blower &o = blower;
+	const float most = std::max(o.push, 1.0f), asked = wanted.has_sim ? wanted.boost_bar * 1e5f : spool * o.push;
+	const float share = std::max(asked / most, 0.0f), full = std::clamp((share - 0.7f) / 0.3f, 0.0f, 1.0f);
+	const float follow = dt * 60;
+	o.spin += ((wanted.spin >= 0 ? wanted.spin : sqrtf(share)) - o.spin) * follow;
+	o.wasted += ((wanted.spin >= 0 ? wanted.wasted : full * gas) - o.wasted) * follow;
+	driven = 0;
+	for (const Wheel &w : wheels) {
+		Volume &a = volumes[size_t(w.a)], &b = volumes[size_t(w.b)];
+		const float ta = a.energy * (1 / CV) / a.mass, tb = b.energy * (1 / CV) / b.mass;
+		const float pa = a.energy * (G - 1) / a.litres, pb = b.energy * (G - 1) / b.litres;
+		// A wheel that turns fast throws the gas back outwards, where it came from.
+		const float wheel = hole(pa, ta, pb, tb, w.throat * (1 - 0.22f * std::min(o.spin * o.spin, 1.3f)));
+		const float gate = hole(pa, ta, pb, tb, w.gate * std::clamp(o.wasted, 0.0f, 1.0f));
+		// What turns it is gone from the gas behind it.
+		const float work = wheel > 0 ? 0.65f * CP * ta * (1 - powf(pb / pa, (G - 1) / G)) * wheel : 0;
+		const float heat = (wheel > 0 ? ta : tb) * CP * (wheel + gate);
+		a.dm -= wheel + gate;
+		a.de -= heat;
+		b.dm += wheel + gate;
+		b.de += heat - work;
+		driven += work;
+	}
+	if (o.from < 0)
+		return;
+	Volume &in = volumes[size_t(o.from)], &out = volumes[size_t(o.to)];
+	const float pressure = out.energy * (G - 1) / out.litres;
+	// The more flows through it the less it squeezes. On average it still gives what is asked for.
+	const float drops = 0.3e5f / o.full;
+	o.flow += (1e5f + asked - pressure - drops * (o.flow - o.steady)) * (dt * 0.004f);
+	o.flow = std::clamp(o.flow, -o.full, 2 * o.full);
+	o.steady += (o.flow - o.steady) * (dt * 8);
+	const float heat = o.flow * CP * (o.flow > 0 ? out.wall : out.energy * (1 / CV) / out.mass);
+	out.dm += o.flow;
+	out.de += heat;
+	in.dm -= o.flow;
+	in.de -= o.flow * CP * (in.energy * (1 / CV) / in.mass);
+}
+
 // The metal: many close notes that die out quickly.
 void Engine::bells(Bells &to, int notes, float low, float high, float lasts, float dark) {
 	std::vector<float> loud(static_cast<size_t>(notes));
@@ -290,6 +333,8 @@ void Engine::step(const Controls &wanted, float *air, float &knock_shared) {
 		b.dm += md;
 		b.de += heat;
 	}
+	if (!wheels.empty() || blower.from >= 0)
+		move_turbo(wanted);
 	if (bang_left > 0) {
 		// It swells and dies down, so it doesn't click. The same energy as a steady push.
 		volumes[size_t(pop_at)].de += sinf((1 - bang_left / bang_lasts) * PI) * (bang * (PI / 2));
@@ -356,6 +401,8 @@ void Engine::step(const Controls &wanted, float *air, float &knock_shared) {
 				const float burns = (first * 0.3f * second + 0.05f) * std::min(fuel, 900.0f);
 				const float takes = random() * 0.0015f + 0.0012f;
 				bang = burns / takes;
+				if (!wheels.empty()) // It goes off behind the wheel, where everything else is softer now.
+					bang *= 0.4f;
 				bang_left = bang_lasts = takes;
 				fuel *= 0.3f;
 				bangs++;

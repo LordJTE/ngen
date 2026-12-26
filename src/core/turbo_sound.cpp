@@ -74,7 +74,7 @@ float TurboSound::blower(const TurboState &wanted, float rate, float hiss) {
 	}
 }
 
-void TurboSound::add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right) {
+void TurboSound::add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right, const TurboBeats &beats) {
 	if (wanted.vents > vents && wanted.vented > 0.2f) {
 		left = std::min(wanted.vented, 1.2f);
 		chatters = wanted.chatters;
@@ -106,12 +106,21 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 		if (wanted.kind != Charger::Turbo) {
 			sound = blower(wanted, rate, hiss);
 		} else {
-			const float hz = std::max(wanted.full_hz, 1.0f) * spin * (1 + 0.25f * drift);
+			// Every bang gives the shaft a push, and the compressor holds it back until the next one. So the whistle
+			// wavers with the engine: about a hundredth in pitch, and more in loudness.
+			const float push_now = i < beats.count ? beats.wheel[i] : 0;
+			sway += (3 * std::min(spin, 1.0f) * push_now - 6 * sway) / rate;
+			const float hz = std::max(wanted.full_hz, 1.0f) * spin * (1 + 0.25f * drift + sway);
 			turn += std::min(hz / rate, 0.45f);
 			turn -= std::floor(turn);
-			const float push = spin * spin * std::min(spin, 1.1f);
+			const float push = spin * spin * std::min(spin, 1.1f) * (1 + 0.9f * push_now);
 			sound = push * 0.026f * (std::sin(2 * PI * turn) + 0.18f * std::sin(4 * PI * turn));
 			sound += push * 0.009f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
+			if (i < beats.count) {
+				// The air that it swallows roars in the filter, more and higher the more of it there is.
+				const float drawn = std::min(std::fabs(beats.breath[i]), 1.3f), other = noise();
+				sound += drawn * drawn * (0.020f * gulp.pass(other, 420 + 500 * drawn, 1.1f, rate) + 0.012f * mouth.pass(other, 1500 + 1800 * drawn, 0.9f, rate));
+			}
 		}
 
 		// --- The air that has to go somewhere when the throttle closes.

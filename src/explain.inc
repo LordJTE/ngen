@@ -72,7 +72,7 @@
 
 // The sound
 { "sound", "Sound", "Realistic builds the sound from each part of the engine. Real recordings play that one through a real pipe and a real street." },
-{ "turbo", "Turbo sound", "Its whistle, and the air it lets out when you lift." },
+{ "turbo", "Turbo sound", "Its whistle, the air it takes in, and the air it lets out when you lift. Every bang gives the turbo a push, so the whistle wavers with the engine." },
 { "screamer", "Screamer pipe", "At full boost a valve, the wastegate, lets gas past the turbo. A screamer pipe sends it straight out instead of through the silencer, and it roars. It changes only the sound." },
 { "charger", "Supercharger sound", "The whine of its lobes and gears." },
 { "tyres", "Tyres", "They hiss and drum on the road, and squeal when they slide." },
