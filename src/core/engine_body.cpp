@@ -1811,9 +1811,15 @@ void plain(Maker &m) {
 				m.can(CAST, { x, y + .3f, z }, { x, m.d() + .3f, z }, .27f);
 	}
 	if (turbo) {
-		const Maker::Turbo t{ { .1f, m.d() - .15f, -1.6f } };
-		m.cast_manifold(HOT_IRON, -1, t.at + V3{ .34f, .45f, .1f });
-		m.turbo(t);
+		const float r = .42f * float(std::sqrt(m.spec.turbo.size));
+		const bool twin = m.spec.turbo.shafts > 1;
+		// Two of them share the row, one behind the other.
+		for (float x : twin ? std::vector<float>{ m.from() + .9f, std::max(m.to() - .8f, m.from() + 3.0f) } : std::vector<float>{ .1f }) {
+			const Maker::Turbo t{ { x, m.d() - .15f, -1.6f }, r };
+			if (!twin || x < m.from() + 1)
+				m.cast_manifold(HOT_IRON, -1, t.at + V3{ .34f, .45f, .1f });
+			m.turbo(t);
+		}
 	} else {
 		m.headers(HOT_STEEL, -1, .19f, { { .3f, m.d() - 1.3f, -1.35f } }, { 1.0f, -.7f, -1.2f });
 	}
@@ -1833,7 +1839,7 @@ void plain_vee(Maker &m) {
 		m.timing(PLASTIC, -.3f, .4f, .2f);
 		m.twin_cover(RED, PLASTIC);
 		if (turbo) {
-			const Maker::Turbo t{ { m.to() + .2f, d - .35f, -s * 1.6f }, .42f, -s, 1, s > 0 ? PI * .25f : -PI * .25f, false, false, false };
+			const Maker::Turbo t{ { m.to() + .2f, d - .35f, -s * 1.6f }, .42f * float(std::sqrt(m.spec.turbo.size)), -s, 1, s > 0 ? PI * .25f : -PI * .25f, false, false, false };
 			m.cast_manifold(HOT_IRON, -s, { m.to() - .15f, d, -s * 1.35f });
 			m.turbo(t);
 		} else {

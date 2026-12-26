@@ -888,7 +888,8 @@ function works(c, x, y, w, h) {
 	};
 	const show = Math.max(look[8], glow * 0.85);
 	glow = show;
-	const block = presets[saved.name].block;
+	const block = presets[saved.name]?.block;
+	if (!block) return; // An engine of one's own that isn't built yet.
 	spot('cylinders', x, y, w, room);
 	spot('pipes', x, y + room, w, below);
 	if (block.rotors) rotors(c, block, x, y, w, room);

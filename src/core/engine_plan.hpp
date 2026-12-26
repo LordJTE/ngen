@@ -12,6 +12,8 @@ namespace ngen {
 enum class Rows { Inline, V60, V72, V90, Flat, V45, Narrow, W, Star, Rotary };
 // The last three sit on a belt from the crank.
 enum class Feed { Turbo, Airbox, Trumpets, Roots, Screw, Centrifugal };
+// A twin is two small ones. A twin scroll keeps the bangs apart that would get in each other's way.
+enum class Turbos { Fits, Small, Big, Twin, TwinScroll };
 enum class Fuel { Petrol, Diesel };
 // Where a rotary breathes in. More of it is open together with the exhaust in each next one.
 enum class Ports { Side, Bridge, Peripheral };
@@ -24,6 +26,8 @@ struct EnginePlan {
 	double redline_rpm = 7000;
 	Feed breathing = Feed::Airbox;
 	double boost_bar = 0.8;      // Only with a turbo or a supercharger.
+	Turbos turbo = Turbos::Fits; // These two only with a turbo.
+	Vent valve = Vent::Open;
 	bool cross_plane = true;     // Only a V8 of 90 degrees: the crank that makes it burble.
 	double intake_cm = 32;       // From the throttle's box to the valves.
 	double header_cm = 45;       // From the valves to where the pipes meet.
@@ -49,6 +53,7 @@ bool can_two_stroke(Rows shape);
 // What can feed it, in the order that people look for it.
 std::vector<Feed> feeds_of(const EnginePlan &plan);
 bool boosted(Feed feed);
+bool can_split_turbo(const EnginePlan &plan); // A twin or a twin scroll needs two of something that bangs.
 bool has_chambers(const EnginePlan &plan); // Whether it can have them, and does.
 // Those with a left and a right side, which can have an exhaust each.
 bool two_sided(Rows shape);

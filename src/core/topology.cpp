@@ -426,6 +426,8 @@ bool validate(const EngineSpec &e, std::string &why) {
 		return wrong("redline_rpm must be above idle_rpm");
 	if (!(e.turbo.boost_bar >= 0) || !(e.turbo.full_rpm > e.turbo.from_rpm))
 		return wrong("turbo.full_rpm must be above turbo.from_rpm, and boost_bar not negative");
+	if (e.turbo.shafts < 1 || e.turbo.shafts > 2 || !(e.turbo.size >= 0.3 && e.turbo.size <= 3))
+		return wrong("turbo.shafts is 1 or 2, and turbo.size 0.3 to 3");
 	const DriveSpec &d = e.drive;
 	if (!positive({ d.idle_rpm, d.inertia, d.stall_rpm, d.converter_stall_rpm, d.peak_torque_nm, d.valve_flow, d.cam_peak_rpm, d.wheel_radius_m, d.reverse_ratio, d.clutch_nm }) || !(d.max_rpm > d.idle_rpm))
 		return wrong("drive has a number that must be above zero, or max_rpm is below idle_rpm");
@@ -648,13 +650,14 @@ bool calibrate(EngineSpec &spec, bool quick) {
 using json = nlohmann::json;
 
 NLOHMANN_JSON_SERIALIZE_ENUM(Charger, { { Charger::Turbo, "turbo" }, { Charger::Roots, "roots" }, { Charger::Screw, "screw" }, { Charger::Centrifugal, "centrifugal" } })
+NLOHMANN_JSON_SERIALIZE_ENUM(Vent, { { Vent::Usual, "usual" }, { Vent::Open, "open" }, { Vent::Recirculating, "recirculating" }, { Vent::None, "none" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(IntakeKind, { { IntakeKind::Turbo, "turbo" }, { IntakeKind::Airbox, "airbox" }, { IntakeKind::Trumpets, "trumpets" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(ExhaustPart::Kind, { { ExhaustPart::Volume, "volume" }, { ExhaustPart::Primary, "primary" }, { ExhaustPart::Pipe, "pipe" }, { ExhaustPart::Gap, "gap" }, { ExhaustPart::Tail, "tail" }, { ExhaustPart::Open, "open" }, { ExhaustPart::Chamber, "chamber" } })
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength, bore, stroke, rod_ratio, compression, diesel, two_stroke, crankcase, vee, stagger, star, rotors, rotor_radius, eccentricity, rotor_width)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_closes, exhaust_opens, exhaust_closes, intake_cm2, exhaust_cm2)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm, kind)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm, kind, shafts, size, vent)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim, real_top)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, boost_full_rpm, choke_mach)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DriveSpec, idle_rpm, max_rpm, peak_torque_nm, engine_braking_nm, valve_flow, cam_peak_rpm, cam_overlap, inertia, stall_rpm, converter_stall_rpm, boost_full_rpm, boost_share, shaft_inertia, shaft_rpm, taper, turbo_chatters, antilag, hard_limiter, lies_along, pop_chance, cooling, clutch_nm, ratios, reverse_ratio, wheel_radius_m, shift_up_rpm, shift_down_rpm, shift_time_s, calm_up_rpm, calm_down_rpm, kick_down_rpm, straight_gears)

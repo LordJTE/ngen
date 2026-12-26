@@ -106,7 +106,7 @@ void Turbocharger::step(double air, double exhaust_c, double gas, double upgrade
 	// The wastegate opens as the pressure gets close. A real one hangs on a spring that gives way little by little.
 	turbine *= 1 - (like_game ? smoothstep(0.94, 1.06, spin * spin / target) : smoothstep(0.65, 1.33, spin * spin / target));
 	// With the throttle closed the valve lets the air go round, and the wheel still churns it.
-	const double moved = std::max(flow, 0.22);
+	const double moved = std::max(flow, stalls && !like_game && gas < 0.15 ? 0.6 : 0.22);
 	const double compressor = full_power * moved * spin * spin, drag = full_power * bearing_drag * spin * spin;
 	const double full_energy = 0.5 * shaft_inertia * std::pow(full_shaft_rpm * RPM_TO_RAD, 2);
 	const double energy = spin * spin + (turbine - compressor - drag) * delta / full_energy;
@@ -214,7 +214,10 @@ CarEngine::CarEngine(const EngineSpec &spec) :
 	turbo.shaft_inertia = drive.shaft_inertia;
 	turbo.full_shaft_rpm = drive.shaft_rpm;
 	turbo.taper = drive.taper;
-	turbo.chatters = drive.turbo_chatters;
+	turbo.stalls = spec.turbo.vent == Vent::None;
+	turbo.chatters = turbo.stalls || (spec.turbo.vent == Vent::Usual && drive.turbo_chatters);
+	turbo.quiet = spec.turbo.vent == Vent::Recirculating;
+	turbo.shafts = spec.turbo.shafts;
 	turbo.kind = spec.turbo.kind;
 	turbo.always = spec.block.two_stroke && spec.block.crankcase == 0;
 	if (turbo.belt()) // How much of the work only warms the air.

@@ -46,6 +46,19 @@ bool two_sided(Rows shape) {
 	return shape != Rows::Inline && shape != Rows::Narrow && shape != Rows::Star && shape != Rows::Rotary;
 }
 
+bool can_split_turbo(const EnginePlan &p) {
+	return (p.shape == Rows::Rotary ? p.rotors : p.cylinders) > 1;
+}
+
+static bool splits(const EnginePlan &p) {
+	return p.breathing == Feed::Turbo && (p.turbo == Turbos::Twin || p.turbo == Turbos::TwinScroll);
+}
+
+// How much gas all of its turbos let through, beside one that fits.
+static double turbo_flow(const EnginePlan &p) {
+	return p.turbo == Turbos::Small ? 0.7 : p.turbo == Turbos::Big ? 1.5 : 1;
+}
+
 Range revs_of(const EnginePlan &p) {
 	if (p.shape == Rows::Rotary)
 		return { 5000, 11000 };
@@ -129,6 +142,10 @@ void put_right(EnginePlan &p) {
 	const std::vector<Feed> feeds = feeds_of(p);
 	if (std::find(feeds.begin(), feeds.end(), p.breathing) == feeds.end())
 		p.breathing = feeds[0];
+	if (splits(p) && !can_split_turbo(p))
+		p.turbo = Turbos::Fits;
+	if (p.valve == Vent::Usual)
+		p.valve = Vent::Open;
 	keep(p.bore_mm, 40, 140);
 	keep(p.stroke_mm, 35, 150);
 	keep(p.rotor_width_mm, 50, 100);
@@ -156,7 +173,9 @@ static std::string rotary_exhaust(EngineSpec &e, const EnginePlan &p, double wid
 		v.id = id, v.litres = room, v.kelvin = kelvin;
 	};
 	const bool turbo = p.breathing == Feed::Turbo;
-	volume("join", 0.1 * p.rotors, turbo ? HOT : WARM);
+	const int joins = splits(p) ? 2 : 1;
+	for (int i = 0; i < joins; i++)
+		volume(i ? "join2" : "join", 0.1 * p.rotors / joins, turbo ? HOT : WARM);
 	for (int r = 0; r < p.rotors; r++) {
 		const std::string port = "port" + std::to_string(r);
 		volume(port, 0.04, HOT);
@@ -166,13 +185,15 @@ static std::string rotary_exhaust(EngineSpec &e, const EnginePlan &p, double wid
 		}
 		ExhaustPart &pipe = part(ExhaustPart::Pipe);
 		const double off = p.rotors > 1 ? 2.0 * r / (p.rotors - 1) - 1 : 0;
-		pipe.from = port, pipe.to = "join", pipe.metres = p.header_cm / 100 * (1 + 0.4 * p.uneven * off), pipe.cm2 = 13 * wide * p.header_width;
+		pipe.from = port, pipe.to = joins > 1 && r % 2 ? "join2" : "join", pipe.metres = p.header_cm / 100 * (1 + 0.4 * p.uneven * off), pipe.cm2 = 13 * wide * p.header_width;
 	}
 	if (!turbo)
 		return "join";
 	volume("down", 0.6, WARM);
-	ExhaustPart &wheel = part(ExhaustPart::Gap);
-	wheel.from = "join", wheel.to = "down", wheel.cm2 = 4.8 * p.rotors * wide * p.redline_rpm / 7000;
+	for (int i = 0; i < joins; i++) {
+		ExhaustPart &wheel = part(ExhaustPart::Gap);
+		wheel.from = i ? "join2" : "join", wheel.to = "down", wheel.cm2 = 4.8 * p.rotors * wide * p.redline_rpm / 7000 * turbo_flow(p) / joins;
+	}
 	return "down";
 }
 
@@ -276,8 +297,13 @@ EngineSpec build(EnginePlan &p) {
 	}
 	if (two_stroke && diesel) // Only its fuel obeys the pedal. The air comes as it likes.
 		e.intake.closed_cm2_per_litre = 0.5 * throttle / litres, e.intake.runner_m = 0.06;
+	// When the pressure is there: early with a small wheel, late with a big one. Two small ones have less to speed up than
+	// one that fits, and a twin scroll gets a harder push from each bang.
+	const double lag = !turbo ? 1 : p.turbo == Turbos::Small ? 0.76 : p.turbo == Turbos::Big ? 1.28 : p.turbo == Turbos::Twin ? 0.92 : p.turbo == Turbos::TwinScroll ? 0.86 : 1;
+	const int shafts = turbo && p.turbo == Turbos::Twin ? 2 : 1;
+	const double across = turbo ? std::sqrt(turbo_flow(p) / shafts) : 1; // Of each wheel, beside one that fits.
 	if (turbo)
-		e.turbo = { p.boost_bar, 0.31 * red, 0.51 * red };
+		e.turbo = { p.boost_bar, 0.31 * red * lag, 0.51 * red * lag, Charger::Turbo, shafts, across, p.valve };
 	else if (blown) // Of a belt it is there from the start, except that of a centrifugal one.
 		e.turbo = { p.boost_bar, p.breathing == Feed::Centrifugal ? 0.3 * red : 0.02 * red, p.breathing == Feed::Centrifugal ? red : 0.35 * red,
 			p.breathing == Feed::Roots ? Charger::Roots : p.breathing == Feed::Screw ? Charger::Screw : Charger::Centrifugal };
@@ -295,14 +321,19 @@ EngineSpec build(EnginePlan &p) {
 		ExhaustPart &v = part(ExhaustPart::Volume);
 		v.id = id, v.litres = room, v.kelvin = kelvin;
 	};
-	const int banks = two ? 2 : 1;
-	for (int bank = 0; bank < banks && !rotary && !chambers; bank++)
+	const int banks = two ? 2 : 1, groups = splits(p) ? 2 : banks;
+	for (int bank = 0; bank < groups && !rotary && !chambers; bank++)
 		volume(bank ? "right" : "left", std::max(0.1, header * 0.012) * (turbo ? 2.5 : 1), HOT);
 	for (int c = 0; c < count && !rotary && !chambers; c++) {
 		ExhaustPart &pipe = part(ExhaustPart::Primary);
 		const int row = count / banks, place = c / banks;
 		const double off = row > 1 ? 2.0 * place / (row - 1) - 1 : 0, side = two ? (c % 2 ? 0.5 : -0.5) : 0;
 		pipe.cylinder = c, pipe.cm2 = header, pipe.to = two && c % 2 ? "right" : "left";
+		if (!two && groups == 2) {
+			// Two turbos take half of the row each. The two ways into a twin scroll take turns.
+			const auto turn = std::find(e.block.fires.begin(), e.block.fires.end(), c) - e.block.fires.begin();
+			pipe.to = (p.turbo == Turbos::Twin ? c >= (count + 1) / 2 : turn % 2 == 1) ? "right" : "left";
+		}
 		pipe.metres = p.header_cm / 100 * (1 + 0.7 * p.uneven * (0.6 * off + 0.8 * side));
 	}
 	std::vector<std::string> from{ "left", "right" };
@@ -314,9 +345,9 @@ EngineSpec build(EnginePlan &p) {
 		// One wheel for each exhaust. It is what the gas has to squeeze through.
 		for (int i = 0; i < ends; i++)
 			volume(i ? "down2" : "down", 0.6, WARM);
-		for (int bank = 0; bank < banks; bank++) {
+		for (int bank = 0; bank < groups; bank++) {
 			ExhaustPart &wheel = part(ExhaustPart::Gap);
-			wheel.from = from[size_t(bank)], wheel.to = bank && ends == 2 ? "down2" : "down", wheel.cm2 = 4 * litres * red / 7000 / banks;
+			wheel.from = from[size_t(bank)], wheel.to = bank && ends == 2 ? "down2" : "down", wheel.cm2 = 4 * litres * red / 7000 * turbo_flow(p) / groups;
 		}
 		from = { "down", "down2" };
 	} else if (two && ends == 1) {
@@ -354,6 +385,8 @@ EngineSpec build(EnginePlan &p) {
 	// About what the engines with a known dyno need.
 	const double racing = std::clamp((red - 9000) / 9000, 0.0, 1.0);
 	e.dyno = blown ? DynoSpec{ 2.3, 0.85, 0.25, 5, 13, 0, 0.5 } : DynoSpec{ 3.5, 1.06 + 0.98 * racing, 0.5, 5, 13, 0, 0.53 + 0.37 * racing };
+	if (turbo) // The gas gets out more easily through a big one, and its air stays cooler. An estimate.
+		e.dyno.heat *= p.turbo == Turbos::Big ? 1.06 : p.turbo == Turbos::Small ? 0.98 : 1;
 	if (diesel) // Heat and valves like the truck, but small ones breathe better.
 		e.dyno = { 1.8, 1.07, 0, -30, 13, 0, 0.42 };
 	if (two_stroke) // Nothing of its timing needs help, and chambers don't either.
@@ -371,16 +404,20 @@ EngineSpec build(EnginePlan &p) {
 	d.cam_peak_rpm = red * 0.62, d.cam_overlap = std::clamp(40 + 6 * fast, 20.0, 90.0);
 	d.inertia = std::max(0.02, (0.045 + 0.07 * litres * (two_stroke ? 0.5 : 1)) * std::pow(7000 / red, 1.2));
 	d.stall_rpm = 0.45 * e.idle_rpm, d.converter_stall_rpm = std::max(0.37 * red, 1.4 * e.idle_rpm);
-	d.boost_full_rpm = 0.51 * red;
+	d.boost_full_rpm = 0.51 * red * lag;
 	if (!blown)
 		d.boost_share = 0;
 	const double wheel = std::sqrt(breath / 2.6);
 	d.shaft_inertia = 4.4e-5 * std::pow(wheel, 3), d.shaft_rpm = 125000 / wheel;
+	// Something twice as wide is thirty two times as hard to spin up, but needs half the speed.
+	d.shaft_inertia *= shafts * std::pow(across, 5), d.shaft_rpm /= across;
+	if (turbo && p.turbo == Turbos::Small)
+		d.taper = 0.22; // It can't push that much air at high revs.
 	if (blown && !turbo) { // What fits its size: big ones turn slower.
 		const double size = std::clamp(std::cbrt(breath / 5), 0.6, 1.8);
 		d.shaft_rpm = (p.breathing == Feed::Roots ? 14000 : p.breathing == Feed::Screw ? 17000 : 52000) / size;
 	}
-	d.turbo_chatters = turbo && p.boost_bar > 0.95, d.antilag = turbo && !diesel;
+	d.turbo_chatters = turbo && p.valve == Vent::None, d.antilag = turbo && !diesel;
 	d.lies_along = two;
 	d.pop_chance = e.voice.pops;
 	d.clutch_nm = std::max(300.0, 1.7 * nm);
@@ -391,7 +428,8 @@ EngineSpec build(EnginePlan &p) {
 
 	static const char *const NAMES[] = { "straight ", "V", "V", "V", "flat ", "V", "VR", "W", "radial ", "" };
 	static const char *const FEEDS[] = { " turbo", "", "", " with a Roots blower", " with a screw blower", " with a centrifugal blower" };
-	const char *feed = FEEDS[int(p.breathing)];
+	static const char *const TURBOS[] = { " turbo", " small turbo", " big turbo", " twin turbo", " twin scroll turbo" };
+	const char *feed = turbo ? TURBOS[int(p.turbo)] : FEEDS[int(p.breathing)];
 	char about[200];
 	if (rotary)
 		snprintf(about, sizeof about, "%.1f rotary%s: %d rotor%s of %.0f mm, up to %.0f", e.sold_litres(), feed, p.rotors, p.rotors > 1 ? "s" : "", p.rotor_width_mm, red);
@@ -406,7 +444,9 @@ NLOHMANN_JSON_SERIALIZE_ENUM(Rows, { { Rows::Inline, "inline" }, { Rows::V60, "v
 NLOHMANN_JSON_SERIALIZE_ENUM(Fuel, { { Fuel::Petrol, "petrol" }, { Fuel::Diesel, "diesel" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(Ports, { { Ports::Side, "side" }, { Ports::Bridge, "bridge" }, { Ports::Peripheral, "peripheral" } })
 NLOHMANN_JSON_SERIALIZE_ENUM(Feed, { { Feed::Turbo, "turbo" }, { Feed::Airbox, "airbox" }, { Feed::Trumpets, "trumpets" }, { Feed::Roots, "roots" }, { Feed::Screw, "screw" }, { Feed::Centrifugal, "centrifugal" } })
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(EnginePlan, title, shape, cylinders, bore_mm, stroke_mm, compression, redline_rpm, breathing, boost_bar, cross_plane, intake_cm, header_cm, header_width, tail_width, uneven, two_exhausts, tail_m, fuel, strokes, chambers, tuned, rotors, rotor_width_mm, ports)
+NLOHMANN_JSON_SERIALIZE_ENUM(Turbos, { { Turbos::Fits, "fits" }, { Turbos::Small, "small" }, { Turbos::Big, "big" }, { Turbos::Twin, "twin" }, { Turbos::TwinScroll, "twin_scroll" } })
+NLOHMANN_JSON_SERIALIZE_ENUM(Vent, { { Vent::Open, "open" }, { Vent::Recirculating, "recirculating" }, { Vent::None, "none" } })
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(EnginePlan, title, shape, cylinders, bore_mm, stroke_mm, compression, redline_rpm, breathing, boost_bar, turbo, valve, cross_plane, intake_cm, header_cm, header_width, tail_width, uneven, two_exhausts, tail_m, fuel, strokes, chambers, tuned, rotors, rotor_width_mm, ports)
 
 std::string to_json(const EnginePlan &plan) {
 	json j;
@@ -421,6 +461,8 @@ bool from_json(const std::string &text, EnginePlan &to, std::string &why) {
 			throw std::runtime_error("a plan is an object in braces");
 		EnginePlan plan;
 		from_json(j, plan);
+		if (!j.contains("valve") && plan.boost_bar > 0.95) // Before one could choose, those with this much boost fluttered.
+			plan.valve = Vent::None;
 		to = std::move(plan);
 		return true;
 	} catch (const std::exception &e) {
