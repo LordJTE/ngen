@@ -565,11 +565,15 @@ void StudioApp::frame(double seconds) {
 	plots({ all.x - right - gap, gap }, { right, high });
 	dashboard({ gap, all.y - low - gap }, { all.x - gap * 2, low });
 	const float x = left + gap * 2, w = all.x - left - right - gap * 4;
-	hole[0] = x / all.x, hole[1] = (low + gap * 2 + 44) / all.y, hole[2] = w / all.x, hole[3] = (high - 44) / all.y;
+	// In a narrow window, such as on half of the screen, the buttons under the engine get a line of their own.
+	const float buttons = 236;
+	const bool narrow = w < 170 + 40 + 12 + buttons;
+	const float strip = narrow ? 84 : 44;
+	hole[0] = x / all.x, hole[1] = (low + gap * 2 + strip) / all.y, hole[2] = w / all.x, hole[3] = (high - strip) / all.y;
 
 	// The slow motion of the engine, and the mouse that turns it.
-	ImGui::SetNextWindowPos({ x, high + gap - 44 });
-	ImGui::SetNextWindowSize({ w, 44 });
+	ImGui::SetNextWindowPos({ x, high + gap - strip });
+	ImGui::SetNextWindowSize({ w, strip });
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 6 });
 	ImGui::Begin("slow", nullptr, PANEL | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 	view.slower = pace > 0.98f ? 1 : std::max(1.0, std::round(pow(300, 1 - pace) / 1.6));
@@ -581,16 +585,20 @@ void StudioApp::frame(double seconds) {
 	ImGui::PopStyleColor();
 	// All of the engine, without its near half, or only what moves.
 	const char *shown[] = { "Whole", "Cut open", "Moving parts" };
-	const float buttons = 236;
 	ImGui::SameLine(170);
-	ImGui::SetNextItemWidth(std::max(40.0f, w - 170 - buttons - 12));
+	ImGui::SetNextItemWidth(std::max(40.0f, w - 170 - (narrow ? 0 : buttons + 12)));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { 0, 2 });
 	ImGui::SliderFloat("##pace", &pace, 0, 1, "", ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp);
 	ImGui::PopStyleVar();
 	if (ImGui::IsItemDeactivatedAfterEdit())
 		save();
 	for (int i = 0; i < 3; i++) {
-		ImGui::SameLine(i ? 0 : std::max(222.0f, w - buttons), i ? 4 : 0);
+		if (i)
+			ImGui::SameLine(0, 4);
+		else if (narrow)
+			ImGui::SetCursorPos({ std::max(0.0f, (w - buttons) / 2), 46 });
+		else
+			ImGui::SameLine(w - buttons);
 		const bool on = view.shown == i;
 		if (on) {
 			ImGui::PushStyleColor(ImGuiCol_Button, theme->lit);
@@ -608,7 +616,7 @@ void StudioApp::frame(double seconds) {
 	ImGui::PopStyleVar();
 	theme_dots(x + w, gap);
 	const ImGuiIO &io = ImGui::GetIO();
-	const bool over = io.MousePos.x > x && io.MousePos.x < x + w && io.MousePos.y < high - 32;
+	const bool over = io.MousePos.x > x && io.MousePos.x < x + w && io.MousePos.y < high + gap - strip;
 	if (!io.WantCaptureMouse && over) {
 		if (ImGui::IsMouseDown(0))
 			view.turn -= io.MouseDelta.x * 0.008, view.tilt = std::clamp(view.tilt + io.MouseDelta.y * 0.008, -0.5, 1.4);
