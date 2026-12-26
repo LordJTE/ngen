@@ -50,7 +50,7 @@ static EngineLayout rows_of(const EngineSpec &spec) {
 		split({ -45, 45 }, [](int i) { return i % 2; }), o.valves = 2, o.single = true;
 	else
 		o.bank.assign(size_t(count), 0);
-	if (name == "volvo_240_turbo" || name == "porsche_944" || name == "gunk")
+	if (name == "volvo_240_turbo" || name == "porsche_944" || name == "gunk" || name == "mini_cooper_s")
 		o.valves = 2, o.single = true;
 	for (const char *each : { "lancia_delta_integrale", "nissan_primera", "nissan_laurel_c33", "mitsubishi_lancer_evo", "toyota_celica_gt_four", "toyota_mr2_turbo", "nissan_200sx" })
 		o.mirrored = o.mirrored || name == each;
@@ -1504,6 +1504,155 @@ void silvia(Maker &m) {
 	m.filter(PLASTIC, .5f, .2f, 1);
 }
 
+// It lies across the car, on top of its own gearbox. All pipes are on its back, and the plugs on its front.
+void mini(Maker &m) {
+	constexpr Paint green{ .035f, .13f, .075f, .45f, 0, .4f }, yellow{ .75f, .45f, .01f, .4f, 0, 0 }, blue{ .02f, .05f, .22f, .4f, 0, 0 };
+	const float y = m.d(), f = m.from(), t = m.to(), w = std::max(m.swing / m.B + .05f, .62f), low = -(m.swing / m.B + .1f);
+	m.block(green, CAST);
+	m.head(green);
+	// A cover of pressed steel over the rockers, which two nuts hold.
+	m.slim_cover(green, .5f, f + .15f, t - .15f);
+	const float top = m.cam_y() + .36f;
+	for (float x : { m.at(1) - .57f, m.at(2) + .57f }) {
+		m.can(STEEL, { x, top - .02f, 0 }, { x, top + .06f, 0 }, .16f, .02f);
+		m.can(STEEL, { x, top + .05f, 0 }, { x, top + .24f, 0 }, .09f, .02f, 6);
+	}
+	m.oil_cap(STEEL, t - .5f, top, 0);
+	for (int i = 0; i < 5; i++)
+		for (float s : { -1.0f, 1.0f })
+			m.bolt({ f + .2f + (t - f - .4f) * i / 4, y + .95f, s * .57f }, { 0, 1, 0 }, .07f);
+
+	// The gearbox is where others have their oil pan, with ribs all around and the axle behind it.
+	const float deep = low - 1.15f, axle_y = low - .45f, axle_z = 1.75f;
+	m.slab(CAST, { { -.4f, -w - .12f }, { -.4f, w + .12f }, { low * .8f, w + .45f }, { deep + .25f, w + .4f }, { deep, w + .15f }, { deep, -w - .05f }, { deep + .25f, -w - .3f }, { low * .8f, -w - .3f } }, f + .04f, t - .02f, .05f, { low, 0 });
+	for (int i = 0; i < 7; i++) {
+		const float x = f + .35f + (t - f - .7f) * i / 6;
+		m.box(CAST, x - .03f, x + .03f, deep + .2f, -.45f, -w - .36f, -w - .2f, .02f, .01f);
+		m.box(CAST, x - .03f, x + .03f, deep - .06f, deep + .05f, -w, w, .02f, .01f);
+	}
+	m.can(CAST, { -.75f, axle_y, axle_z }, { .75f, axle_y, axle_z }, .72f, .12f, 36);
+	m.box(CAST, -.7f, .7f, axle_y - .5f, axle_y + .55f, w, axle_z, .1f, .04f);
+	for (float s : { -1.0f, 1.0f }) {
+		m.can(CAST, { s * .75f, axle_y, axle_z }, { s * 1.0f, axle_y, axle_z }, .42f, .04f);
+		m.can(STEEL, { s * 1.0f, axle_y, axle_z }, { s * 1.2f, axle_y, axle_z }, .22f, .02f);
+		m.can(RUBBER, { s * 1.2f, axle_y, axle_z }, { s * 1.5f, axle_y, axle_z }, .34f, .06f);
+		m.can(STEEL, { s * 1.5f, axle_y, axle_z }, { s * 2.3f, axle_y, axle_z }, .13f, .02f, 20);
+	}
+	m.bolt({ -.9f, deep + .3f, -w - .28f }, { 0, 0, -1 }, .1f);
+	// The clutch and the straight gears down to the gearbox are under one cover at the end.
+	Line cover;
+	for (int i = 0; i <= 12; i++) {
+		const float a = PI * i / 12;
+		cover.push_back({ .1f + sinf(a) * 1.25f, -cosf(a) * 1.25f });
+	}
+	for (int i = 0; i <= 8; i++) {
+		const float a = PI * i / 8;
+		cover.push_back({ low - .45f - sinf(a) * .75f, cosf(a) * .85f });
+	}
+	m.slab(CAST, cover, t - .02f, t + .42f, .07f, { -.4f, 0 });
+	m.can(CAST, { t + .4f, .1f, 0 }, { t + .72f, .1f, 0 }, 1.02f, .12f, 40);
+	m.can(CAST, { t + .7f, .1f, 0 }, { t + .85f, .1f, 0 }, .36f, .05f);
+	for (int i = 0; i < 9; i++) {
+		const float a = 2 * PI * i / 9 + .2f;
+		m.bolt({ t + .72f, .1f + cosf(a) * .88f, sinf(a) * .88f }, { 1, 0, 0 }, .05f);
+	}
+	m.can(IRON, { t - 1.55f, .35f, -w - .42f }, { t + .02f, .35f, -w - .42f }, .37f, .05f); // The starter
+
+	// The chain to the camshaft is under a small cover, and the fan is in front of the water pump.
+	Line chain;
+	for (int i = 0; i <= 8; i++) {
+		const float a = PI * i / 8;
+		chain.push_back({ -sinf(a) * .62f, -cosf(a) * .62f });
+	}
+	for (int i = 0; i <= 8; i++) {
+		const float a = PI * i / 8;
+		chain.push_back({ y * .5f + sinf(a) * .48f, .15f + cosf(a) * .5f });
+	}
+	m.slab(green, chain, f - .17f, f, .04f, { .4f, 0 });
+	const float at = m.body.pulley_x / m.B, fy = y * .86f, dy = y * .82f, dz = -1.4f;
+	const std::vector<Maker::Wheel> wheels{ { 0, 0, .57f }, { fy, 0, .4f }, { dy, dz, .32f } };
+	m.belt(wheels, at, .13f);
+	m.pulley(wheels[1], at, .17f, 1.4f, green);
+	m.pulley(wheels[2], at, .17f, 1.8f, PLASTIC);
+	m.can(green, { at + .05f, fy, 0 }, { f, fy, 0 }, .3f);
+	fan(m, fy, 0, 1.35f, 6, 1.4f, yellow);
+	m.can(PLASTIC, { at + .15f, dy, dz }, { at + 1.95f, dy, dz }, .4f, .05f); // The dynamo
+	m.can(CAST, { at + .13f, dy, dz }, { at + .3f, dy, dz }, .42f, .03f);
+	m.can(CAST, { at + 1.85f, dy, dz }, { at + 2.0f, dy, dz }, .41f, .03f);
+	for (float x : { at + .3f, at + 1.75f })
+		m.box(green, x, x + .1f, dy - .55f, dy - .3f, dz + .05f, -.5f, .02f, .01f);
+	// Water leaves the head above the fan.
+	m.can(green, { f + .32f, y + .9f, 0 }, { f + .32f, y + 1.12f, 0 }, .27f, .04f);
+	m.pipe(CAST, { { { f + .32f, y + 1.08f, 0 }, .2f }, { { f + .28f, y + 1.32f, 0 }, .21f }, { { f + .05f, y + 1.45f, -.05f }, .19f }, { { f - .2f, y + 1.45f, -.1f }, .18f } }, 18);
+	m.clamp({ f - .3f, y + 1.45f, -.12f }, X, .19f);
+	m.pipe(RUBBER, { { { f - .25f, y + 1.45f, -.12f }, .19f }, { { f - .6f, y + 1.45f, -.2f }, .19f }, { { f - .95f, y + 1.38f, -.45f }, .19f } }, 18);
+
+	// The plugs lean out of the front of the head. The distributor stands between them, with its coil on the dynamo.
+	const V3 foot{ .45f, y * .42f, -w - .02f }, lean = unit({ 0, .72f, -.7f });
+	m.distributor(foot, lean);
+	m.can(CAST, foot - lean * .3f, foot + lean * .05f, .16f);
+	const V3 cap = foot + lean * .72f, out = unit({ 0, .45f, -.9f });
+	for (size_t i = 0; i < m.count(); i++) {
+		const V3 plug{ m.at(i) + (i % 2 ? -.1f : .1f), y + .42f, -.7f };
+		m.can(STEEL, plug, plug + out * .16f, .12f, .02f, 6);
+		m.can(WHITE, plug + out * .14f, plug + out * .4f, .065f, .02f, 14);
+		m.can(PLASTIC, plug + out * .34f, plug + out * .6f, .09f, .02f, 14);
+		const V3 end = plug + out * .6f, in = cap + V3{ (float(i) - 1.5f) * .11f, .02f, .05f };
+		m.pipe(RUBBER, { { end, .04f }, { end + out * .22f + V3{ 0, -.05f, 0 }, .04f }, { (end + in) * .5f + V3{ 0, -.05f, -.38f }, .04f }, { in + lean * .35f, .04f }, { in, .04f } }, 8);
+	}
+	const V3 coil{ at + .75f, dy + .57f, dz };
+	m.can(ALLOY, coil, coil + X * .85f, .2f, .04f);
+	m.can(PLASTIC, coil + X * .85f, coil + X * 1.02f, .18f, .04f);
+	m.pipe(RUBBER, { { coil + X * 1.02f, .04f }, { coil + V3{ 1.4f, .05f, -.05f }, .04f }, { cap + lean * .4f, .04f }, { cap, .04f } }, 8);
+	// The oil filter hangs across the front, and the dipstick is next to it.
+	const V3 filter{ t - 1.05f, y * .62f, -.62f };
+	m.can(green, filter, filter + V3{ 0, .02f, -.3f }, .34f, .04f);
+	m.can(blue, filter + V3{ 0, .02f, -.28f }, filter + V3{ 0, -.05f, -1.35f }, .38f, .1f);
+	m.can(STEEL, filter + V3{ 0, -.05f, -1.34f }, filter + V3{ 0, -.055f, -1.42f }, .1f, .01f, 6);
+	const V3 stick{ -.35f, y - .15f, -.95f };
+	m.pipe(STEEL, { { { -.35f, .4f, -w + .05f }, .03f }, { { -.35f, y * .5f, -w - .12f }, .03f }, { stick, .03f } }, 8);
+	std::vector<Knot> ring;
+	for (int i = 0; i <= 12; i++)
+		ring.push_back({ stick + V3{ sinf(2 * PI * i / 12) * .09f, .09f - cosf(2 * PI * i / 12) * .09f, 0 }, .022f });
+	m.pipe(STEEL, ring, 8);
+
+	// Two cylinders share each intake port, and a pipe joins the two sides.
+	const float port = y + .42f, cz = 1.62f, cy = port + .22f;
+	for (float s : { -1.0f, 1.0f }) {
+		const float x = s * (m.at(3) + m.at(2)) / 2;
+		m.box(CAST, x - .36f, x + .36f, port - .24f, port + .27f, .7f, .82f, .09f, .02f);
+		m.pipe(CAST, { { { x, port, .76f }, .25f }, { { x, port + .08f, 1.0f }, .26f }, { { x, cy, 1.32f }, .28f } }, 20);
+		m.box(CAST, x - .4f, x + .4f, cy - .3f, cy + .3f, 1.3f, 1.37f, .1f, .015f);
+		// An SU: the bell on top holds a piston that the air lifts.
+		m.can(CAST, { x, cy, 1.37f }, { x, cy, 2.08f }, .31f, .03f);
+		m.box(CAST, x - .27f, x + .27f, cy - .42f, cy + .3f, cz - .27f, cz + .27f, .08f, .03f);
+		m.turned(ALLOY, { x, cy + .26f, cz }, { x, cy + 1.6f, cz }, { { 0, 0 }, { .4f, 0 }, { .42f, .03f }, { .42f, .1f }, { .38f, .13f }, { .38f, .42f }, { .33f, .52f }, { .17f, .6f }, { .14f, .66f }, { .14f, 1.1f }, { .12f, 1.13f }, { 0, 1.13f } }, 32);
+		m.can(BRASS, { x, cy + 1.38f, cz }, { x, cy + 1.5f, cz }, .11f, .02f, 6);
+		m.can(BRASS, { x, cy - .4f, cz }, { x, cy - .68f, cz }, .09f, .02f, 6);
+		// The room with its float, and the pipe with petrol.
+		const float fx = x + .56f;
+		m.can(CAST, { fx, cy - .45f, cz }, { fx, cy + .3f, cz }, .25f, .04f);
+		m.can(ALLOY, { fx, cy + .3f, cz }, { fx, cy + .4f, cz }, .27f, .03f);
+		m.box(CAST, x, fx, cy - .42f, cy - .28f, cz - .08f, cz + .08f, .03f, .01f);
+		m.can(BRASS, { fx, cy + .4f, cz }, { fx, cy + .5f, cz }, .07f, .01f, 6);
+		// A short flare instead of an air filter.
+		m.turned(ALLOY, { x, cy, 2.06f }, { x, cy, 3.0f }, { { .3f, 0 }, { .3f, .25f }, { .34f, .38f }, { .45f, .47f }, { .5f, .48f }, { .43f, .46f }, { .28f, .3f }, { .27f, .1f }, { 0, .1f } }, 32);
+	}
+	const float ix = (m.at(3) + m.at(2)) / 2;
+	m.pipe(CAST, { { { -ix, port + .1f, 1.08f }, .13f }, { { 0, port + .12f, 1.08f }, .13f }, { { ix, port + .1f, 1.08f }, .13f } }, 14);
+	m.pipe(RUBBER, { { { ix + .56f, cy + .48f, cz }, .045f }, { { ix + .3f, cy + .75f, cz - .5f }, .045f }, { { 0, cy + .7f, cz - .55f }, .045f }, { { -ix + .4f, cy + .7f, cz - .45f }, .045f }, { { -ix + .56f, cy + .48f, cz }, .045f } }, 8);
+	m.can(STEEL, { -ix - .45f, cy - .12f, 1.46f }, { ix + .45f, cy - .12f, 1.46f }, .035f, .005f, 10); // Opens both throttles.
+
+	// Three pipes under them: one for each end, and one for the two cylinders in the middle.
+	const V3 join{ .1f, low - .1f, 2.75f };
+	for (int i = 0; i < 3; i++) {
+		const float s = float(i - 1), x = s * (m.at(3) + .12f);
+		m.box(STEEL, x - .27f, x + .27f, port - .3f, port + .14f, .7f, .79f, .08f, .01f);
+		m.pipe(HOT_STEEL, { { { x, port - .08f, .76f }, .2f }, { { x, port - .16f, 1.05f }, .2f }, { { x * .96f, port - .6f, 1.32f }, .2f }, { { x * .7f, y * .5f, 1.6f + .08f * fabsf(s) }, .2f }, { { join.x + s * .3f, .1f, 2.3f }, .2f }, { join + V3{ s * .2f, .25f, -.12f }, .2f } }, 18);
+	}
+	m.pipe(HOT_STEEL, { { join + V3{ 0, .3f, -.14f }, .36f }, { join, .36f }, { join + V3{ 0, -.35f, .2f }, .25f }, { join + V3{ 0, -.75f, .6f }, .25f }, { join + V3{ 0, -.85f, 1.3f }, .25f } }, 20);
+}
+
 void scoop(Maker &m, float x, float y, float z) {
 	m.box(CAST, x - .55f, x + .55f, y, y + .25f, z - .6f, z + .6f, .08f, .03f);
 	m.slab(ALLOY, { { y + .25f, z - .62f }, { y + .8f, z - .72f }, { y + .95f, z - .6f }, { y + .95f, z + .6f }, { y + .8f, z + .72f }, { y + .25f, z + .62f } }, x - .75f, x + .5f, .05f, { y + .6f, z });
@@ -1730,7 +1879,7 @@ EngineBody make_body(const EngineSpec &spec) {
 		{ "subaru_impreza_wrx", impreza }, { "mitsubishi_lancer_evo", evo }, { "lancia_stratos", stratos }, { "toyota_celica_gt_four", celica },
 		{ "toyota_mr2_turbo", mr2 }, { "porsche_944", transaxle }, { "red_bull_rb1", formula }, { "jeep_willys", willys },
 		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia },
+		{ "nissan_200sx", silvia }, { "mini_cooper_s", mini },
 	};
 	const auto found = all.find(spec.name);
 	if (m.body.layout.star)
