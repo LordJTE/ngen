@@ -24,7 +24,7 @@ CarState car_state_from(const Powertrain &train, float speed, float slip, float 
 	s.pull = s.ratio > 0 ? float(train.wheel_nm / (drive.clutch_nm * double(s.ratio))) * (s.place < 0 ? -1.0f : 1.0f) : 0.0f;
 	s.slip = slip;
 	s.seat = seat;
-	s.racing = drive.max_rpm > 11000;
+	s.racing = drive.straight_gears || drive.max_rpm > 11000;
 	return s;
 }
 
