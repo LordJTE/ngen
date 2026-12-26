@@ -55,6 +55,7 @@ void NgenEngine::_ready() {
 	ERR_FAIL_COND_MSG(!sim, "Ngen: can't start");
 	set_recordings(recordings);
 	set_turbo_sound(turbo_sound);
+	set_screamer(screamer);
 	set_tyre_sound(tyre_sound);
 	set_gear_sound(gear_sound);
 	set_wind_sound(wind_sound);
@@ -152,6 +153,12 @@ void NgenEngine::set_turbo_sound(double loudness) {
 	turbo_sound = std::clamp(loudness, 0.0, 1.0);
 	if (sim)
 		esim_set_turbo_sound(sim.get(), float(turbo_sound));
+}
+
+void NgenEngine::set_screamer(double loudness) {
+	screamer = std::clamp(loudness, 0.0, 1.0);
+	if (sim)
+		esim_set_screamer(sim.get(), float(screamer));
 }
 
 void NgenEngine::set_place(int where) {
@@ -275,6 +282,7 @@ void NgenEngine::_bind_methods() {
 	NGEN_BIND(place, Variant::INT, "place", PROPERTY_HINT_ENUM, "Street,Parking garage,Tunnel")
 	NGEN_SHARE(recordings)
 	NGEN_SHARE(turbo_sound)
+	NGEN_SHARE(screamer)
 	NGEN_SHARE(tyre_sound)
 	NGEN_SHARE(gear_sound)
 	NGEN_SHARE(wind_sound)

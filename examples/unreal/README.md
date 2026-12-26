@@ -54,6 +54,7 @@ or `--json` in place of `--preset`.
   their makers in your game: they are in the plugin's `ThirdParty/ngen/LICENSE`.
 - `Rpm`, `CurrentGear`, `BoostBar` and `ExhaustFlash` are for the gauges and flames.
 - **Turbo Sound** is how loud the turbo whistles and lets its air out. 0 switches that off.
+- **Screamer** gives a turbo engine a screamer pipe, which roars under full boost. 0, the usual, is without one.
 - **Tyre Sound** and **Gear Sound** do the same for those. Set them to 0 if your game has its own. For
   squealing tyres, set **Tyre Slip** on every tick: from about 0.9 they start, and above 1 they slide.
 - **Wind Sound** is the wind around the car, and off until you turn it up.

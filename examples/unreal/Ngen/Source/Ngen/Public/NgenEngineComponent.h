@@ -51,6 +51,9 @@ public:
 	/** How loud the turbo is beside the engine: its whistle, and the air it lets out. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float TurboSound = 0.6f;
+	/** A screamer pipe: how loud the wastegate roars under full boost. 0 is without one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
+	float Screamer = 0;
 	/** How loud the tyres are. 0 if your game has its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float TyreSound = 0.6f;

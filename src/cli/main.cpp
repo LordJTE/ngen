@@ -51,6 +51,7 @@ What to do:
   --place <street|garage|tunnel>  where the car is, with the recordings
   --recordings <0..1>    how much of them is heard, usually all
   --turbo <0..1>         how loud the turbo is beside the engine, usually 0. The games start with 0.6
+  --screamer <0..1>      how loud the screamer pipe of a turbo is, usually 0, which is without one
   --stereo               a WAV with a left and a right ear, in the realistic sounds
   --seat <0..1>          0 listens behind the car, 1 in the driver's seat
   --rate <Hz>            of the WAV, usually 48000
@@ -109,7 +110,7 @@ struct Drive {
 
 // The starter, idle, a pull with a load to the limiter, a moment on it, and off the gas.
 template <class Voice>
-static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, float turbo, bool stereo) {
+static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, float turbo, float screamer, bool stereo) {
 	Drive out;
 	const DenormalGuard guard;
 	Powertrain train(spec);
@@ -148,8 +149,10 @@ static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &c
 			out.right.resize(out.sound.size());
 		float *right = stereo ? out.right.data() + from : nullptr;
 		play_towards(engine, now, controls_from(train.engine, seat), out.sound.data() + from, int(until - written), loud, right);
-		if (turbo > 0)
-			whistle.add(turbo_state_from(train.engine, seat), turbo, float(rate), out.sound.data() + from, int(until - written), right);
+		TurboState blows = turbo_state_from(train.engine, seat);
+		blows.screamer = screamer;
+		if (turbo > 0 || screamer > 0)
+			whistle.add(blows, turbo, float(rate), out.sound.data() + from, int(until - written), right);
 		written = until;
 	}
 	out.busy = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() * rate / double(written);
@@ -158,7 +161,7 @@ static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &c
 	return out;
 }
 
-static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, Sound sound, float recordings = 1, float turbo = 0, bool stereo = false, Place place = Place::Street) {
+static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, Sound sound, float recordings = 1, float turbo = 0, bool stereo = false, Place place = Place::Street, float screamer = 0) {
 	Drive out;
 	if (sound != Sound::Gunkride) {
 		RealVoice voice;
@@ -166,14 +169,14 @@ static Drive drive(const EngineSpec &spec, const CfdCurve &curve, TorqueMode mod
 		voice.recordings = recordings;
 		voice.where = place;
 		if (voice.load(spec, float(rate))) {
-			out = drive_with(voice, spec, curve, mode, rate, seat, turbo, stereo);
+			out = drive_with(voice, spec, curve, mode, rate, seat, turbo, screamer, stereo);
 			out.bangs = voice.gas.bangs;
 			return out;
 		}
 	} else {
 		live::Engine engine;
 		if (engine.load(make_recipe(spec), float(rate))) {
-			out = drive_with(engine, spec, curve, mode, rate, seat, turbo, stereo);
+			out = drive_with(engine, spec, curve, mode, rate, seat, turbo, screamer, stereo);
 			out.bangs = engine.bangs;
 			return out;
 		}
@@ -317,7 +320,7 @@ int main(int count, char **words) {
 	Sound sound = Sound::Gunkride;
 	bool print_recipe = false, loudness = false, sweep = false;
 	TorqueMode mode = TorqueMode::Cfd;
-	double throttle = 1, seat = 0, recordings = 1, turbo = 0, rate = 48000, fit_hp = 0;
+	double throttle = 1, seat = 0, recordings = 1, turbo = 0, screamer = 0, rate = 48000, fit_hp = 0;
 	bool stereo = false;
 	Place place = Place::Street;
 	DynoTarget fit;
@@ -377,6 +380,8 @@ int main(int count, char **words) {
 			fine = text(zip_path);
 		} else if (word == "--turbo") {
 			fine = number(turbo, 0, 1);
+		} else if (word == "--screamer") {
+			fine = number(screamer, 0, 1);
 		} else if (word == "--recordings") {
 			fine = number(recordings, 0, 1);
 		} else if (word == "--preset") {
@@ -500,7 +505,7 @@ int main(int count, char **words) {
 		fprintf(stderr, "%s, %.2f litres: %.0f Nm at %.0f rpm, %.0f hp at %.0f rpm\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm, hp.power_hp, hp.rpm);
 	}
 	if (!wav_path.empty()) {
-		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound, float(recordings), float(turbo), stereo, place);
+		const Drive played = drive(spec, curve, mode, int(rate), float(seat), sound, float(recordings), float(turbo), stereo, place, float(screamer));
 		const SoundStats s = look_at(played.sound, int(rate));
 		if (played.broken || s.strange > 0)
 			return fail("the live engine broke, so there is no sound");

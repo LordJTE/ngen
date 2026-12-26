@@ -102,6 +102,7 @@ bool StudioApp::start(bool silent, std::string &why) {
 	esim_set_recordings(sim, recordings);
 	esim_set_place(sim, esim_place_t(place));
 	esim_set_turbo_sound(sim, turbo);
+	esim_set_screamer(sim, screamer);
 	esim_set_tyre_sound(sim, tyres);
 	esim_set_gear_sound(sim, gears);
 	esim_set_wind_sound(sim, wind);
@@ -396,7 +397,7 @@ void StudioApp::save() const {
 		return;
 	std::ofstream file(path);
 	// Until the engine of one's own is there another one plays, and that isn't what was chosen.
-	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown }, { "theme", theme->key }, { "panels", panels } }.dump(1);
+	file << nlohmann::json{ { "engine", restoring ? OWN : name }, { "plan", nlohmann::json::parse(to_json(plan)) }, { "built", ever_built ? nlohmann::json::parse(to_json(built_plan)) : nlohmann::json() }, { "parts", restoring ? kept : values }, { "sound", sound }, { "recordings", recordings }, { "place", place }, { "turbo", turbo }, { "screamer", screamer }, { "tyres", tyres }, { "gears", gears }, { "wind", wind }, { "inside", inside }, { "automatic", automatic }, { "volume", volume }, { "pace", pace }, { "view", view.shown }, { "theme", theme->key }, { "panels", panels } }.dump(1);
 }
 
 void StudioApp::load_saved() {
@@ -436,6 +437,7 @@ void StudioApp::load_saved() {
 		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
 		place = std::clamp(saved.value("place", place), 0, 2);
 		turbo = std::clamp(saved.value("turbo", turbo), 0.0f, 1.0f);
+		screamer = std::clamp(saved.value("screamer", screamer), 0.0f, 1.0f);
 		// They had one slider together before.
 		tyres = std::clamp(saved.value("tyres", saved.value("car", tyres)), 0.0f, 1.0f);
 		gears = std::clamp(saved.value("gears", saved.value("car", gears)), 0.0f, 1.0f);
@@ -707,6 +709,8 @@ void StudioApp::sound_tab() {
 		esim_set_recordings(sim, recordings);
 	if (built.turbo.boost_bar > 0 && share(built.turbo.kind == Charger::Turbo ? "Turbo sound" : "Supercharger sound", built.turbo.kind == Charger::Turbo ? "turbo" : "charger", turbo))
 		esim_set_turbo_sound(sim, turbo);
+	if (built.turbo.boost_bar > 0 && built.turbo.kind == Charger::Turbo && share("Screamer pipe", "screamer", screamer))
+		esim_set_screamer(sim, screamer);
 	if (share("Tyres", "tyres", tyres))
 		esim_set_tyre_sound(sim, tyres);
 	if (share("Gears", "gears", gears))

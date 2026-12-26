@@ -172,7 +172,7 @@ h1{display:none}
 <section id="tune" role="tabpanel" aria-labelledby="tab-tune" hidden>
 <div id="themes" role="group" aria-label="Colours" data-tip="theme"><span class="what">Colours</span><b></b><div></div></div>
 <div class="sliders"><label for="panels" data-tip="panels"><span class="what">Panels</span><b></b><input id="panels" type="range" min="0" max="1" step="0.01"></label></div>
-<div id="mix" class="sliders"><label for="turbo" data-tip="turbo"><span id="charger" class="what">Turbo sound</span><b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="tyres" data-tip="tyres"><span class="what">Tyres</span><b></b><input id="tyres" type="range" min="0" max="1" step="0.01"></label><label for="gears" data-tip="gears"><span class="what">Gears</span><b></b><input id="gears" type="range" min="0" max="1" step="0.01"></label><label for="wind" data-tip="wind"><span class="what">Wind</span><b></b><input id="wind" type="range" min="0" max="1" step="0.01"></label><label for="place" data-tip="place"><span class="what">Place</span><select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings" data-tip="recordings"><span class="what">Real recordings</span><b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
+<div id="mix" class="sliders"><label for="turbo" data-tip="turbo"><span id="charger" class="what">Turbo sound</span><b></b><input id="turbo" type="range" min="0" max="1" step="0.01"></label><label for="screamer" data-tip="screamer"><span class="what">Screamer pipe</span><b></b><input id="screamer" type="range" min="0" max="1" step="0.01"></label><label for="tyres" data-tip="tyres"><span class="what">Tyres</span><b></b><input id="tyres" type="range" min="0" max="1" step="0.01"></label><label for="gears" data-tip="gears"><span class="what">Gears</span><b></b><input id="gears" type="range" min="0" max="1" step="0.01"></label><label for="wind" data-tip="wind"><span class="what">Wind</span><b></b><input id="wind" type="range" min="0" max="1" step="0.01"></label><label for="place" data-tip="place"><span class="what">Place</span><select id="place"><option value="0">Street</option><option value="1">Parking garage</option><option value="2">Tunnel</option></select></label><label for="recordings" data-tip="recordings"><span class="what">Real recordings</span><b></b><input id="recordings" type="range" min="0" max="1" step="0.01"></label></div>
 <div id="plan" class="sliders" hidden></div>
 <button type="button" id="build" hidden>BUILD</button>
 <div class="row"><button type="button" id="sounds" data-tip="download"><span>Download sounds</span></button></div>
@@ -212,7 +212,7 @@ const MASS = { boss: 8000, red_bull_rb1: 650, jeep_willys: 1050, lancia_stratos:
 const curves = JSON.parse($('curves').textContent);
 
 // --- Remembered on this device
-let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 1, recordings: 1, turbo: 0.6, tyres: 0.6, gears: 0.6, wind: 0, place: 0 };
+let saved = { name: 'subaru_impreza_wrx', tunes: {}, automatic: true, seat: false, sound: 1, recordings: 1, turbo: 0.6, screamer: 0, tyres: 0.6, gears: 0.6, wind: 0, place: 0 };
 // Sound 0 is that of the game Gunkride. It is only for the game, so it can't be picked here.
 const SOUNDS = { 1: 'realistic', 2: 'real recordings' };
 try { saved = { ...saved, ...JSON.parse(localStorage.getItem('ngen')) }; } catch {}
@@ -332,7 +332,7 @@ function toggles() {
 	$('seat').setAttribute('aria-pressed', saved.seat);
 	$('sound').setAttribute('aria-pressed', saved.sound == 2);
 	$('sound').textContent = 'Sound: ' + SOUNDS[saved.sound];
-	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['tyres', true], ['gears', true], ['wind', true], ['recordings', saved.sound == 2]]) {
+	for (const [id, fits] of [['turbo', presets[saved.name]?.turbo.boost_bar > 0], ['screamer', presets[saved.name]?.turbo.boost_bar > 0 && (presets[saved.name].turbo.kind ?? 'turbo') == 'turbo'], ['tyres', true], ['gears', true], ['wind', true], ['recordings', saved.sound == 2]]) {
 		$(id).parentNode.hidden = !fits;
 		$(id).value = saved[id];
 		$(id).parentNode.querySelector('b').textContent = saved[id] > 0 ? Math.round(saved[id] * 100) + '%' : 'off';
@@ -390,7 +390,7 @@ for (const t of THEMES) {
 }
 $('panels').oninput = e => { saved.panels = { ...saved.panels, [theme.key]: +e.target.value }; wear(theme.key, saved.panels); save(); dots(); };
 dots();
-for (const id of ['turbo', 'tyres', 'gears', 'wind', 'recordings'])
+for (const id of ['turbo', 'screamer', 'tyres', 'gears', 'wind', 'recordings'])
 	$(id).oninput = e => { saved[id] = +e.target.value; save(); toggles(); player.ask(id, { share: saved[id] }); };
 $('key').onclick = () => {
 	const stopped = look && look[10];
@@ -1083,7 +1083,7 @@ addEventListener('pointerdown', () => { if (speaker && speaker.state != 'running
 	({ rate } = await player.ask('pick', { spec: presets.own?.block.fires.length > 10 ? presets.own : presets.red_bull_rb1 }));
 	await player.ask('place', { place: saved.place });
 	await player.ask('sound', { sound: saved.sound });
-	for (const id of ['turbo', 'tyres', 'gears', 'wind', 'recordings']) await player.ask(id, { share: saved[id] });
+	for (const id of ['turbo', 'screamer', 'tyres', 'gears', 'wind', 'recordings']) await player.ask(id, { share: saved[id] });
 	toggles();
 	planner();
 	sliders();
