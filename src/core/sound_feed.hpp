@@ -23,6 +23,8 @@ inline live::Controls controls_from(const CarEngine &engine, float seat) {
 	c.misfire = float(engine.misfire_rate);
 	c.cranking = engine.cranking;
 	c.antilag = engine.antilag_active;
+	if (engine.turbo.has_turbo && !engine.turbo.belt())
+		c.spin = float(engine.turbo.spin), c.wasted = float(engine.turbo.wasted);
 	return c;
 }
 

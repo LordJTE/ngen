@@ -108,6 +108,11 @@ struct Drive {
 	int bangs = 0;
 };
 
+// Gunkride's sound knows nothing of its turbo.
+static void start_beats(live::Engine &) {}
+static TurboBeats beats_of(const live::Engine &) { return {}; }
+static void start_beats(RealVoice &voice) { voice.start_beats(); }
+
 // The starter, idle, a pull with a load to the limiter, a moment on it, and off the gas.
 template <class Voice>
 static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &curve, TorqueMode mode, int rate, float seat, float turbo, float screamer, bool stereo) {
@@ -148,11 +153,12 @@ static Drive drive_with(Voice &engine, const EngineSpec &spec, const CfdCurve &c
 		if (stereo)
 			out.right.resize(out.sound.size());
 		float *right = stereo ? out.right.data() + from : nullptr;
+		start_beats(engine);
 		play_towards(engine, now, controls_from(train.engine, seat), out.sound.data() + from, int(until - written), loud, right);
 		TurboState blows = turbo_state_from(train.engine, seat);
 		blows.screamer = screamer;
 		if (turbo > 0 || screamer > 0)
-			whistle.add(blows, turbo, float(rate), out.sound.data() + from, int(until - written), right);
+			whistle.add(blows, turbo, float(rate), out.sound.data() + from, int(until - written), right, beats_of(engine));
 		written = until;
 	}
 	out.busy = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() * rate / double(written);

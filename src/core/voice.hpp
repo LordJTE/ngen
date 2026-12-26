@@ -6,8 +6,13 @@
 #include "real_voice.hpp"
 #include "sound_feed.hpp"
 #include "topology.hpp"
+#include "turbo_sound.hpp"
 
 namespace ngen {
+
+inline TurboBeats beats_of(const RealVoice &voice) {
+	return { voice.beat.data(), voice.breath.data(), int(voice.beat.size()) };
+}
 
 // Real is more like a real car, and Recorded is that one played through recordings of a real pipe and street.
 enum class Sound { Gunkride, Real, Recorded };
@@ -34,11 +39,14 @@ struct Voice {
 		return (spec.voice.real_top > 0 || calibrate_real(spec)) && real->load(spec, rate);
 	}
 	void towards(live::Controls &now, const live::Controls &wanted, float *out, int count, float &loud, float *right = nullptr) {
-		if (real)
+		if (real) {
+			real->start_beats();
 			play_towards(*real, now, wanted, out, count, loud, right);
-		else
+		} else
 			play_towards(*old, now, wanted, out, count, loud, right);
 	}
+	// What its turbo felt meanwhile.
+	TurboBeats beats() const { return real ? beats_of(*real) : TurboBeats(); }
 	bool broken() const { return real ? real->broken : old->broken; }
 	const live::Engine &gas() const { return real ? real->gas : *old; }
 };

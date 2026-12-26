@@ -1,5 +1,5 @@
 // The turbo or supercharger, beside the engine: the whine of one on a belt, or the whistle of its shaft, the air that it lets out when the gas closes, and
-// the flutter of a turbo without a valve for that. It hears nothing of the engine and never changes it.
+// the flutter of a turbo without a valve for that. It feels the bangs of the engine, but never changes it.
 #pragma once
 #include <cstdint>
 
@@ -23,11 +23,18 @@ struct TurboState {
 };
 TurboState turbo_state_from(const CarEngine &engine, float seat);
 
+// What the engine did to the wheels in each sample. Only the realistic sounds know it.
+struct TurboBeats {
+	const float *wheel = nullptr;  // How much harder than usual the gas pushes the hot one: 0 is as usual, -1 not at all.
+	const float *breath = nullptr; // How much air the cold one takes in, where 1 is about the most.
+	int count = 0;
+};
+
 class TurboSound {
 public:
 	static constexpr float USUAL = 0.6f;
 	// Adds it to what the engine plays. Loud goes from 0 to 1. With right, out is the left ear.
-	void add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right = nullptr);
+	void add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right = nullptr, const TurboBeats &beats = {});
 
 private:
 	// Lets through what is around one pitch.
@@ -41,6 +48,8 @@ private:
 	float vented = 0, age = 0, held = 1, puff_loud = 1, blown = 0, blow = 0, waver = 0; // Of the flutter.
 	bool chatters = false;
 	uint32_t vents = 0;
+	float sway = 0; // How far the last bangs have sped up the shaft.
+	Band gulp, mouth;
 	Band rush, air, throat, deep, middle, sharp;
 	float wasted = 0, flicker = 0, screamer = 0; // Of the screamer pipe.
 	float load = 0, wobble = 0;

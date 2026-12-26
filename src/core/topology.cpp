@@ -284,6 +284,10 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 			d.intake_later = std::min(d.intake_later, -15.0);
 		}
 	}
+	// The realistic sounds have the wheels of a turbo in their pipes. The dyno does without: its numbers are fitted that way.
+	const bool wheels = lucky && spec.turbo.boost_bar > 0 && spec.turbo.kind == Charger::Turbo;
+	std::vector<double> kelvins; // Of every room so far.
+	int mouths = 0, charged = -1;
 	std::string out;
 	std::istringstream lines(make_recipe(spec));
 	std::string line;
@@ -300,6 +304,12 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 			return value;
 		};
 		auto scale = [&](size_t i, double by) { words[i] = text_of(number(i) * by); };
+		if ((words[0] == "vol" || words[0] == "air" || words[0] == "case") && words.size() >= 3) {
+			if (words[0] == "air" && number(1) > 1e5)
+				charged = int(kelvins.size());
+			kelvins.push_back(number(2));
+		}
+		mouths += words[0] == "out";
 		if (words[0] == "valves" && words.size() >= 7) {
 			const double both = number(4) - number(1), cut = std::max(both, 0.0) * (1 - d.overlap) / 2;
 			words[1] = text_of(number(1) + cut);
@@ -322,6 +332,12 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 			scale(1, d.flow);
 		} else if (words[0] == "pipe" && words.size() >= 3) {
 			scale(2, d.flow);
+		} else if (wheels && words[0] == "gap" && words.size() >= 5 && words[3] == words[4] && kelvins.at(size_t(number(1))) >= HOT && kelvins.at(size_t(number(2))) < HOT) {
+			// The hot wheel. The game's is so wide that no bang notices it, and the dyno's even more. This much is what a
+			// turbo of that size lets through: enough pressure in front of it for the work that it has to do.
+			words[0] = "wheel";
+			words[3] = text_of(0.6 * number(3));
+			words[4] = text_of(0.6 * number(3));
 		} else if (words[0] == "gap" && words.size() >= 5) {
 			// A closed throttle stays as tight as it was. Other gaps are always as open.
 			if (words[3] == words[4])
@@ -333,6 +349,14 @@ static std::string corrected(const EngineSpec &spec, bool lucky) {
 		for (size_t i = 0; i < words.size(); i++)
 			out += (i ? " " : "") + words[i];
 		out += '\n';
+	}
+	if (wheels && charged >= 0) {
+		// The cold wheel breathes through a filter and a snorkel.
+		const double litres = spec.litres(), grams = litres * spec.redline_rpm / 120 * 1.1 * (1 + spec.turbo.boost_bar), snorkel = std::clamp(0.17 * grams, 6.0, 200.0);
+		out += "vol " + text_of(3 * litres) + " 300 5\n";
+		out += "pipe 0.45 " + text_of(snorkel) + " 300 0.012 0 v" + std::to_string(kelvins.size()) + " o" + std::to_string(mouths) + "\n";
+		out += "out " + text_of(spec.intake.gain) + "\n";
+		out += "blower " + std::to_string(kelvins.size()) + " " + std::to_string(charged) + " " + text_of(2.5 * litres) + " " + text_of(grams) + "\n";
 	}
 	return lucky ? out : out + "luck 0 0 0\npops 0 -1\n";
 }

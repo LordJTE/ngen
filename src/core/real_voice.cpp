@@ -116,6 +116,9 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	rate = new_rate;
 	if (!gas.load(make_real_recipe(spec), rate))
 		return false;
+	turbo = spec.turbo.boost_bar > 0 && spec.turbo.kind == Charger::Turbo;
+	if (turbo)
+		beat.reserve(16384), breath.reserve(16384);
 	top = spec.voice.real_top > 0 ? float(spec.voice.real_top) : 1;
 	const float parts = std::sqrt(float(spec.voice.rattle));
 	metal = float(spec.voice.metal) * parts;
@@ -285,6 +288,12 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	live::Sources now;
 	gas.listen(wanted, now);
 	broken = gas.broken;
+	if (turbo && beat.size() < beat.capacity()) {
+		// How much harder or softer than usual the gas pushes the wheel right now.
+		const float usual = driven_mean.pass(now.driven, part_of(4, rate));
+		beat.push_back(beat_soft.pass(std::clamp((now.driven - usual) / (usual + 0.03f), -1.0f, 2.0f), part_of(1500, rate)));
+		breath.push_back(now.drawn);
+	}
 
 	// --- Pulses. The gas they run through is torn, so parts of them come early or late. Low notes hardly
 	// notice, and the higher a note is the less it stays a note.
@@ -315,17 +324,21 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	const float whirl = part_of(9, rate);
 	const float lasting = std::sqrt(std::sqrt(swell_slower.pass(swell_slow.pass(swell * swell * swell * swell, whirl), whirl)));
 	swell += 0.9f * smear * (lasting - swell);
+	// A turbo chops up the bangs, but as much gas still has to come out. So more of what is heard is an even rush.
+	const float chopped = turbo ? std::min(2 * driven_mean.now, 1.0f) : 0;
+	swell += 0.35f * chopped * (lasting - swell);
+	const float rushes = mix.torn * (1 + 0.6f * chopped);
 	const float white = noise();
 	const float over = white - rush_low.pass(white, part_of(260, rate));
 	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
 	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
-	const float torn = 2.6f * mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
+	const float torn = 2.6f * rushes * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
 	// It is a whole cloud behind the pipe, so each ear hears other parts of it.
 	float torn_side = 0;
 	if (right) {
 		const float other = side_noise(), over_side = other - side_rush_low.pass(other, part_of(260, rate));
 		const float rush_side = 1.5f * side_rush_dark.pass(side_rush_high.pass(over_side, part_of(tone, rate)), part_of(2.5f * tone, rate));
-		torn_side = 0.5f * 2.6f * mix.torn * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush_side;
+		torn_side = 0.5f * 2.6f * rushes * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush_side;
 	}
 
 	// --- Metal. It is hit as hard as the gas hits it, whatever the exhaust does. So with the pedal up

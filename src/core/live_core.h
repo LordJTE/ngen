@@ -26,6 +26,9 @@ struct Controls {
 	float misfire = 0;    // Share of the bangs that fail.
 	bool cranking = false; // The starter turns it.
 	bool antilag = false; // It fires late, into the exhaust, to keep the turbo spinning.
+	// Of a turbo whose wheels are in the pipes, see Wheel. Below 0 they are worked out from the boost.
+	float spin = -1;      // 1 is what full pressure needs.
+	float wasted = 0;     // How far its wastegate is open, 0 to about 1.
 };
 
 struct Pipe {
@@ -55,6 +58,17 @@ struct Gap {
 	float closed = 0, open = 0;
 	float gas = -1, area = 0; // How far it is open, and the pedal that this is for.
 	bool reed = false;        // Opened by the gas, and not by the pedal.
+};
+// The hot wheel of a turbo, between the exhaust of the cylinders and the pipe to the back. Only the realistic sounds have it.
+struct Wheel {
+	int a = 0, b = 0;
+	float throat = 0, gate = 0; // How much it lets through, and its wastegate with it. Square metres.
+};
+// Its cold wheel, which takes air out of one room and pushes it into another. Pulses go through it both ways.
+struct Blower {
+	int from = -1, to = -1;
+	float litres = 0, full = 1; // Of the pipes and the cooler behind it, and kilograms per second at the most.
+	float flow = 0, steady = 0, push = 0, spin = 0, wasted = 0, open = 0;
 };
 struct Mouth { float q = 0, u = 0, last = 0, press = 0, density = 1, near = 0, far = 0, area = 0, gain = 0, slow = 0, wide = 0; };
 
@@ -117,6 +131,8 @@ struct Sources {
 	float shared = 0, click = 0;    // What hits the block, and valves that land.
 	float starter = 0;              // How fast it turns the crank just now, about 1. 0 is off.
 	float omega = 0, gas = 0;       // Degrees per second, and the pedal after its lag.
+	float driven = 0;               // How hard the gas turns the hot wheel of a turbo right now. 1 is about the most.
+	float drawn = 0;                // What its cold wheel breathes right now. 1 is about the most.
 };
 
 class Engine {
@@ -160,6 +176,9 @@ private:
 	std::vector<Volume> volumes;
 	std::vector<Cylinder> cylinders;
 	std::vector<Gap> gaps;
+	std::vector<Wheel> wheels;
+	Blower blower;
+	float driven = 0;
 	std::vector<Mouth> mouths;
 	std::vector<char> breathes_in; // For listen(): which mouths belong to the intake.
 	float coast = 0, shut = 0;     // Also for listen(): share of the fuel that is cut when it coasts, and how far that is now.
@@ -189,6 +208,7 @@ private:
 	void get_ready();
 	float since_bang(const Cylinder &c) const; // Degrees since it was at the top before its bang.
 	void move_horn(Pipe &pipe);
+	void move_turbo(const Controls &wanted);
 	// Without air it leaves out what only sample() hears.
 	void step(const Controls &wanted, float *air, float &knock_shared);
 	float sample(const Controls &wanted);
