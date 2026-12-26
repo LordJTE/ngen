@@ -35,6 +35,7 @@ namespace
 		decltype(&esim_set_sound) SetSound = nullptr;
 		decltype(&esim_set_recordings) SetRecordings = nullptr;
 		decltype(&esim_set_turbo_sound) SetTurboSound = nullptr;
+		decltype(&esim_set_screamer) SetScreamer = nullptr;
 		decltype(&esim_set_tyre_sound) SetTyreSound = nullptr;
 		decltype(&esim_set_gear_sound) SetGearSound = nullptr;
 		decltype(&esim_set_wind_sound) SetWindSound = nullptr;
@@ -66,7 +67,7 @@ namespace
 				&& Find(RenderAudio, TEXT("esim_render_audio")) && Find(GetTelemetry, TEXT("esim_get_telemetry"))
 				&& Find(GetGear, TEXT("esim_get_gear")) && Find(SetSound, TEXT("esim_set_sound")) && Find(SetRecordings, TEXT("esim_set_recordings"))
 				&& Find(SetTurboSound, TEXT("esim_set_turbo_sound")) && Find(SetTyreSound, TEXT("esim_set_tyre_sound"))
-				&& Find(SetGearSound, TEXT("esim_set_gear_sound"))
+				&& Find(SetScreamer, TEXT("esim_set_screamer")) && Find(SetGearSound, TEXT("esim_set_gear_sound"))
 				&& Find(SetWindSound, TEXT("esim_set_wind_sound"))
 				&& Find(SetTyreSlip, TEXT("esim_set_tyre_slip")) && Find(SetPlace, TEXT("esim_set_place"))
 				&& Find(PresetCount, TEXT("esim_preset_count")) && Find(PresetName, TEXT("esim_preset_name"));
@@ -109,6 +110,7 @@ void UNgenEngineComponent::BeginPlay()
 	Library->SetSound(Handle, esim_sound_t(PlayingSound));
 	Library->SetRecordings(Handle, Recordings);
 	Library->SetTurboSound(Handle, TurboSound);
+	Library->SetScreamer(Handle, Screamer);
 	Library->SetTyreSound(Handle, TyreSound);
 	Library->SetGearSound(Handle, GearSound);
 	Library->SetWindSound(Handle, WindSound);
@@ -180,6 +182,7 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	}
 	Ngen()->SetRecordings(Handle, Recordings);
 	Ngen()->SetTurboSound(Handle, TurboSound);
+	Ngen()->SetScreamer(Handle, Screamer);
 	Ngen()->SetTyreSound(Handle, TyreSound);
 	Ngen()->SetGearSound(Handle, GearSound);
 	Ngen()->SetWindSound(Handle, WindSound);

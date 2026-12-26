@@ -166,7 +166,7 @@ static float car_heard(float speed, float tyres, float gears, float slip, float 
 }
 
 /* The turbo is a layer of its own: off, nothing changes, and an engine without one never hears it. */
-static float turbo_heard(const char *name, float loudness) {
+static float turbo_heard(const char *name, float loudness, float screamer) {
     esim_handle_t *with = esim_create(RATE), *without = esim_create(RATE);
     esim_controls_t c;
     float a[800], b[800], most = 0;
@@ -179,6 +179,7 @@ static float turbo_heard(const char *name, float loudness) {
     esim_load_preset(with, name);
     esim_load_preset(without, name);
     esim_set_turbo_sound(with, loudness);
+    esim_set_screamer(with, screamer);
     esim_set_turbo_sound(without, 0);
     for (i = 0; i < 240; i++) {
         c.throttle = i < 180 ? 1.0f : 0.0f;
@@ -451,9 +452,11 @@ int main(void) {
     apart = vent_heard(4, 1);
     printf("       a vent: %.3f, after another engine %.3f, after a reset %.3f\n", loud, off, apart);
     check(loud > 0.05f && off > loud / 2 && apart > loud / 2, "the turbo lets its air out right after a swap and a reset");
-    loud = turbo_heard("mitsubishi_lancer_evo", 0.6f);
+    loud = turbo_heard("mitsubishi_lancer_evo", 0.6f, 0);
     check(loud > 0.01f && loud < 0.5f, "the turbo is heard");
-    check(turbo_heard("mitsubishi_lancer_evo", 0) == 0 && turbo_heard("nissan_primera", 1) == 0, "and leaves the engine alone");
+    check(turbo_heard("mitsubishi_lancer_evo", 0, 0) == 0 && turbo_heard("nissan_primera", 1, 0) == 0, "and leaves the engine alone");
+    loud = turbo_heard("mitsubishi_lancer_evo", 0, 1);
+    check(loud > 0.05f && turbo_heard("nissan_primera", 0, 1) == 0 && turbo_heard("mercedes_c180_kompressor", 0, 1) == 0, "only a turbo has a screamer pipe");
     for (sound = ESIM_SOUND_GAME; sound <= ESIM_SOUND_RECORDED; sound++) {
         stereo_heard((esim_sound_t)sound, &off, &apart);
         printf("sound %d: %.4f off mono, ears %.3f apart\n", sound, off, apart);

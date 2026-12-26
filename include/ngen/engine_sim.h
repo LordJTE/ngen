@@ -165,6 +165,9 @@ NGEN_API void esim_set_recordings(esim_handle_t* ctx, float share);
 /* How loud the turbo or supercharger is beside the engine: its whistle or whine, and the air it lets out. From 0 to 1, and usually
    0.6. The sound of the engine itself stays the same. */
 NGEN_API void esim_set_turbo_sound(esim_handle_t* ctx, float loudness);
+/* A screamer pipe: what the wastegate lets past the turbo rushes straight out under full boost. How loud, from 0 (no such
+   pipe, the usual) to 1. Only engines with a turbo have it, and it changes nothing but the sound. */
+NGEN_API void esim_set_screamer(esim_handle_t* ctx, float loudness);
 /* How loud the rest of the car is, each from 0 (the usual, because many games have their own) to 1. The tyres
    and the gears are about right beside the engine at 0.6. They follow car_speed_mps, the gear and the torque. */
 NGEN_API void esim_set_tyre_sound(esim_handle_t* ctx, float loudness);

@@ -168,6 +168,7 @@ const jobs = {
 	tyres(m) { core._ngen_tyres(m.share); },
 	gears(m) { core._ngen_gears(m.share); },
 	turbo(m) { core._ngen_turbo(m.share); },
+	screamer(m) { core._ngen_screamer(m.share); },
 	recordings(m) { core._ngen_recordings(m.share); },
 	rate(m) { rate = m.rate; },
 	speaker(m) {

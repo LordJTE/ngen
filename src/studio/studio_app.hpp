@@ -122,7 +122,7 @@ private:
 
 	int sound = ESIM_SOUND_REALISTIC;
 	int place = 0;
-	float recordings = 1, turbo = 0.6f, tyres = 0.6f, gears = 0.6f, wind = 0;
+	float recordings = 1, turbo = 0.6f, screamer = 0, tyres = 0.6f, gears = 0.6f, wind = 0;
 	bool inside = false, automatic = true, ignition = true, antilag = true;
 	bool starting = false, clutch_down = false;
 	int hand_gear = 1;

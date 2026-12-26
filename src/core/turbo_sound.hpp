@@ -18,6 +18,8 @@ struct TurboState {
 	bool chatters = false;
 	Charger kind = Charger::Turbo;
 	float load = 0;        // Share of that pressure that it makes just now.
+	float wasted = 0;      // How much gas rushes out of its wastegate.
+	float screamer = 0;    // How loud that is when it goes straight out through a pipe of its own, 0 to 1.
 };
 TurboState turbo_state_from(const CarEngine &engine, float seat);
 
@@ -39,7 +41,8 @@ private:
 	float vented = 0, age = 0, held = 1, puff_loud = 1, blown = 0, blow = 0, waver = 0; // Of the flutter.
 	bool chatters = false;
 	uint32_t vents = 0;
-	Band rush, air, throat;
+	Band rush, air, throat, deep, middle, sharp;
+	float wasted = 0, flicker = 0, screamer = 0; // Of the screamer pipe.
 	float load = 0, wobble = 0;
 	float blower(const TurboState &wanted, float rate, float hiss); // One on a belt.
 	float noise(); // -1 to 1.

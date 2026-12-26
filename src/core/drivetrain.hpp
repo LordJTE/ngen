@@ -67,6 +67,7 @@ public:
 	double spin = 0;                    // 1 is full pressure without upgrades.
 	double pressure = 0, boost_bar = 0; // Bar above the air outside, before and after the throttle.
 	double vented = 0;                  // Above 0 in the step in which it let the air out.
+	double wasted = 0;                  // How much gas rushes through its wastegate, 0 to about 1. Only for the sound.
 
 private:
 	double squeeze_power(double air, double bar) const;

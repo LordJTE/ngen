@@ -81,7 +81,7 @@ void Turbocharger::fit(double its_full_air, double exhaust_c) {
 }
 
 void Turbocharger::stop() {
-	spin = pressure = boost_bar = vented = belt_load_nm = 0;
+	spin = pressure = boost_bar = vented = wasted = belt_load_nm = 0;
 	was_on_gas = false;
 }
 
@@ -112,6 +112,7 @@ void Turbocharger::step(double air, double exhaust_c, double gas, double upgrade
 	const double energy = spin * spin + (turbine - compressor - drag) * delta / full_energy;
 	spin = std::clamp(std::sqrt(std::max(energy, 0.0)), SLOWEST, std::sqrt(upgrade) * 1.1);
 	pressure = max_boost_bar * spin * spin;
+	wasted = smoothstep(0.7, 1.0, spin * spin / upgrade) * std::min(air / full_air, 1.2);
 	boost_bar = pressure * (0.25 + 0.75 * gas);
 	if (gas > 0.55) {
 		was_on_gas = true;
@@ -140,7 +141,7 @@ double Turbocharger::belt_nm(double rpm, double air, double bar) const {
 }
 
 void Turbocharger::step_belt(double rpm, double air, double gas, double upgrade, double delta) {
-	vented = 0;
+	vented = wasted = 0;
 	vent_wait = std::max(0.0, vent_wait - delta);
 	spin = rpm / belt_full_rpm;
 	pressure = belt_bar(rpm, upgrade);

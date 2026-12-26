@@ -20,6 +20,7 @@ TurboState turbo_state_from(const CarEngine &engine, float seat) {
 	s.vented = float(engine.vented_share);
 	s.chatters = engine.vent_chatters;
 	s.kind = engine.turbo.kind;
+	s.wasted = float(engine.turbo.wasted);
 	s.load = float(engine.turbo.boost_bar / std::max(engine.turbo.max_boost_bar, 0.01));
 	return s;
 }
@@ -82,7 +83,7 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 		pace = 1 + 0.12f * noise(); // No two of them are alike.
 	}
 	vents = wanted.vents;
-	if (wanted.bar <= 0 && left < 1e-3f && spin < 1e-3f)
+	if (wanted.bar <= 0 && left < 1e-3f && spin < 1e-3f && wasted * screamer < 1e-4f)
 		return;
 	const float quick = 1 - std::exp(-2 * PI * 12 / rate), slow = 1 - std::exp(-2 * PI * 3 / rate);
 	const float size = std::sqrt(std::clamp(wanted.bar, 0.4f, 2.0f));
@@ -152,11 +153,24 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 				sound += 0.035f * left * open * throat.pass(noise(), pace * 330, 1.2f, rate);
 			}
 		}
+		// --- A screamer pipe: the gas that goes past the turbine rushes straight out, without a silencer. Measured
+		// from a turbo straight six, it is an even rush with most of it around 2.3 and 6 kHz. It comes on within a
+		// tenth of a second and hardly pulses with the engine.
+		wasted += (wanted.wasted - wasted) * std::min(1.0f, 28 / rate);
+		screamer += (wanted.screamer - screamer) * quick;
+		float scream = 0;
+		if (wasted * screamer > 1e-4f) {
+			flicker += (noise() - flicker) * std::min(1.0f, 2 * PI * 40 / rate);
+			const float loose = noise();
+			scream = 0.03f * deep.pass(loose, 1300, 1, rate) + 0.075f * middle.pass(loose, 2300, 2.4f, rate) + 0.065f * sharp.pass(loose, 5600, 1.8f, rate);
+			scream *= screamer * wasted * size * (1 + 2 * flicker) * (1 - 0.5f * seat);
+		}
+
 		// It sits at the engine, see RealVoice::sample(), and in the seat that is straight ahead.
 		const float aside = right ? 0.3f * (1 - seat) : 0;
-		out[i] = std::clamp(out[i] + strength * (1 - aside) * sound, -1.0f, 1.0f);
+		out[i] = std::clamp(out[i] + (1 - aside) * (strength * sound + scream), -1.0f, 1.0f);
 		if (right)
-			right[i] = std::clamp(right[i] + strength * (1 + aside) * sound, -1.0f, 1.0f);
+			right[i] = std::clamp(right[i] + (1 + aside) * (strength * sound + scream), -1.0f, 1.0f);
 	}
 	if (left <= 1e-3f)
 		left = 0;

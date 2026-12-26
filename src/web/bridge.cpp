@@ -38,7 +38,7 @@ struct World {
 	ngen::Sound which = ngen::Sound::Gunkride;
 	ngen::Place where = ngen::Place::Street;
 	live::Controls now;
-	float loud = 1, recordings = 1, turbo_loud = ngen::TurboSound::USUAL;
+	float loud = 1, recordings = 1, turbo_loud = ngen::TurboSound::USUAL, screamer = 0;
 	ngen::TurboSound turbo;
 	ngen::CarSound rest; // Of the car.
 	// The one before a change of its parts, which fades out under the new one.
@@ -290,6 +290,8 @@ EMSCRIPTEN_KEEPALIVE const char *ngen_mode(int preset) {
 
 // How loud the turbo is beside the engine, 0 to 1.
 EMSCRIPTEN_KEEPALIVE void ngen_turbo(float loud) { world.turbo_loud = std::clamp(loud, 0.0f, 1.0f); }
+// And its screamer pipe, which is not there at 0.
+EMSCRIPTEN_KEEPALIVE void ngen_screamer(float loud) { world.screamer = std::clamp(loud, 0.0f, 1.0f); }
 
 // How loud the rest of the car is, 0 to 1.
 EMSCRIPTEN_KEEPALIVE void ngen_tyres(float loud) { world.rest.tyres = std::clamp(loud, 0.0f, 1.0f); }
@@ -408,7 +410,9 @@ EMSCRIPTEN_KEEPALIVE int ngen_step() {
 		if (world.leaving_part <= 0)
 			world.leaving.reset();
 	}
-	world.turbo.add(ngen::turbo_state_from(engine, world.seat), world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data());
+	ngen::TurboState blows = ngen::turbo_state_from(engine, world.seat);
+	blows.screamer = world.screamer;
+	world.turbo.add(blows, world.turbo_loud, float(world.rate), samples.data(), count, other_ear.data());
 	world.rest.add(ngen::car_state_from(world.train, float(world.car.speed), float(world.car.slip), world.seat), float(world.rate), samples.data(), count, other_ear.data());
 	calm = std::min(calm, 1 << 28) + count;
 	// Once is bad luck. Parts that are too wild for the realistic sounds may still work in Gunkride's. When even that
