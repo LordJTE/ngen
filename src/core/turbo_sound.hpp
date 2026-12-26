@@ -36,6 +36,7 @@ private:
 	uint64_t luck = 0x2545F4914F6CDD1Dull;
 	float spin = 0, seat = 0, loud_now = 0, turn = 0, drift = 0;
 	float left = 0, open = 0, beat = 0, pace = 1; // Of the air that is still to come out.
+	float vented = 0, age = 0, held = 1, puff_loud = 1, blown = 0, blow = 0, waver = 0; // Of the flutter.
 	bool chatters = false;
 	uint32_t vents = 0;
 	Band rush, air, throat;

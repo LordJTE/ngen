@@ -77,7 +77,8 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 	if (wanted.vents > vents && wanted.vented > 0.2f) {
 		left = std::min(wanted.vented, 1.2f);
 		chatters = wanted.chatters;
-		open = beat = 0;
+		open = beat = age = 0;
+		vented = left, held = 1, puff_loud = 1;
 		pace = 1 + 0.12f * noise(); // No two of them are alike.
 	}
 	vents = wanted.vents;
@@ -86,8 +87,10 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 	const float quick = 1 - std::exp(-2 * PI * 12 / rate), slow = 1 - std::exp(-2 * PI * 3 / rate);
 	const float size = std::sqrt(std::clamp(wanted.bar, 0.4f, 2.0f));
 	// The pipes behind a big turbo hold more air, and on the gas the engine takes what is left of it.
-	const float empties = (chatters ? 0.34f : 0.15f) * size / (1 + 6 * std::max(0.0f, wanted.gas - 0.2f));
-	const float fades = std::exp(-1 / (empties * rate));
+	const float on_gas = std::max(0.0f, wanted.gas - 0.2f);
+	const float fades = std::exp(-(1 + 6 * on_gas) / (0.15f * size * rate)), lets_go = std::exp(-25 * on_gas / rate);
+	// A bigger wheel turns slower and whistles lower.
+	const float whistle_hz = std::clamp(0.62f * wanted.full_hz, 700.0f, 1600.0f);
 	for (int i = 0; i < count; i++) {
 		spin += (wanted.spin - spin) * quick;
 		seat += (wanted.seat - seat) * quick;
@@ -112,18 +115,39 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 
 		// --- The air that has to go somewhere when the throttle closes.
 		if (left > 1e-3f) {
-			left *= fades;
 			open += (1 - open) * std::min(1.0f, 220 / rate);
 			if (chatters) {
-				// It goes back through the wheel in puffs, slower and slower as the pressure falls.
-				beat += pace * (11 + 13 * left) / rate;
-				beat -= std::floor(beat);
-				const float puff = std::min(beat / 0.07f, 1.0f) * std::exp(-4.5f * beat) * std::min((1 - beat) / 0.05f, 1.0f);
-				const float hot = std::sqrt(left) * open * puff;
-				sound += 0.13f * hot * air.pass(hiss, pace * (420 + 700 * left + 800 * puff), 1.5f, rate);
-				sound += 0.09f * hot * throat.pass(noise(), pace * 260, 2.2f, rate);
+				// The air goes back through the wheel ten times a second. It doesn't knock: each time the wheel
+				// whistles, a bit lower at the end than at the start, and lower and lower as it slows down. Measured
+				// from a turbo straight six: most of it is gone at once, but the rest can be heard for seconds.
+				age += 1 / rate;
+				held *= lets_go;
+				left = vented * held * (0.7f * std::exp(-age / (0.13f * size)) + 0.3f * std::exp(-age / (1.1f * size)));
+				beat += pace * 10 / rate;
+				if (beat >= 1) {
+					beat -= 1;
+					pace = 1 + 0.15f * noise();
+					puff_loud = 0.85f + 0.25f * noise();
+				}
+				const auto smooth = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 2 * x); };
+				const float puff = smooth(beat / 0.24f) * smooth((1 - beat) / 0.55f);
+				// It never goes quite silent between two of them, and nothing in it starts at once.
+				const float wants = left * (0.2f + 0.8f * puff_loud * puff);
+				blown += (wants - blown) * std::min(1.0f, 250 / rate);
+				waver += (noise() - waver) * std::min(1.0f, 2 * PI * 25 / rate);
+				const float slows = 0.3f + 0.7f * std::exp(-age / (0.45f * size));
+				const float hz = whistle_hz * std::sqrt(vented) * slows * (1.07f - 0.17f * beat) * (1 + waver);
+				blow += hz / rate;
+				blow -= std::floor(blow);
+				const float at = 2 * PI * blow;
+				sound += 0.25f * blown * (std::sin(at) + 0.2f * std::sin(2 * at + 0.7f) + 0.03f * std::sin(3 * at));
+				sound += 0.014f * blown * air.pass(hiss, 3600, 0.6f, rate);
+				sound += 0.045f * blown * throat.pass(noise(), hz, 5, rate);
+				if (left <= 2e-3f)
+					left = blown = 0;
 			} else {
 				// A valve lets it out in one sigh that gets lower.
+				left *= fades;
 				sound += 0.085f * left * open * air.pass(hiss, pace * (520 + 1500 * left), 0.9f, rate);
 				sound += 0.035f * left * open * throat.pass(noise(), pace * 330, 1.2f, rate);
 			}
