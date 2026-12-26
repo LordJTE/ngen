@@ -10,7 +10,7 @@ turns that into its sound, its torque and power, and the numbers a car game need
 - **Sound from the gas itself.** No recordings of engines: change the exhaust and it sounds different.
 - **Looks like the real engine.** The outside of each car's engine in 3D: whole, cut open, or only the moving parts.
 - **See it move.** The crankshaft, rods, pistons, valves and cams in 3D and slow motion, with each engine's own sizes, layout and timing.
-- **A dyno.** Fourteen engines fitted to the published torque and power of the real car, and two made up.
+- **A dyno.** Seventeen engines fitted to the published torque and power of the real car, and two made up.
 - **Parts that matter.** Boost, compression, cams, intake length, exhaust and silencer, with the trade-offs of a real engine: long cams give up torque low down for power at the top, and too much compression with boost makes it knock.
 - **A drivetrain.** Turbo lag, intercooler, clutch, manual and automatic gearbox, limiter, heat, stalling and damage, 120 times a second.
 - **For any game.** One C header, and no window, graphics or audio device in the core.
@@ -102,6 +102,7 @@ runs live. It can't do everything:
 - The RX-7's rotary has real rotary volumes, port timing and firing: six rooms, each firing once in three turns of the shaft. The three rooms of a rotor share its ports through a small chamber, how wide the ports are is an estimate, and the gas leaks past no seals. The flame burns as in a piston engine, from one place instead of two plugs.
 - The boost, valve timing and pipes of the C 180 Kompressor are estimates. Its intake camshaft can't turn while it runs, as the real one's does.
 - The 200SX has the pipes of one real car, which has a wide exhaust that is not standard. They are matched to phone videos of it. Its power is the standard one, and its boost and rev limit are estimates.
+- The 1969 Charger's 375 hp was measured the way they did it then, without the car's exhaust, fan and air cleaner. The dyno shows about 312 hp, because the maker gave a nearly identical engine both ways two years later: 370 and 305 hp. Its torque, pipes and shift points are estimates. The left tail pipe is louder, as if one stands next to it. In 3D its camshaft is drawn above the valves, but the real one lies in the block and moves them with rods.
 - The Mini Cooper S is a rally car in the trim of BMC's own team. Its power is that of a 1275 which Downton tuned in 1965 with much the same parts, and its pipes, weight and rev limit are estimates. The real engine pulls the air for two cylinders through one shared port, which the simulation only imitates with uneven bangs.
 - At the revs where a maker gives its torque and power, the engines come within about 6% of both. The revs of the peak itself can be further off, because most of these curves are flat there.
 - In 3D, sizes, layout and timing come from the simulated engine. The outsides are drawn by hand from photos and descriptions, and simplified. The shapes of the moving parts are general ones.
