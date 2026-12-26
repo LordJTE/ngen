@@ -70,7 +70,7 @@ int main(int count, char **words) {
 	}
 	if (!context)
 		return fail(std::string("needs OpenGL 3.3. ") + SDL_GetError());
-	SDL_SetWindowMinimumSize(window, 1080, 640);
+	SDL_SetWindowMinimumSize(window, 900, 640);
 	SDL_GL_MakeCurrent(window, context);
 	SDL_GL_SetSwapInterval(1);
 
