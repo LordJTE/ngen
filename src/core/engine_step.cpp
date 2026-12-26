@@ -401,6 +401,8 @@ void Engine::step(const Controls &wanted, float *air, float &knock_shared) {
 				const float burns = (first * 0.3f * second + 0.05f) * std::min(fuel, 900.0f);
 				const float takes = random() * 0.0015f + 0.0012f;
 				bang = burns / takes;
+				if (!wheels.empty()) // It goes off behind the wheel, where everything else is softer now.
+					bang *= 0.4f;
 				bang_left = bang_lasts = takes;
 				fuel *= 0.3f;
 				bangs++;
