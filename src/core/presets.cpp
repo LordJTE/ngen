@@ -531,13 +531,42 @@ EngineSpec silvia() {
 	return b.done(0.056148, 0.859, 0.6, 0.224);
 }
 
+// Not from Gunkride. The Mini of the 1960s as BMC's own team drove it in rallies: a 1275 Cooper S with two bigger SU
+// carburettors, the 649 camshaft, a tuned head and a long branch manifold. Motor Sport of March 1967 lists the parts.
+// Bore, stroke and valve sizes are from the workshop data, and the valve timing is Kent's for the same camshaft. The
+// pipes are an estimate.
+EngineSpec mini() {
+	Builder b("mini_cooper_s", "1.3 rally four with two carburettors and a wild camshaft: a lumpy idle, a raspy bark out of the side, and gears that whine");
+	b.block(0.0706, 0.08128, 11.5);
+	b.revs(1100, 7200);
+	b.e.valves = { 317, 604, 119, 400, 6.6, 5.0 };
+	b.e.voice.rough = 0.055, b.e.voice.rough_off = 0.2, b.e.voice.missed_off = 0.09, b.e.voice.rattle = 1.6, b.e.voice.rasp = 0.06;
+	// Two cylinders share each intake port, and the second one to open gets less.
+	b.e.block.strength = { 1.04, 0.95, 0.98, 1.03 };
+	// A short pipe from two carburettors, which a balance pipe joins, and no air filters.
+	b.e.intake = { IntakeKind::Airbox, 22.8, 0.8, 0.17, 8.5, 0.5, 0.5, 0.08, 23.0, 0.75 };
+	// The two in the middle share one port and one pipe. The outer ones have their own.
+	b.vol("middle", 0.05);
+	b.vol("join", 0.15, WARM);
+	b.primaries(8.5, { { 0.62, "join" }, { 0.07, "middle" }, { 0.07, "middle" }, { 0.62, "join" } });
+	b.pipe(0.55, 10.0, "middle", "join");
+	// It comes out at the side of the car, behind one small silencer.
+	b.tail("join", 15.5, 1.0, 0.35, 0.45, 12);
+	b.drive(1100, 5000, 81, 0.10, 520, 2900, 0.65, 0.95);
+	b.e.drive.wheel_radius_m = 0.25, b.e.drive.reverse_ratio = 13.2, b.e.drive.clutch_nm = 240;
+	b.e.drive.straight_gears = true;
+	b.car(117, { 10.63, 7.12, 5.19, 4.13 }, 7200, 6900, 4700);
+	b.real(3.6, 1.06, 0.368, -17.3, 0.4); // 117 Nm at 5000, 99 hp at 6500
+	return b.done(1.19865, 1.44, 0.7, 1.623);
+}
+
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 	static const std::vector<std::pair<std::string, std::function<EngineSpec()>>> presets = {
 		{ "lancia_delta_integrale", dealta }, { "volvo_240_turbo", bolbo }, { "nissan_primera", primavera }, { "nissan_laurel_c33", floral },
 		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
 		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
 		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia },
+		{ "nissan_200sx", silvia }, { "mini_cooper_s", mini },
 	};
 	return presets;
 }
@@ -600,6 +629,7 @@ const char *preset_title(const std::string &name) {
 		{ "mazda_rx7_fc", "Mazda RX-7 FC, 1.3 turbo rotary" },
 		{ "mercedes_c180_kompressor", "Mercedes C 180 Kompressor, 1.8" },
 		{ "nissan_200sx", "Nissan 200SX, 1.8 turbo" },
+		{ "mini_cooper_s", "Mini Cooper S rally car, 1.3" },
 		{ "gunk", "Gunk, a wreck" },
 		{ "boss", "Boss, truck diesel" },
 	};
@@ -608,7 +638,7 @@ const char *preset_title(const std::string &name) {
 }
 
 double car_mass_kg(const std::string &name) {
-	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 } };
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 }, { "mini_cooper_s", 700 } };
 	const auto found = heavy.find(name);
 	return found == heavy.end() ? 1250 : found->second;
 }
