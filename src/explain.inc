@@ -50,6 +50,8 @@
 { "plan_strokes", "Cycle", "A four stroke fires every second turn. A two stroke fires every turn, so it makes more for its size, but some fresh mixture is lost through the exhaust." },
 { "plan_cross_plane", "Crank", "A cross crank runs smoothly, and fires unevenly on each side: that is the burble of American V8s. A flat one fires evenly, revs higher and screams like a Ferrari." },
 { "plan_breathing", "Intake", "How it gets its air. One throttle is simple, and a trumpet for each cylinder answers fastest. A turbo uses the exhaust, and a supercharger a belt from the engine. The last two push in more air than it can suck." },
+{ "plan_turbo", "Turbo", "A small one is there early, but runs out of breath at high revs. A big one makes you wait, and then breathes freely. A twin is two small ones, with less to spin up. A twin scroll keeps the bangs of the cylinders apart, so each one pushes harder." },
+{ "plan_valve", "Blow-off valve", "Where the squeezed air goes when you lift. An open valve sighs into the open, and a recirculating one lets it back into the intake, almost silently. Without one it goes back through the turbo, which flutters and slows down." },
 { "plan_chambers", "Expansion chambers", "The fat pipes on two stroke motorbikes. Their shape sends a wave back that pushes escaping mixture into the cylinder again. Within a narrow range of revs that gives a lot of power." },
 { "plan_two_exhausts", "Exhausts", "With one for each side you hear the two halves of the engine apart. In one pipe their bangs mix into a more even note." },
 { "plan_boost_turbo", "Boost", "How hard the turbo pushes. Too much with a high compression knocks." },

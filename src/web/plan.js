@@ -4,6 +4,7 @@ const can_two_stroke = p => !['w', 'radial', 'rotary'].includes(p.shape), two_st
 const FEEDS = { airbox: 'One throttle', trumpets: 'A trumpet each', turbo: 'Turbo', roots: 'Roots supercharger', screw: 'Screw supercharger', centrifugal: 'Centrifugal supercharger' };
 const feeds = p => two_stroke(p) && diesel(p) ? ['roots', 'screw'] : Object.keys(FEEDS).filter(f => f != 'trumpets' || !rotary(p));
 const chambers = p => ported(p) && p.chambers && p.breathing != 'turbo';
+const splits = p => (rotary(p) ? p.rotors : p.cylinders) > 1;
 const COUNTS = { inline: [1, 2, 3, 4, 5, 6, 8], vr: [4, 5, 6], w: [8, 12, 16], radial: [3, 5, 7, 9, 14] }, OF_V = [2, 4, 6, 8, 10, 12, 16];
 const LISTS = [
 	{ id: 'shape', name: 'Shape', of: () => [['inline', 'In one row'], ['v45', 'V of 45 degrees'], ['v60', 'V of 60 degrees'], ['v72', 'V of 72 degrees'], ['v90', 'V of 90 degrees'], ['vr', 'VR, a very narrow V'], ['w', 'W, two narrow Vs'], ['flat', 'Flat'], ['radial', 'Radial, a star'], ['rotary', 'Rotary (Wankel)']] },
@@ -14,6 +15,8 @@ const LISTS = [
 	{ id: 'strokes', name: 'Cycle', fits: can_two_stroke, of: () => [[4, 'Four stroke'], [2, 'Two stroke']] },
 	{ id: 'cross_plane', name: 'Crank', fits: p => !two_stroke(p) && p.shape == 'v90' && p.cylinders == 8, of: () => [[true, 'Cross: burbles'], [false, 'Flat: screams']] },
 	{ id: 'breathing', name: 'Intake', of: p => feeds(p).map(f => [f, FEEDS[f]]) },
+	{ id: 'turbo', name: 'Turbo', fits: p => p.breathing == 'turbo', of: p => [['fits', 'One that fits'], ['small', 'Small'], ['big', 'Big'], ...(splits(p) ? [['twin', 'Twin turbo'], ['twin_scroll', 'Twin scroll']] : [])] },
+	{ id: 'valve', name: 'Blow-off valve', fits: p => p.breathing == 'turbo', of: () => [['open', 'Open'], ['recirculating', 'Recirculating'], ['none', 'None: flutters']] },
 	{ id: 'chambers', name: 'Exhaust', fits: p => ported(p) && p.breathing != 'turbo', of: () => [[true, 'Expansion chambers'], [false, 'Plain pipes']] },
 	{ id: 'two_exhausts', name: 'Exhausts', fits: p => !chambers(p) && (p.shape[0] == 'v' && p.shape != 'vr' || p.shape == 'w' || p.shape == 'flat'), of: () => [[true, 'One for each side'], [false, 'One']] },
 ];

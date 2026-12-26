@@ -61,10 +61,17 @@ struct IntakeSpec {
 // much with each turn, and a centrifugal one much more the faster it goes.
 enum class Charger { Turbo, Roots, Screw, Centrifugal };
 
+// Where the squeezed air goes when the throttle closes: with a loud sigh into the open, quietly back into the intake,
+// or with no valve at all back through the wheel, which flutters. Usual is as drive.turbo_chatters says.
+enum class Vent { Usual, Open, Recirculating, None };
+
 struct TurboSpec {
 	double boost_bar = 0;        // 0 has no turbo.
 	double from_rpm = 2200, full_rpm = 3600;
 	Charger kind = Charger::Turbo;
+	int shafts = 1;              // Two small ones whistle beside each other.
+	double size = 1;             // Of each, beside what fits the engine. Only for looks: its lag is in the numbers of the drivetrain.
+	Vent vent = Vent::Usual;
 };
 
 // One piece of the exhaust. They are named, so pieces can be put together in any way.

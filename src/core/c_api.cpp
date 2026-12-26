@@ -32,7 +32,8 @@ struct Wishes {
 	std::atomic<bool> spark{ true }, running{ true }, cranking{ false }, antilag{ false };
 
 	std::atomic<float> turbo_loud{ ngen::TurboSound::USUAL }, spin{ 0 }, full_hz{ 0 }, bar{ 0 }, vented{ 0 }, load{ 0 }, wasted{ 0 }, screamer{ 0 };
-	std::atomic<bool> chatters{ false };
+	std::atomic<bool> chatters{ false }, quiet{ false };
+	std::atomic<int> shafts{ 1 };
 	std::atomic<ngen::Charger> charger{ ngen::Charger::Turbo };
 	std::atomic<uint32_t> vents{ 0 };
 
@@ -55,6 +56,7 @@ struct Wishes {
 		set(ngen::controls_from(engine, its_seat));
 		const ngen::TurboState t = ngen::turbo_state_from(engine, its_seat);
 		spin = t.spin, full_hz = t.full_hz, bar = t.bar, vented = t.vented, chatters = t.chatters;
+		quiet = t.quiet, shafts = t.shafts;
 		charger = t.kind, load = t.load, wasted = t.wasted;
 		vents = t.vents; // Last, because this one says that there is something new.
 	}
@@ -62,6 +64,7 @@ struct Wishes {
 		ngen::TurboState t;
 		t.vents = vents;
 		t.spin = spin, t.full_hz = full_hz, t.bar = bar, t.vented = vented, t.chatters = chatters;
+		t.quiet = quiet, t.shafts = shafts;
 		t.kind = charger, t.load = load, t.wasted = wasted, t.screamer = screamer;
 		t.gas = gas, t.seat = seat;
 		return t;

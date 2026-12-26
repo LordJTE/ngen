@@ -856,6 +856,13 @@ void StudioApp::build_tab() {
 	const bool chambers = has_chambers(plan);
 	if (boosted(plan.breathing))
 		number("Boost", plan.breathing == Feed::Centrifugal ? "plan_boost_centrifugal" : plan.breathing != Feed::Turbo ? "plan_boost_belt" : "plan_boost_turbo", plan.boost_bar, 0.2, 2, "%.2f bar");
+	if (plan.breathing == Feed::Turbo) {
+		if (can_split_turbo(plan))
+			plan.turbo = Turbos(pick("##turbos", "plan_turbo", int(plan.turbo), { "One turbo that fits", "A small turbo", "A big turbo", "Twin turbo", "Twin scroll turbo" }));
+		else
+			plan.turbo = Turbos(pick("##turbos", "plan_turbo", std::min(int(plan.turbo), 2), { "One turbo that fits", "A small turbo", "A big turbo" }));
+		plan.valve = Vent(1 + pick("##valve", "plan_valve", int(plan.valve) - 1, { "Blow-off valve: open", "Blow-off valve: recirculating", "No blow-off valve: flutters" }));
+	}
 	if (rotary) {
 		number("Rotor width", "plan_rotor_width_mm", plan.rotor_width_mm, 50, 100, "%.0f mm");
 	} else {

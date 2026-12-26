@@ -19,6 +19,8 @@ TurboState turbo_state_from(const CarEngine &engine, float seat) {
 	s.vents = engine.vents;
 	s.vented = float(engine.vented_share);
 	s.chatters = engine.vent_chatters;
+	s.quiet = engine.turbo.quiet;
+	s.shafts = engine.turbo.shafts;
 	s.kind = engine.turbo.kind;
 	s.wasted = float(engine.turbo.wasted);
 	s.load = float(engine.turbo.boost_bar / std::max(engine.turbo.max_boost_bar, 0.01));
@@ -114,7 +116,15 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 			turn += std::min(hz / rate, 0.45f);
 			turn -= std::floor(turn);
 			const float push = spin * spin * std::min(spin, 1.1f) * (1 + 0.9f * push_now);
-			sound = push * 0.026f * (std::sin(2 * PI * turn) + 0.18f * std::sin(4 * PI * turn));
+			float tone = std::sin(2 * PI * turn) + 0.18f * std::sin(4 * PI * turn);
+			if (wanted.shafts > 1) {
+				// Two of them never turn quite as fast, so they beat against each other.
+				drift_2 += (noise() - drift_2) * slow;
+				turn_2 += std::min(hz * (1.012f + 0.4f * drift_2) / rate, 0.45f);
+				turn_2 -= std::floor(turn_2);
+				tone = 0.7f * (tone + std::sin(2 * PI * turn_2) + 0.18f * std::sin(4 * PI * turn_2));
+			}
+			sound = push * 0.026f * tone;
 			sound += push * 0.009f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
 			if (i < beats.count) {
 				// The air that it swallows roars in the filter, more and higher the more of it there is.
@@ -158,8 +168,10 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 			} else {
 				// A valve lets it out in one sigh that gets lower.
 				left *= fades;
-				sound += 0.085f * left * open * air.pass(hiss, pace * (520 + 1500 * left), 0.9f, rate);
-				sound += 0.035f * left * open * throat.pass(noise(), pace * 330, 1.2f, rate);
+				// Through a pipe back into the intake, only the low part of it gets out.
+				const float loud_air = wanted.quiet ? 0.016f : 0.085f, tone = wanted.quiet ? 0.5f : 1.0f;
+				sound += loud_air * left * open * air.pass(hiss, pace * tone * (520 + 1500 * left), 0.9f, rate);
+				sound += (wanted.quiet ? 0.022f : 0.035f) * left * open * throat.pass(noise(), pace * 330, 1.2f, rate);
 			}
 		}
 		// --- A screamer pipe: the gas that goes past the turbine rushes straight out, without a silencer. Measured

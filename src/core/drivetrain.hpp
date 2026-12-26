@@ -61,6 +61,8 @@ public:
 	double belt_full_rpm = 7000, belt_load_nm = 0;
 
 	bool has_turbo = true, chatters = false;
+	bool stalls = false, quiet = false; // Without a valve closed gas brakes the wheel. A quiet one lets the air back into the intake.
+	int shafts = 1;
 	double max_boost_bar = 1, shaft_inertia = 4.2e-5, full_shaft_rpm = 130000, taper = 0;
 	double compressor_efficiency = 0.7, surplus = 1.6, bearing_drag = 0.05;
 

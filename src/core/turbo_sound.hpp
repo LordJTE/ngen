@@ -15,7 +15,8 @@ struct TurboState {
 	float gas = 0, seat = 0;
 	uint32_t vents = 0;    // Goes up each time it lets air out.
 	float vented = 0;      // How much of the pressure there was then.
-	bool chatters = false;
+	bool chatters = false, quiet = false; // Quiet when the air goes back into the intake.
+	int shafts = 1;
 	Charger kind = Charger::Turbo;
 	float load = 0;        // Share of that pressure that it makes just now.
 	float wasted = 0;      // How much gas rushes out of its wastegate.
@@ -48,6 +49,7 @@ private:
 	float vented = 0, age = 0, held = 1, puff_loud = 1, blown = 0, blow = 0, waver = 0; // Of the flutter.
 	bool chatters = false;
 	uint32_t vents = 0;
+	float turn_2 = 0, drift_2 = 0; // Of the second one.
 	float sway = 0; // How far the last bangs have sped up the shaft.
 	Band gulp, mouth;
 	Band rush, air, throat, deep, middle, sharp;

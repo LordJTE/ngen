@@ -41,7 +41,7 @@ for more of it.
 
 **Build your own engine**, in the desktop app or on the phone page: pick *Your own engine* at the top of the list, or the *Build* tab, which is *Tune* on the phone. Choose the shape: in one row,
 V, VR, W, flat, radial or rotary. Then the number of cylinders or rotors, petrol or diesel, four stroke or two stroke, bore, stroke, revs, a turbo, a supercharger (Roots,
-screw or centrifugal) or trumpets, and the length of every kind of pipe. A two stroke with petrol breathes through its crankcase and can have expansion chambers, and one with diesel has a blower. Press **BUILD**, and it plays a moment later and the dyno measures it. **Download sounds** then saves it as a zip of sounds for any game, see [below](#use-it-in-a-game). *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
+screw or centrifugal) or trumpets, and the length of every kind of pipe. A two stroke with petrol breathes through its crankcase and can have expansion chambers, and one with diesel has a blower. A turbo can be small, big, a twin or a twin scroll, each with a lag and a whistle of its own, and its blow-off valve can be open, recirculating or left out. Press **BUILD**, and it plays a moment later and the dyno measures it. **Download sounds** then saves it as a zip of sounds for any game, see [below](#use-it-in-a-game). *Copy as engine file* in the *Parts* tab gives the text that Godot, Unreal and
 `ngen_cli` can load. The *Health* tab breaks things, and the plots on the right show the pressure waves in the pipes.
 
 Windows may warn that it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.
