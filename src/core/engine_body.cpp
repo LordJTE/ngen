@@ -1631,7 +1631,7 @@ void magnum(Maker &m) {
 
 // Made up, after a picture of the car it is for: black covers with sharp edges, a red light along the middle, four bright
 // pipes to each side, and a wide one beside them that takes the exhaust to the back.
-void scifi(Maker &m) {
+void reprieve(Maker &m) {
 	// Brighter than any lamp could make it, so it looks as if it glows.
 	constexpr Paint light{ 3.0f, .10f, .07f, .5f, 0, 0 }, chrome{ .90f, .91f, .94f, .10f, 1, 0 }, shell{ .030f, .031f, .036f, .28f, .2f, .06f }, dark{ .075f, .078f, .088f, .4f, .8f, .2f };
 	const float w = std::max(m.swing / m.B + .05f, .62f), d = m.d(), f = m.from(), t = m.to();
@@ -2067,7 +2067,7 @@ EngineBody make_body(const EngineSpec &spec) {
 		{ "subaru_impreza_wrx", impreza }, { "mitsubishi_lancer_evo", evo }, { "lancia_stratos", stratos }, { "toyota_celica_gt_four", celica },
 		{ "toyota_mr2_turbo", mr2 }, { "porsche_944", transaxle }, { "red_bull_rb1", formula }, { "jeep_willys", willys },
 		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum }, { "mini_cooper_s", mini }, { "scifi_v8", scifi },
+		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum }, { "mini_cooper_s", mini }, { "aris_reprieve", reprieve },
 	};
 	const auto found = all.find(spec.name);
 	if (m.body.layout.star)
