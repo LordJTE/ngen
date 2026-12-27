@@ -310,9 +310,11 @@ static int check_all(Sound sound) {
 		const DynoPoint &nm = best(t.points, &DynoPoint::torque_nm), &hp = best(t.points, &DynoPoint::power_hp);
 		// Mean pressure on the pistons over a cycle, which hardly depends on how big an engine is.
 		const double bar = nm.torque_nm * 4 * 3.14159265 / (spec.litres() * 1e-3) / 1e5;
+		// More than any car on the road has, and more still for one with a boost that only race cars ever had.
+		const double most = 35 + 20 * std::max(spec.turbo.boost_bar - 1.5, 0.0);
 		// An engine that bangs this quickly at half its revs has hardly any sound as low as 180 Hz.
 		const bool rumbles = spec.redline_rpm / 2 / 120 * spec.cylinders() < 400;
-		const bool fine = !t.played.broken && s.strange == 0 && t.played.started && s.rms > 0.02 && (!rumbles || s.low > 0.05) && bar > 3 && bar < 35;
+		const bool fine = !t.played.broken && s.strange == 0 && t.played.started && s.rms > 0.02 && (!rumbles || s.low > 0.05) && bar > 3 && bar < most;
 		printf("%-18s %7.2f %6.0f at %5.0f %5.0f at %5.0f %6.2f %5.2f %5.2f %5.2f %s\n", spec.name.c_str(), spec.sold_litres(), nm.torque_nm, nm.rpm,
 				hp.power_hp, hp.rpm, s.peak, s.rms, s.low, t.played.busy, fine ? "ok" : "WRONG");
 		wrong += !fine;

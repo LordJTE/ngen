@@ -441,7 +441,7 @@ void StudioApp::load_saved() {
 			values.clear();
 		for (size_t i = 0; i < values.size(); i++)
 			if (all[i].fits(known))
-				values[i] = std::clamp(values[i], all[i].low, all[i].high);
+				values[i] = std::clamp(values[i], all[i].low, std::max(all[i].high, all[i].of(known)));
 		// Older ones could also save the sound of Gunkride, which is 0.
 		sound = std::clamp(saved.value("sound", sound), int(ESIM_SOUND_REALISTIC), int(ESIM_SOUND_RECORDED));
 		recordings = std::clamp(saved.value("recordings", recordings), 0.0f, 1.0f);
@@ -774,7 +774,7 @@ void StudioApp::parts_tab() {
 			continue;
 		float v = float(values[i] * s.scale);
 		ImGui::PushID(int(i));
-		if (slim_slider(built.block.rotors > 0 && s.rotary ? s.rotary : s.name, s.about, v, float(s.low * s.scale), float(s.high * s.scale), s.format)) {
+		if (slim_slider(built.block.rotors > 0 && s.rotary ? s.rotary : s.name, s.about, v, float(s.low * s.scale), float(std::max(s.high, s.of(built)) * s.scale), s.format)) {
 			values[i] = v / s.scale;
 			dirty = true;
 			since_change = 0;

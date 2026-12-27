@@ -153,7 +153,10 @@ void Engine::move_turbo(const Controls &wanted) {
 	const float pressure = out.energy * (G - 1) / out.litres;
 	// The more flows through it the less it squeezes. On average it still gives what is asked for.
 	const float drops = 0.3e5f / o.full;
-	o.flow += (1e5f + asked - pressure - drops * (o.flow - o.steady)) * (dt * 0.004f);
+	// Above 2 bar so much air is on its way that it can't start and stop with every cut of the limiter. If it could, it
+	// would swing in the snorkel, louder than the engine.
+	const float light = 1 - 0.9f * std::clamp(o.push / 1e5f - 2, 0.0f, 1.0f);
+	o.flow += (1e5f + asked - pressure - drops * (o.flow - o.steady)) * (dt * 0.004f * light);
 	o.flow = std::clamp(o.flow, -o.full, 2 * o.full);
 	o.steady += (o.flow - o.steady) * (dt * 8);
 	const float heat = o.flow * CP * (o.flow > 0 ? out.wall : out.energy * (1 / CV) / out.mass);
