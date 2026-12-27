@@ -44,8 +44,10 @@ The live sound is nearly all that a car costs, so a world full of cars can't hav
 | Near The Player | While the player is within **Live Distance**, 40 metres at first, and it is one of the nearest |
 | Never | Only the player's car should be live |
 
-At most 3 cars are live at once, the player's own among them. **Set Most Live** changes that. When the player gets
-into another car, set its **Live Sound** to Always, and that of the last one to Near The Player.
+At most 6 cars are live at once, the player's own among them. **Set Most Live** changes that. Together they take about
+as much work as 3 with the full sound: only Always has that, and the ones near the player get a lighter one, which loses
+little more than the very highest notes. When the player gets into another car, set its **Live Sound** to Always, and that
+of the last one to Near The Player.
 
 A car that isn't live drives on, and is silent unless it has loops.
 
@@ -79,7 +81,7 @@ or `--json` in place of `--preset`.
 - **Wind Sound** is the wind around the car, and off until you turn it up.
 - **Place** picks a street, a parking garage or a tunnel for the sound with real recordings.
 - For the sound to come from the car, give the component attenuation settings like any other sound.
-- The simulation takes up to a third of a core, for the V10. Only a few cars should be live at
+- The simulation takes up to a third of a core, for the V10, and less than half of that for a car near the player. Only a few cars should be live at
   once, and Ngen Loops is for the others.
 
 To make the plugin yourself, run `./build.sh` and then `examples/unreal/pack.sh`.

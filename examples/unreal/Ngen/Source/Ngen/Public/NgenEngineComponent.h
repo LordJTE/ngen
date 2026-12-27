@@ -28,9 +28,9 @@ enum class ENgenPlace : uint8
 UENUM(BlueprintType)
 enum class ENgenLiveSound : uint8
 {
-	/** For the car that the player drives. */
+	/** For the car that the player drives. Only this one has the full sound. */
 	Always,
-	/** While it is within Live Distance, and one of the nearest cars. */
+	/** While it is within Live Distance, and one of the nearest cars. Its sound is a lighter one that takes less than half the work. */
 	NearThePlayer,
 	/** It drives, but only its Ngen Loops are heard. */
 	Never
@@ -83,7 +83,7 @@ public:
 	/** How near the player has to be, in Unreal's own units. 4000 are 40 metres. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Many cars", meta = (ClampMin = 0, Units = "cm"))
 	float LiveDistance = 4000;
-	/** How many cars may be live at once, the player's own among them. Usually 3. The nearest ones win. */
+	/** How many cars may be live at once, the player's own among them. Usually 6. The nearest ones win. */
 	UFUNCTION(BlueprintCallable, Category = "Ngen|Many cars")
 	static void SetMostLive(int32 Cars);
 	/** How much of the live sound is heard now, 0 to 1. */

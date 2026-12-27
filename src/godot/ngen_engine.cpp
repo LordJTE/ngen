@@ -68,6 +68,8 @@ void NgenEngine::_ready() {
 	set_wind_sound(wind_sound);
 	set_place(place);
 	set_sound(sound);
+	nearby.live = ngen::LiveSound(std::clamp(live_sound, 0, 2));
+	esim_set_light(sim.get(), nearby.light());
 	set_preset(preset);
 	Ref<NgenStream> stream;
 	stream.instantiate();
@@ -101,6 +103,7 @@ void NgenEngine::choose_sound(double delta) {
 	nearby.distance = camera ? float(camera->get_global_position().distance_to(get_global_position())) : 1e9f;
 	all_cars.choose(Engine::get_singleton()->get_physics_frames());
 	nearby.fade(float(delta));
+	esim_set_light(sim.get(), nearby.light());
 	esim_set_heard(sim.get(), nearby.live_loudness());
 	if (nearby.plays() != sounding) {
 		sounding = !sounding;

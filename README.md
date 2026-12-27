@@ -70,7 +70,8 @@ esim_render_audio(engine, samples, count);
 
 One live engine takes roughly an eighth to a third of a core of a desktop computer, and nearly all of that is its sound.
 In a big world, let only the player's car or the few nearest cars be live. `esim_set_heard(engine, 0)` silences one: it
-drives on, at next to no cost. [`ngen/nearby.hpp`](include/ngen/nearby.hpp) picks the nearest ones, and the Godot node
+drives on, at next to no cost. `esim_set_light(engine, 1)` gives one a lighter sound for less than half the work, which loses
+little more than the very highest notes: good for every car but the player's own. [`ngen/nearby.hpp`](include/ngen/nearby.hpp) picks the nearest ones, and the Godot node
 and the Unreal component have that [built in](examples/godot#an-open-world).
 
 From further away, cars play loops. `Ngen-Loops.zip` has them for all engines: seamless pieces from idle to the limiter, on

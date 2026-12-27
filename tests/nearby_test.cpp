@@ -1,4 +1,5 @@
 // Many cars around a player: which of them are live, and what that costs. Through the shared library, as in a game.
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -47,7 +48,9 @@ static void choosing() {
 	for (int i = 0; i < 50; i++)
 		street.park(5.0f + 5 * float(i));
 	street.park(1, ngen::LiveSound::Never);
+	street.all.most = 3;
 	street.go(1 / 60.0f);
+	check(!own.light() && street.cars[1]->light(), "only the player's car has the full sound");
 	check(street.live() == 3 && own.live_loudness() == 1 && street.cars[1]->live_loudness() == 1 && street.cars[2]->live_loudness() == 1, "the player's car and the two nearest, at once");
 	check(street.cars.back()->live_loudness() == 0 && !street.cars.back()->plays(), "never means never");
 	street.cars[1]->distance = 80;
@@ -159,8 +162,70 @@ static void sleeping(const char *preset) {
 	check(far.level(0.2f) > 0.01f && far.now().cylinder_count == 4 && !far.now().broken, "and then the new one is heard");
 }
 
+// The light sound beside the full one: as loud, about the same tone, and much less work.
+static void light(const char *preset, esim_sound_t sound, int rate) {
+	std::printf("       %s, sound %d at %d\n", preset, int(sound), rate);
+	struct One {
+		esim_handle_t *sim;
+		std::vector<float> all;
+		double took = 0;
+	} both[2];
+	for (int i = 0; i < 2; i++) {
+		both[i].sim = esim_create(float(rate));
+		check(esim_set_light(both[i].sim, i) && esim_set_sound(both[i].sim, sound) && esim_load_preset(both[i].sim, preset), i ? "the light one loads" : "the full one loads");
+		esim_controls_t c{};
+		c.ignition_on = c.automatic = 1, c.condition = 1, c.gear = 1;
+		// Blocks of all sizes, because the light one has to fill them from fewer samples.
+		std::vector<float> block(size_t(rate / 50));
+		for (int step = 0; step < 300; step++) {
+			c.throttle = step < 50 ? 0.0f : step < 200 ? 1.0f : 0.2f, c.car_speed_mps = 0.12f * float(step);
+			esim_set_controls(both[i].sim, &c);
+			esim_step_physics(both[i].sim, 0.01f);
+			const int count = 1 + (step * 37) % int(block.size() - 1);
+			const auto start = std::chrono::steady_clock::now();
+			esim_render_audio(both[i].sim, block.data(), count);
+			both[i].took += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+			both[i].all.insert(both[i].all.end(), block.begin(), block.begin() + count);
+		}
+	}
+	double level[2] = {}, bright[2] = {}, peak = 0;
+	for (int i = 0; i < 2; i++) {
+		const std::vector<float> &all = both[i].all;
+		for (size_t k = all.size() / 6; k < all.size(); k++) {
+			const double x = all[k], step = x - all[k - 1];
+			level[i] += x * x, bright[i] += step * step;
+			peak = std::fmax(peak, std::isfinite(x) ? std::fabs(x) : 99);
+		}
+	}
+	const double loud = std::sqrt(level[1] / level[0]), tone = std::sqrt(bright[1] / level[1] / (bright[0] / level[0]));
+	std::printf("       %.2f times as loud, %.2f times as bright, %.2f of the work\n", loud, tone, both[1].took / both[0].took);
+	check(peak <= 1 && loud > 0.6 && loud < 1.4 && tone > 0.6 && tone < 1.6, "both sound alike");
+	check(both[1].took < 0.7 * both[0].took, "the light one is much less work");
+	// The player gets into it while it plays.
+	float left[480], right[480], most = 0, jump = 0, last = both[1].all.back();
+	for (int step = 0; step < 60; step++) {
+		if (step % 30 == 0)
+			esim_set_light(both[1].sim, step == 30);
+		esim_step_physics(both[1].sim, 0.01f);
+		esim_render_audio_stereo(both[1].sim, left, right, 480);
+		for (int k = 0; k < 480; k++) {
+			most = std::fmax(most, std::isfinite(left[k] + right[k]) ? std::fmax(std::fabs(left[k]), std::fabs(right[k])) : 99);
+			jump = std::fmax(jump, std::fabs(left[k] - last)), last = left[k];
+		}
+	}
+	esim_telemetry_t now;
+	esim_get_telemetry(both[1].sim, &now);
+	check(most > 0.01f && most <= 1 && jump < 0.5f && !now.broken, "it changes over while it plays, also in stereo");
+	for (One &one : both)
+		esim_destroy(one.sim);
+}
+
 int main() {
 	choosing();
+	light("subaru_impreza_wrx", ESIM_SOUND_RECORDED, 48000);
+	light("dodge_charger_440", ESIM_SOUND_REALISTIC, 44100);
+	light("mazda_rx7_fc", ESIM_SOUND_REALISTIC, 96000);
+	light("porsche_944", ESIM_SOUND_GAME, 48000);
 	sleeping("mitsubishi_lancer_evo");
 	sleeping("red_bull_rb1");
 	sleeping("mercedes_c180_kompressor");
