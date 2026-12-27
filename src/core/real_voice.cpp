@@ -118,6 +118,9 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	rate = new_rate;
 	if (!gas.load(make_real_recipe(spec), rate, light))
 		return false;
+	float noise_out = 0, noise_in = 0;
+	gas.rounding(noise_out, noise_in);
+	quiet_exhaust.make(rate, noise_out), quiet_intake.make(rate, noise_in);
 	hissing = light ? std::sqrt(rate / 48000) : 1;
 	if (light)
 		air.reserve(16384);
@@ -150,7 +153,7 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 		}
 	};
 	bells(block, 64, low, 6500, 0.05f, 0.5f);
-	bells(ticks, 48, 1100, 9000, 0.04f, 0.3f);
+	bells(ticks, 48, 900, 6000, 0.05f, 0.6f);
 	bells(starter_metal, 28, 480, 5200, 0.07f, 0.4f);
 	own.resize(size_t(gas.cylinder_count()));
 	for (live::Bells &b : own)
@@ -302,6 +305,8 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 		now.exhaust = still_exhaust.pass(now.exhaust);
 		now.intake = still_intake.pass(now.intake);
 	}
+	now.exhaust = quiet_exhaust.pass(now.exhaust);
+	now.intake = quiet_intake.pass(now.intake);
 	broken = gas.broken;
 	if (turbo && beat.size() < beat.capacity()) {
 		// How much harder or softer than usual the gas pushes the wheel right now.
@@ -324,14 +329,22 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	const float early = loud_wave.pass(wave, part_of(3000, rate)) * ahead;
 	const float shaken = mix.shake * wobble * (0.05e-3f + 0.04e-3f * share) * rate;
 	const float base = (0.0006f + 0.00018f * bite) * rate; // Long enough for the loudest wave.
-	float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
+	// How strong they are changes more slowly than how late they come. Anything quick in it turns strong low notes into a
+	// hiss, which is all that one then hears above 1000 Hz of a quiet car.
+	const float stronger = 1.25f * swells_slower.pass(swells_slow.pass(wobble, quick), quick);
+	float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * stronger);
 	// A silencer is a maze of holes and wool. Low notes go through as one, and high ones by many ways.
 	const float smear = mix.scatter * (0.25f + 0.75f * boxed);
 	// The many ways weaken some notes, and falling revs sweep through those with a woosh. An engine with bite only
 	// needs them near idle, where one hears each bang.
 	const float whole = 1 - std::min(bite, 1.0f) * std::clamp((share - 0.05f) / 0.15f, 0.0f, 1.0f);
 	const float deep = pulse_low.pass(pulses, part_of(170, rate));
-	pulses = deep + turned(pulses - deep, silencer.pass(pulses - deep), smear * whole);
+	const float rest = pulses - deep, around_in_it = silencer.pass(rest);
+	pulses = deep + turned(rest, around_in_it, smear * whole);
+	// At idle one hears each bang by itself, and the sharp edge of one is a click. So there all of its high notes go by
+	// many ways, also in an open pipe.
+	const float calm = (1 - now.gas) * std::clamp(1.2f - 4 * share, 0.0f, 1.0f);
+	pulses += calm * edges.pass(turned(rest, around_in_it, 0.98f) - turned(rest, around_in_it, smear * whole), part_of(1300, rate));
 	const float breath = read(intake_line, line_at, base + 1.3f * mix.shake * shake_in.pass(wobble, quick) * 0.03e-3f * rate);
 	line_at = (line_at + 1) % exhaust_line.size();
 
@@ -366,10 +379,11 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	float hit = block.ring(now.shared);
 	for (size_t i = 0; i < own.size(); i++)
 		hit += own[i].ring(gas.knock_of(int(i)));
-	const float tick = ticks.ring(now.click * (1 + 0.5f * noise()));
+	const float tick = ticks.ring(tick_soft.pass(now.click * (1 + 0.5f * noise()), part_of(900, rate)));
 	const float strength = top * (0.10f + 0.35f * share) * (0.55f + 0.45f * now.gas) * (1 + 0.7f * wanted.seat);
+	// A valve lands on its seat softly, and without any hiss around it a hard tick stands out from every engine.
 	const float knocks = hit / (std::sqrt(block_power.of(hit, ear)) + 1e-12f) * metal * strength;
-	const float taps = tick / (std::sqrt(tick_power.of(tick, ear)) + 1e-12f) * valve_noise * strength;
+	const float taps = tick / (std::sqrt(tick_power.of(tick, ear)) + 1e-12f) * 0.45f * valve_noise * strength;
 
 	// Under the bonnet it comes back from everything.
 	// Belts, fan and chain run on evenly, a little louder with the revs. At idle they are much of what is heard up close.

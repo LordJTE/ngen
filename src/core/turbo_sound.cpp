@@ -125,11 +125,11 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 				tone = 0.7f * (tone + std::sin(2 * PI * turn_2) + 0.18f * std::sin(4 * PI * turn_2));
 			}
 			sound = push * 0.026f * tone;
-			sound += push * 0.004f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
+			sound += push * 0.003f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
 			if (i < beats.count) {
 				// The air that it swallows roars in the filter, more and higher the more of it there is.
 				const float drawn = std::min(std::fabs(beats.breath[i]), 1.3f), other = noise();
-				sound += drawn * drawn * (0.010f * gulp.pass(other, 420 + 500 * drawn, 1.1f, rate) + 0.0035f * mouth.pass(other, 1500 + 1800 * drawn, 0.9f, rate));
+				sound += drawn * drawn * (0.006f * gulp.pass(other, 420 + 500 * drawn, 1.1f, rate) + 0.002f * mouth.pass(other, 1500 + 1800 * drawn, 0.9f, rate));
 			}
 		}
 
