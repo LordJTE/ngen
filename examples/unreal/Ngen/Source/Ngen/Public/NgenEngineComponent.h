@@ -30,7 +30,7 @@ enum class ENgenLiveSound : uint8
 {
 	/** For the car that the player drives. Only this one has the full sound. */
 	Always,
-	/** While it is within Live Distance, and one of the nearest cars. Its sound is a lighter one that takes less than half the work. */
+	/** While it is within Live Distance, and one of the nearest cars. Its sound is a lighter one that takes about half the work. */
 	NearThePlayer,
 	/** It drives, but only its Ngen Loops are heard. */
 	Never

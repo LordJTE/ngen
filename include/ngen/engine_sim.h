@@ -183,9 +183,9 @@ NGEN_API void esim_set_tyre_slip(esim_handle_t* ctx, float slip);
    at once and works out nothing, which is nearly all that an engine costs. It still drives as before, and when it
    is heard again it goes on with the revs that it has then. nearby.hpp beside this file picks the nearest cars. */
 NGEN_API void esim_set_heard(esim_handle_t* ctx, float loudness);
-/* 1 makes the same sound with less than half the work, for the cars around the player's own: it is a little duller above
-   8 kHz, and hardly differs below that, but a V10 near its limiter also gets quieter. 0, the usual, is the full sound. Fades over while it plays. Set it before the
-   engine is loaded when you can, because each change starts the sound anew. Rates below 36000 have no lighter one. */
+/* 1 makes the same sound with about half the work, for the cars around the player's own. 0, the usual, is the full sound.
+   Fades over while it plays. Set it before the engine is loaded when you can, because each change starts the sound anew.
+   Racing engines with more than 1000 bangs a second, such as the V10, and rates below 36000 always have the full one. */
 NGEN_API int esim_set_light(esim_handle_t* ctx, int light);
 NGEN_API void esim_set_torque_mode(esim_handle_t* ctx, esim_torque_mode_t mode);
 NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
