@@ -36,7 +36,7 @@ or engine.
 
 ## Try the demo
 
-Unpack `Ngen-Godot.zip`, open its `project.godot` in Godot, and press **F5**. The list in the corner has all 19 engines.
+Unpack `Ngen-Godot.zip`, open its `project.godot` in Godot, and press **F5**. The list in the corner has all 20 engines.
 
 ## With a script
 

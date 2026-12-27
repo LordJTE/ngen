@@ -1629,6 +1629,63 @@ void magnum(Maker &m) {
 	fan(m, 1.3f, 0, 2.0f, 7, 1.1f, STEEL);
 }
 
+// Made up, after a picture of the car it is for: black covers with sharp edges, a red light along the middle, four bright
+// pipes to each side, and a wide one beside them that takes the exhaust to the back.
+void scifi(Maker &m) {
+	// Brighter than any lamp could make it, so it looks as if it glows.
+	constexpr Paint light{ 3.0f, .10f, .07f, .5f, 0, 0 }, chrome{ .90f, .91f, .94f, .10f, 1, 0 }, shell{ .030f, .031f, .036f, .28f, .2f, .06f }, dark{ .075f, .078f, .088f, .4f, .8f, .2f };
+	const float w = std::max(m.swing / m.B + .05f, .62f), d = m.d(), f = m.from(), t = m.to();
+	m.body.pulley = .5f, m.body.wheel = .7f;
+	m.body.turn = .85f;
+	crankcase(m, dark, 1.05f);
+	m.slab(dark, { { -.3f, -w }, { -.3f, w }, { -.7f, w * .8f }, { -.85f, w * .45f }, { -.85f, -w * .45f }, { -.7f, -w * .8f } }, f, t, .05f, { -.5f, 0 });
+	const float base = d + .94f, top = d + 1.52f;
+	banks(m, [&](float s, int) {
+		const float o = -s, from = m.from(), to = m.to(); // o is out, where the exhaust leaves.
+		bank_block(m, dark);
+		m.head(dark, .95f);
+		m.box(shell, from - .16f, from + .01f, .5f, top - .25f, -.8f, .8f, .2f, .05f); // What drives its camshafts.
+		// A cover like a cut stone, with a step along its outside.
+		m.slab(shell, { { base, s * .92f }, { base + .3f, s * .92f }, { top, s * .5f }, { top, o * .45f }, { base + .3f, o * 1.02f }, { base, o * 1.02f } }, from - .1f, to + .1f, .07f, { base + .15f, 0 });
+		m.box(chrome, from + .1f, to - .1f, base + .05f, base + .11f, o * .98f, o * 1.05f, .02f, .01f);
+		for (size_t i = 0; i <= m.count(); i++) { // Ribs across it, between the cylinders.
+			const float x = from + .1f + (to - from - .2f) * i / m.count();
+			m.box(dark, x - .05f, x + .05f, top - .05f, top + .05f, -.42f, .42f, .03f, .015f);
+		}
+		// Four short pipes to the turbo, which hangs low beside the block.
+		const Maker::Turbo turbo{ { from + 1.0f, d - .45f, o * 1.65f }, .46f, o, -1, o * PI * .25f, false, false, false };
+		m.cast_manifold(HOT_STEEL, o, turbo.at + V3{ .34f, .5f, o * .02f }, .38f, .2f);
+		m.turbo(turbo, HOT_STEEL);
+	});
+	auto on = [&](int bank, V3 p) { return leaning(m.body.layout.banks[size_t(bank)] * RAD) * p; };
+	// The spine: all the air waits in it.
+	m.slab(shell, { { 1.75f, -.55f }, { 2.7f, -.8f }, { 3.22f, -.5f }, { 3.22f, .5f }, { 2.7f, .8f }, { 1.75f, .55f } }, f - .15f, t + .15f, .07f, { 2.6f, 0 });
+	m.box(light, f - .05f, t + .05f, 3.2f, 3.30f, -.19f, .19f, .03f, .02f);
+	for (float s : { -1.0f, 1.0f }) {
+		m.box(shell, f - .1f, t + .1f, 3.2f, 3.36f, s * .2f, s * .3f, .02f, .015f);
+		m.box(chrome, f + .1f, t - .1f, 2.92f, 3.02f, s * .62f, s * .74f, .02f, .015f);
+	}
+	for (float x : { f - .1f, t + .1f }) // The light turns down at both ends.
+		m.box(light, x - .07f, x + .07f, 2.55f, 3.05f, -.19f, .19f, .03f, .02f);
+	for (size_t i = 0; i < m.count(); i++) {
+		const int bank = m.body.layout.bank[i];
+		const float s = bank ? 1.0f : -1.0f, x = m.at(i);
+		const V3 port = on(bank, { x, top - .04f, -s * .12f }), up = on(bank, { x, 1, 0 }) - V3{ x, 0, 0 };
+		m.can(dark, port, port + up * .1f, .29f, .02f);
+		m.pipe(chrome, { { { x, 2.85f, s * .6f }, .165f }, { { x, 3.10f, s * .92f }, .165f }, { { x, 3.28f, s * 1.35f }, .165f }, { port + up * .62f + V3{ 0, 0, -s * .1f }, .165f }, { port + up * .05f, .165f } }, 18);
+	}
+	for (int bank = 0; bank < 2; bank++) {
+		const float s = bank ? 1.0f : -1.0f;
+		const V3 hot = on(bank, { f + 1.0f + .82f, d - .45f, s * 1.65f }), cold = on(bank, { f + .62f, d - .1f, s * 1.95f });
+		// Up beside the covers, straight back, and in again behind the engine.
+		m.pipe(chrome, { { hot, .3f }, { hot + V3{ .3f, -.05f, s * .25f }, .32f }, { hot + V3{ .45f, .35f, s * 1.0f }, .33f }, { { hot.x + .55f, 1.35f, s * 3.62f }, .33f }, { { hot.x + 1.0f, 1.8f, s * 3.66f }, .33f }, { { t - .3f, 1.8f, s * 3.62f }, .33f }, { { t + .35f, 1.65f, s * 3.35f }, .33f }, { { t + 1.3f, 1.15f, s * 2.45f }, .33f }, { { t + 2.0f, 1.0f, s * 2.2f }, .34f } }, 24);
+		m.can(dark, { t - .5f, 1.8f, s * 3.62f }, { t - .38f, 1.8f, s * 3.62f }, .38f, .02f);
+		// And the squeezed air into the front of the spine.
+		m.pipe(dark, { { cold, .22f }, { cold + V3{ -.35f, .35f, s * .1f }, .24f }, { { f - .55f, 1.7f, s * 1.7f }, .25f }, { { f - .55f, 2.3f, s * .8f }, .25f }, { { f - .1f, 2.45f, s * .3f }, .25f } }, 18);
+	}
+	m.can(dark, { t, .35f, 0 }, { t + .5f, .35f, 0 }, 1.25f, .1f, 8); // Where the gearbox starts.
+}
+
 // It lies across the car, on top of its own gearbox. All pipes are on its back, and the plugs on its front.
 void mini(Maker &m) {
 	constexpr Paint green{ .035f, .13f, .075f, .45f, 0, .4f }, yellow{ .75f, .45f, .01f, .4f, 0, 0 }, blue{ .02f, .05f, .22f, .4f, 0, 0 };
@@ -2010,7 +2067,7 @@ EngineBody make_body(const EngineSpec &spec) {
 		{ "subaru_impreza_wrx", impreza }, { "mitsubishi_lancer_evo", evo }, { "lancia_stratos", stratos }, { "toyota_celica_gt_four", celica },
 		{ "toyota_mr2_turbo", mr2 }, { "porsche_944", transaxle }, { "red_bull_rb1", formula }, { "jeep_willys", willys },
 		{ "gunk", wreck }, { "boss", truck }, { "mazda_rx7_fc", rotary }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum }, { "mini_cooper_s", mini },
+		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum }, { "mini_cooper_s", mini }, { "scifi_v8", scifi },
 	};
 	const auto found = all.find(spec.name);
 	if (m.body.layout.star)

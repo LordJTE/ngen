@@ -48,7 +48,7 @@ static void extras(esim_handle_t *sim) {
     time_t start;
     for (i = 0; i < esim_preset_count(); i++)
         all = all && strlen(esim_preset_name(i)) && strlen(esim_preset_title(i)) && esim_load_preset(sim, esim_preset_name(i));
-    check(all && i == 19 && !esim_preset_name(i) && !esim_preset_title(i), "all listed engines load");
+    check(all && i == 20 && !esim_preset_name(i) && !esim_preset_title(i), "all listed engines load");
     memset(&c, 0, sizeof c);
     c.condition = 1;
     c.ignition_on = 1;
