@@ -61,17 +61,17 @@ float TurboSound::blower(const TurboState &wanted, float rate, float hiss) {
 		case Charger::Roots: {
 			// Six pockets of air fall into the engine in each turn.
 			const float lobes = note(6) + 0.55f * note(12, 0.13f) + 0.33f * note(18, 0.41f) + 0.16f * note(24, 0.2f);
-			return full * uneven * (0.040f * lobes + 0.012f * note(30, 0.1f)) + full * fast * 0.012f * rush.pass(hiss, 350 + 6 * turns, 1.4f, rate) * (1 + 0.5f * note(6));
+			return full * uneven * (0.040f * lobes + 0.012f * note(30, 0.1f)) + full * fast * 0.006f * rush.pass(hiss, 350 + 6 * turns, 1.4f, rate) * (1 + 0.5f * note(6));
 		}
 		case Charger::Screw: {
 			// It squeezes the air inside, and lets it out in short, high bursts.
 			const float lobes = 0.7f * note(4) + note(8, 0.2f) + 0.62f * note(12, 0.37f) + 0.4f * note(16, 0.1f) + 0.2f * note(20, 0.6f);
-			return full * uneven * 0.036f * lobes + full * fast * 0.008f * rush.pass(hiss, 900 + 8 * turns, 1.8f, rate);
+			return full * uneven * 0.036f * lobes + full * fast * 0.004f * rush.pass(hiss, 900 + 8 * turns, 1.8f, rate);
 		}
 		default: {
 			// The gears that speed its wheel up sing louder than the air.
 			const float gears = 0.5f * note(1, 0.2f) + 0.55f * note(3, 0.1f) + 0.35f * note(5, 0.4f);
-			return full * fast * 0.034f * gears + full * fast * 0.014f * rush.pass(hiss, 600 + 2.2f * turns, 1.8f, rate);
+			return full * fast * 0.034f * gears + full * fast * 0.007f * rush.pass(hiss, 600 + 2.2f * turns, 1.8f, rate);
 		}
 	}
 }
@@ -125,11 +125,11 @@ void TurboSound::add(const TurboState &wanted, float loud, float rate, float *ou
 				tone = 0.7f * (tone + std::sin(2 * PI * turn_2) + 0.18f * std::sin(4 * PI * turn_2));
 			}
 			sound = push * 0.026f * tone;
-			sound += push * 0.009f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
+			sound += push * 0.004f * rush.pass(hiss, 500 + 1.1f * hz, 1.6f, rate);
 			if (i < beats.count) {
 				// The air that it swallows roars in the filter, more and higher the more of it there is.
 				const float drawn = std::min(std::fabs(beats.breath[i]), 1.3f), other = noise();
-				sound += drawn * drawn * (0.020f * gulp.pass(other, 420 + 500 * drawn, 1.1f, rate) + 0.012f * mouth.pass(other, 1500 + 1800 * drawn, 0.9f, rate));
+				sound += drawn * drawn * (0.010f * gulp.pass(other, 420 + 500 * drawn, 1.1f, rate) + 0.0035f * mouth.pass(other, 1500 + 1800 * drawn, 0.9f, rate));
 			}
 		}
 

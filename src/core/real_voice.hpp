@@ -138,6 +138,17 @@ private:
 	float ear_last = 0, ear_high = 0, last_in = 0, last_mid = 0, dc1 = 0, dc2 = 0, fade = 0;
 
 	Low belt_low, belt_dull, belt_dark, belt_slow;
+	struct High { // What is above a pitch.
+		Low once, twice;
+		float pass(float in, float part) {
+			in -= once.pass(in, part);
+			return in - twice.pass(in, part);
+		}
+	};
+	// How loud the high notes of the engine itself are, and those of all its noise.
+	High own_highs, noise_highs;
+	Power own_high_power, noise_high_power;
+	Low held_soft;
 	// The starter: a little gear that grinds round the rim of the flywheel.
 	live::Bells starter_metal;
 	Low starter_speed, starter_on, starter_dull, starter_rub, starter_tooth;
