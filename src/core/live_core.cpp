@@ -72,12 +72,15 @@ struct Words {
 	}
 };
 
-bool Engine::load(const std::string &recipe, float new_rate) {
+bool Engine::load(const std::string &recipe, float new_rate, bool fine) {
 	*this = Engine();
 	rate = new_rate;
 	dt = 1.0f / rate;
 	// The fastest wave may cross about half a cell in one step.
 	const float cell = 1000.0f * dt / 0.55f;
+	// How far the gas may get in a second. Cold gas is slower, so its cells can be smaller.
+	auto fastest = [fine](const Pipe &q) { return !fine ? 1600.0f : q.wall < 400 ? 900.0f : 1300.0f; };
+	auto cell_of = [&](const Pipe &q) { return !fine ? cell : (q.wall < 400 ? 950.0f : 1150.0f) * dt; };
 	auto end = [](std::string_view name, char &kind, int &to) {
 		kind = name.empty() ? '?' : name[0];
 		if (!name.empty())
@@ -149,12 +152,12 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			float metres = 0, area = 0;
 			std::string_view a, b;
 			s >> metres >> area >> q.wall >> q.rub >> q.soak >> a >> b;
-			q.n = std::clamp(int(lroundf(metres / cell)), 2, MOST_CELLS);
+			q.n = std::clamp(int(lroundf(metres / cell_of(q))), 2, MOST_CELLS);
 			q.dx = metres / q.n;
 			// A wave of hot gas may not jump over a whole cell in one step. At the low rate of a slow phone,
 			// the shortest pipes are too short for that, and get a little longer. Better rates stay as they are.
 			if (rate < 31000)
-				q.dx = std::max(q.dx, 1600 * dt);
+				q.dx = std::max(q.dx, fastest(q) * dt);
 			q.area = area * 1e-4f;
 			end(a, q.kind[0], q.to[0]);
 			end(b, q.kind[1], q.to[1]);
@@ -177,8 +180,8 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 			}
 			if (points.size() < 2 || !(metres > 0))
 				return false;
-			q.n = std::clamp(int(lroundf(metres / cell)), 2, MOST_CELLS);
-			q.dx = std::max(metres / q.n, rate < 31000 ? 1600 * dt : 0.0f);
+			q.n = std::clamp(int(lroundf(metres / cell_of(q))), 2, MOST_CELLS);
+			q.dx = std::max(metres / q.n, rate < 31000 ? fastest(q) * dt : 0.0f);
 			q.wool_from = int(wool_from * q.n);
 			for (int k = 0; k <= q.n; k++) {
 				const float at = float(k) / q.n;
@@ -273,7 +276,7 @@ bool Engine::load(const std::string &recipe, float new_rate) {
 		for (int side = 0; side < 2 && rate < 31000; side++)
 			if (q.kind[side] == 'v' && !volumes[q.to[side]].fixed) {
 				Volume &v = volumes[q.to[side]];
-				const float least = 1600 * q.area * dt;
+				const float least = fastest(q) * q.area * dt;
 				if (v.litres < least) {
 					const float more = least / v.litres;
 					v.litres = least;

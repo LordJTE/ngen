@@ -138,7 +138,9 @@ struct Sources {
 class Engine {
 public:
 	// Reads a recipe from tools/engine_sounds/recipes.py. False when it makes no sense.
-	bool load(const std::string &recipe, float rate);
+	// Fine is for the light voice at half the usual rate: smaller cells than are safe for every engine that somebody
+	// may think up, or the pipes would swallow the notes around 1000 Hz.
+	bool load(const std::string &recipe, float rate, bool fine = false);
 	void play(const Controls &wanted, float *out, int count);
 	// True when the sums went wrong. It has to be loaded again then.
 	bool broken = false;

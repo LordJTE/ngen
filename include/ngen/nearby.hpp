@@ -1,7 +1,7 @@
 /* Which cars of a big world get their live sound. The sound is nearly all the work of a car: 20 of them would
    need several processor cores, while everything else about them needs next to nothing. So only those near the
    player are live, and the others play loops or nothing. All but the player's own have the light sound, which takes
-   less than half the work. Only C++ from the standard library, so that a plugin can
+   about half the work. Only C++ from the standard library, so that a plugin can
    take this file along. The Godot node and the Unreal component both use it, always from the game's own thread. */
 #ifndef NGEN_NEARBY_HPP
 #define NGEN_NEARBY_HPP

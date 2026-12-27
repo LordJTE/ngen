@@ -3,14 +3,15 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace ngen {
 
 class Upsampler {
 public:
-	// Every sample becomes so many. The rate is the one that comes out.
-	void make(int its_times, float rate) {
+	// Every sample becomes so many.
+	void make(int its_times) {
 		times = std::max(its_times, 1);
 		parts.assign(size_t(times), {});
 		// How much of what the low rate can hold. Some engines whistle at the very top of it, where the pipes can't carry a
@@ -27,8 +28,6 @@ public:
 			for (float &each : parts[size_t(p)])
 				each /= all;
 		}
-		// With the longer steps every engine hisses more: from 2 dB at 6 kHz to 5 dB at 10 kHz, on average over all presets.
-		darker = 1 - std::exp(-2 * PI * 8500 / rate);
 	}
 	// How many samples of the low rate the next ones are made of.
 	int needs(int count) const { return (count - 1 + (phase ? phase : times)) / times; }
@@ -45,8 +44,7 @@ public:
 			for (size_t k = 0; k < TAPS; k += 4)
 				for (size_t j = 0; j < 4; j++)
 					sum[j] += part[k + j] * from[k + j];
-			dark += darker * (sum[0] + sum[1] + sum[2] + sum[3] - dark);
-			out[i] = dark;
+			out[i] = sum[0] + sum[1] + sum[2] + sum[3];
 			phase = phase + 1 == times ? 0 : phase + 1;
 		}
 	}
@@ -55,9 +53,39 @@ private:
 	static constexpr int TAPS = 32;
 	int times = 1, phase = 0;
 	size_t newest = 0;
-	float darker = 1, dark = 0;
 	std::vector<std::array<float, TAPS>> parts;
 	std::array<float, 2 * TAPS> past{}; // Twice, so that it can always be read in one go.
+};
+
+// The rush of the gas above what an Upsampler lets through. Without it an engine sounds as if through a blanket.
+class Air {
+public:
+	void make(float its_rate) {
+		rate = its_rate;
+		// A plain high pass of the second order.
+		const float g = std::tan(3.14159265f * 10200 / rate), k = 1.41421356f, all = 1 / (1 + g * (g + k));
+		front = all, back1 = 2 * (g * g - 1) * all, back2 = (1 - g * (k - g)) * all;
+	}
+	// One more sample, with the loudness and the tone of RealVoice::Rush.
+	float next(float loud, float tone) {
+		if (tone != made_for) {
+			made_for = tone;
+			first = 1 - std::exp(-2 * 3.14159265f * tone / rate), second = 1 - std::exp(-2 * 3.14159265f * 2.5f * tone / rate);
+		}
+		luck ^= luck << 13, luck ^= luck >> 17, luck ^= luck << 5;
+		low += first * (float(int32_t(luck)) * (1.0f / 2147483648.0f) - low);
+		lower += second * (low - lower);
+		const float in = LOUD * lower, out = front * in + z1;
+		z1 = z2 - 2 * front * in - back1 * out;
+		z2 = front * in - back2 * out;
+		return loud * out;
+	}
+
+private:
+	static constexpr float LOUD = 1.5f * 1.5f; // As in RealVoice, and what is done there to the high notes afterwards.
+	float rate = 48000, front = 0, back1 = 0, back2 = 0, z1 = 0, z2 = 0;
+	float made_for = -1, first = 0, second = 0, low = 0, lower = 0;
+	uint32_t luck = 2463534242u;
 };
 
 } // namespace ngen
