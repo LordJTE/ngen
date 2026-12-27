@@ -348,7 +348,9 @@ double CarEngine::step_automatic(double gas, double trans_omega, double gear_rat
 		const double ahead = omega_rad_s - coupled, speed_ratio = coupled / std::max(omega_rad_s, 1.0);
 		const double slip = std::clamp(1 - speed_ratio, 0.0, 1.0);
 		// Off the gas it lets go, so the car rolls out and stands still instead of creeping on.
-		const double on_gas = smoothstep(0, 0.05, gas), net = std::max(last_shaft_torque, 0.0);
+		// But not before the throttle has closed too, or a strong engine jumps up for a moment.
+		const double pushes = uses_cfd() && rpm() > 1.5 * drive.idle_rpm ? std::max(gas, throttle_pos) : gas;
+		const double on_gas = smoothstep(0, 0.05, pushes), net = std::max(last_shaft_torque, 0.0);
 		if (ahead >= 0) {
 			const double stall_factor = std::clamp(omega_rad_s / stall_omega, 0.12, 1.35);
 			load = strongest_nm() / (stall_omega * stall_omega) * omega_rad_s * omega_rad_s * slip * (0.45 + 0.85 * gas) * stall_factor * on_gas;

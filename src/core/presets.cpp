@@ -598,36 +598,39 @@ EngineSpec mini() {
 	return b.done(1.19865, 1.44, 0.7, 1.623);
 }
 
-// Not from Gunkride, and not from this world either: a made up engine for the car of a friend of Jax, in a game of his
+// Not from Gunkride, and not from this world either: the engine of the Aris Reprieve, the made up car of a friend of Jax, in a game of his
 // own. It was to beat every car that one can drive on a road, with eight cylinders and high revs. What it is made of
 // doesn't exist, but its gas behaves like any other: it works its pistons less hard than the turbo engines of Formula 1 did
 // in 1986, and they move a seventh faster than those of 2006.
-EngineSpec scifi() {
-	Builder b("scifi_v8", "4.0 V8 to 14000 with two turbos: it screams like a racing car, and four times as much air goes in as it can breathe by itself");
+EngineSpec reprieve() {
+	Builder b("aris_reprieve", "4.0 V8 to 14000 with two turbos: one side is louder than the other, so it growls through its scream");
 	// A flat crank: the sides take turns, and each of them bangs as evenly as a four.
 	b.block(0.100, 0.0635, 9.5, { 0, 1, 4, 5, 6, 7, 2, 3 });
 	b.e.block.vee = 90;
 	b.e.block.rod_ratio = 1.9;
-	b.e.block.strength = { 1.02, 0.97, 1.03, 0.98, 1.01, 0.96, 1.03, 0.99 };
+	b.e.block.strength = { 1.04, 0.95, 1.05, 0.96, 1.02, 0.93, 1.05, 0.98 };
 	b.turbo(3.2, 3000, 5500);
-	b.e.turbo.shafts = 2, b.e.turbo.size = 0.8, b.e.turbo.vent = Vent::Open;
+	b.e.turbo.shafts = 2, b.e.turbo.size = 0.8, b.e.turbo.vent = Vent::Recirculating; // An open one sighed at every shift.
 	b.revs(1900, 14000);
 	b.e.valves = { 326, 610, 110, 396, 15.5, 12.5 };
-	b.e.voice.rough = 0.025, b.e.voice.rough_off = 0.14, b.e.voice.missed_off = 0.06, b.e.voice.rattle = 0.4, b.e.voice.rasp = 0.1;
+	// It never misses a bang, because each of those crackles at idle.
+	b.e.voice.rough = 0.05, b.e.voice.rough_off = 0.06, b.e.voice.missed_off = 0, b.e.voice.rattle = 0.4, b.e.voice.rasp = 0.1;
 	b.turbo_intake(0.9);
 	b.e.intake.throttle_cm2 = 90, b.e.intake.runner_m = 0.16, b.e.intake.runner_cm2 = 20;
 	for (int bank = 0; bank < 2; bank++) {
 		const std::string side = bank ? "_right" : "_left";
 		b.vol("manifold" + side, 0.35);
-		b.vol("down" + side, 0.5, WARM);
+		b.vol("down" + side, 2.5, WARM);
 		for (int c = 0; c < 4; c++)
 			b.primary(bank + 2 * c, 0.36 + 0.015 * c, 15.5, "manifold" + side);
-		b.gap("manifold" + side, "down" + side, 20.0);
+		b.gap("manifold" + side, "down" + side, 36.0);
 	}
-	// A pipe for each side, so wide that the gas hardly hisses in it.
+	// So wide that the gas hardly hisses in it, and hardly a silencer. One stands nearer than the other: each side bangs
+	// half as often as both together, so that is what makes it growl.
 	for (int bank = 0; bank < 2; bank++)
-		b.tail(bank ? "down_right" : "down_left", 140.0, 0.55 + 0.04 * bank, 0.40, 0.35, 40);
-	b.drive(1900, 9000, 60, 0.16, 850, 4600, 0.55, 1.5);
+		b.tail(bank ? "down_right" : "down_left", 300.0, 0.55 + 0.04 * bank, 0.20, 0.35, 8).gain = bank ? 0.25 : 1;
+	// A light flywheel would jump between the cuts of the limiter, and too little water makes it knock and miss.
+	b.drive(1900, 9000, 60, 0.38, 850, 4600, 0.55, 3.0);
 	b.shaft(5500, 0.3, 3.0e-4, 150000, 0, false, true);
 	b.e.drive.lies_along = true, b.e.drive.straight_gears = true;
 	b.e.drive.wheel_radius_m = 0.36, b.e.drive.reverse_ratio = 16, b.e.drive.clutch_nm = 3600;
@@ -635,7 +638,7 @@ EngineSpec scifi() {
 	b.car(2300, { 16.0, 11.6, 8.6, 6.5, 5.0, 3.8, 2.9 }, 14000, 13500, 9800);
 	b.e.drive.shift_time_s = 0.05;
 	b.real(3.6, 1.26, 0.6, -25, 0.5, 5500); // 3500 hp at 13500. Set by hand
-	return b.done(4.83116, 0.902, 0.55, 14.99);
+	return b.done(6.0112, 0.932, 0.55, 12.18);
 }
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
@@ -644,7 +647,7 @@ const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
 		{ "subaru_impreza_wrx", wrz }, { "mitsubishi_lancer_evo", dancer }, { "lancia_stratos", stratoast }, { "toyota_celica_gt_four", celery },
 		{ "toyota_mr2_turbo", mister }, { "porsche_944", porkchop }, { "red_bull_rb1", bull }, { "jeep_willys", sheep },
 		{ "gunk", gunk }, { "boss", boss }, { "mazda_rx7_fc", fc }, { "mercedes_c180_kompressor", kompressor },
-		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum }, { "mini_cooper_s", mini }, { "scifi_v8", scifi },
+		{ "nissan_200sx", silvia }, { "dodge_charger_440", magnum }, { "mini_cooper_s", mini }, { "aris_reprieve", reprieve },
 	};
 	return presets;
 }
@@ -709,7 +712,7 @@ const char *preset_title(const std::string &name) {
 		{ "nissan_200sx", "Nissan 200SX, 1.8 turbo" },
 		{ "dodge_charger_440", "Dodge Charger R/T 1969, 7.2 V8" },
 		{ "mini_cooper_s", "Mini Cooper S rally car, 1.3" },
-		{ "scifi_v8", "Sci-fi hypercar, 4.0 twin turbo V8" },
+		{ "aris_reprieve", "Aris Reprieve, 4.0 twin turbo V8" },
 		{ "gunk", "Gunk, a wreck" },
 		{ "boss", "Boss, truck diesel" },
 	};
@@ -718,7 +721,7 @@ const char *preset_title(const std::string &name) {
 }
 
 double car_mass_kg(const std::string &name) {
-	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 }, { "dodge_charger_440", 1725 }, { "mini_cooper_s", 700 }, { "scifi_v8", 1200 } };
+	static const std::map<std::string, double> heavy = { { "boss", 8000 }, { "red_bull_rb1", 650 }, { "jeep_willys", 1050 }, { "lancia_stratos", 980 }, { "mazda_rx7_fc", 1290 }, { "mercedes_c180_kompressor", 1475 }, { "nissan_200sx", 1220 }, { "dodge_charger_440", 1725 }, { "mini_cooper_s", 700 }, { "aris_reprieve", 1200 } };
 	const auto found = heavy.find(name);
 	return found == heavy.end() ? 1250 : found->second;
 }

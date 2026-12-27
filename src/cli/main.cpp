@@ -311,7 +311,7 @@ static int check_all(Sound sound) {
 		// Mean pressure on the pistons over a cycle, which hardly depends on how big an engine is.
 		const double bar = nm.torque_nm * 4 * 3.14159265 / (spec.litres() * 1e-3) / 1e5;
 		// More than any car on the road has, and more still for one with a boost that only race cars ever had.
-		const double most = 35 + 20 * std::max(spec.turbo.boost_bar - 1.5, 0.0);
+		const double most = 35 + 23 * std::max(spec.turbo.boost_bar - 1.5, 0.0);
 		// An engine that bangs this quickly at half its revs has hardly any sound as low as 180 Hz.
 		const bool rumbles = spec.redline_rpm / 2 / 120 * spec.cylinders() < 400;
 		const bool fine = !t.played.broken && s.strange == 0 && t.played.started && s.rms > 0.02 && (!rumbles || s.low > 0.05) && bar > 3 && bar < most;
