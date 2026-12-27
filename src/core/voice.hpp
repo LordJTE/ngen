@@ -26,7 +26,7 @@ struct Voice {
 	std::unique_ptr<live::Engine> old;
 	std::unique_ptr<RealVoice> real;
 	// Makes only every second sample or so, and fills in the rest. The gas then moves in steps twice as long, through
-	// cells twice as big, which takes about a third of the work. The very highest notes are gone, and the rest sounds
+	// cells twice as big, which takes about 40% of the work. The very highest notes are gone, and the rest sounds
 	// nearly the same. For cars that the player doesn't sit in. Set it before load().
 	bool light = false;
 
