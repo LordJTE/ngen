@@ -108,14 +108,19 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	const bool kept_recorded = recorded;
 	const Place kept_where = where;
 	const float kept_recordings = recordings;
+	const bool kept_light = light;
 	*this = RealVoice();
 	mix = kept;
 	recorded = kept_recorded;
 	where = kept_where;
 	recordings = kept_recordings;
+	light = kept_light;
 	rate = new_rate;
-	if (!gas.load(make_real_recipe(spec), rate))
+	if (!gas.load(make_real_recipe(spec), rate, light))
 		return false;
+	hissing = light ? std::sqrt(rate / 48000) : 1;
+	if (light)
+		air.reserve(16384);
 	turbo = spec.turbo.boost_bar > 0 && spec.turbo.kind == Charger::Turbo;
 	if (turbo)
 		beat.reserve(16384), breath.reserve(16384);
@@ -171,8 +176,10 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 		pipe.add(play_back(PIPE_BOXED, rate, fast, 0));
 		pipe_loud[0] = mix.pipe * (0.45f - 0.28f * boxed);
 		pipe_loud[1] = mix.pipe * 0.32f * boxed;
+		if (light)
+			extra_late = Convolver::LATE - std::min(Convolver::LATE, size_t(float(Convolver::LATE) * rate / 48000));
 		// What came straight at the microphone is the engine itself, so that is left out.
-		const size_t straight = size_t(0.0015f * rate) + Convolver::LATE;
+		const size_t straight = size_t(0.0015f * rate) + Convolver::LATE - extra_late;
 		// How loud the walls are beside the sound that comes straight, and how long a big room rings: the time
 		// until a millionth of it is left, as measured in the recording.
 		struct Room {
@@ -275,7 +282,7 @@ float RealVoice::starter(const live::Sources &now) {
 	const float growl = 0.6f * std::sin(shaft) + 0.7f * std::sin(2 * shaft + 0.4f) + 0.6f * std::sin(3 * shaft + 2.1f) + 0.3f * std::sin(5 * shaft);
 	const float white = noise();
 	const float rub = starter_dull.pass(white - starter_rub.pass(white, part_of(350, rate)), part_of(2400, rate));
-	return strong * work * top * (0.045f * growl * even + 0.045f * whirr * (1 + 0.35f * std::sin(shaft)) + 0.16f * rub * (0.6f + 0.4f * std::sin(turn)) + 0.05f * ring);
+	return strong * work * top * (0.045f * growl * even + 0.045f * whirr * (1 + 0.35f * std::sin(shaft)) + 0.16f * hissing * rub * (0.6f + 0.4f * std::sin(turn)) + 0.05f * ring);
 }
 
 float RealVoice::sample(const live::Controls &asked, float *right) {
@@ -287,6 +294,12 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	wanted.rpm *= 1 + mix.hunting * std::clamp(hunt, -2.5f, 2.5f) * (0.0015f + 0.009f * (1 - asked.gas) * (1 - share) * (1 - share));
 	live::Sources now;
 	gas.listen(wanted, now);
+	if (light) {
+		// The open end of a very short pipe can whistle at the highest note that this rate holds, which is loud enough
+		// there to turn down everything else.
+		now.exhaust = still_exhaust.pass(now.exhaust);
+		now.intake = still_intake.pass(now.intake);
+	}
 	broken = gas.broken;
 	if (turbo && beat.size() < beat.capacity()) {
 		// How much harder or softer than usual the gas pushes the wheel right now.
@@ -327,11 +340,12 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	// A turbo chops up the bangs, but as much gas still has to come out. So more of what is heard is an even rush.
 	const float chopped = turbo ? std::min(2 * driven_mean.now, 1.0f) : 0;
 	swell += 0.35f * chopped * (lasting - swell);
-	const float rushes = mix.torn * (1 + 0.6f * chopped);
+	const float rushes = hissing * mix.torn * (1 + 0.6f * chopped);
 	const float white = noise();
 	const float over = white - rush_low.pass(white, part_of(260, rate));
 	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
 	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
+	const float rush_loud = 2.6f * mix.torn * (1 + 0.6f * chopped) * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell);
 	const float torn = 2.6f * rushes * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
 	// It is a whole cloud behind the pipe, so each ear hears other parts of it.
 	float torn_side = 0;
@@ -378,7 +392,8 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	}
 	const float muffled = seat_dull.pass(behind, part_of(480, rate));
 	float dry = behind + wanted.seat * 0.75f * (muffled - behind);
-	const float front = breath * (1 + 0.5f * wanted.seat) + mix.metal * clatter;
+	float front = breath * (1 + 0.5f * wanted.seat) + mix.metal * clatter;
+	front = front_wait.pass(front, extra_late); // As far behind the exhaust as ever.
 	// One stands beside the back of the car, with its nose to the right. In the seat all of that is on one line.
 	const float outside = 1 - wanted.seat;
 	float side = outside * (0.1f * dry - 0.35f * front) + (1 - 0.75f * wanted.seat) * torn_side;
@@ -391,7 +406,9 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 		const float street = heard * mix.street;
 		const float walls = street * walls_loud * (1 - 0.8f * wanted.seat), cabin = street * 0.45f * wanted.seat;
 		const float loud_place[4] = { walls, cabin, right ? walls : 0, right ? cabin : 0 };
+		side = side_wait.pass(side, extra_late);
 		const float echoes = place.pass(dry, loud_place, &side);
+		dry = dry_wait.pass(dry, extra_late);
 		sound = dry + echoes;
 		if (tail_loud > 0)
 			sound += ring_on(echoes, side);
@@ -426,6 +443,8 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	loudest = std::sqrt(out_power.of(ear_high, 1 / (0.22f * rate))) + 1e-9f;
 	const float even = 0.105f / top * std::pow(top / std::max(loudest, top * 0.004f), 0.5f);
 	fade = std::min(fade + 1 / (0.15f * rate), 1.0f);
+	if (light && air.size() < air.capacity())
+		air.push_back({ rush_loud * (1 - 0.75f * wanted.seat) * even * fade, tone });
 	if (!right)
 		return std::tanh(dc2 * even) * fade;
 

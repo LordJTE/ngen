@@ -44,11 +44,19 @@ public:
 	Place where = Place::Street; // For the recordings. Set it before load() too.
 	// How much of the recordings is heard then. 0 is as good as the made up echoes alone. May change at any time.
 	float recordings = 1;
+	// For a rate around 24000 that should still sound like the usual one, see Voice. Set it before load().
+	bool light = false;
 	float loudest = 0; // Before it is evened out, like Engine::loudest.
 	live::Engine gas;
 	// What the wheels of a turbo feel, for each sample since start_beats(). Empty without one. TurboSound listens to it.
 	std::vector<float> beat, breath;
-	void start_beats() { beat.clear(), breath.clear(); }
+	void start_beats() { beat.clear(), breath.clear(), air.clear(); }
+	// Only of a light one: how loud its rush is at each of those samples, and how high. The part of it that is too high for
+	// this rate can then be made at another one, see Air.
+	struct Rush {
+		float loud, tone;
+	};
+	std::vector<Rush> air;
 
 private:
 	struct Low { // One gentle low pass.
@@ -95,6 +103,31 @@ private:
 	float ring_on(float in, float &side);
 	std::array<float, Convolver::LATE> pipe_wait{};
 	size_t pipe_at = 0;
+	// The convolvers are as many samples late at every rate, so at a low one they are later. These wait for them.
+	struct Wait {
+		std::array<float, Convolver::LATE> line{};
+		size_t at = 0;
+		float pass(float in, size_t samples) {
+			if (samples == 0)
+				return in;
+			std::swap(in, line[at]);
+			at = at + 1 == samples ? 0 : at + 1;
+			return in;
+		}
+	};
+	// Takes out the highest note that there is, and little else.
+	struct Still {
+		float in = 0, out = 0;
+		float pass(float now) {
+			out = 0.8f * (now + in) - 0.6f * out;
+			in = now;
+			return out;
+		}
+	};
+	Still still_exhaust, still_intake;
+	Wait front_wait, dry_wait, side_wait;
+	size_t extra_late = 0;
+	float hissing = 1; // Noise that holds fewer high notes has more of the others.
 	float pipe_loud[2] = { 0, 0 };
 	float heard = -1; // Follows recordings without a click. Below 0 it has yet to start.
 	Low street_ground;
