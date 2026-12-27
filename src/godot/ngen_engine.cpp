@@ -75,6 +75,8 @@ void NgenEngine::_ready() {
 	sim = NgenSim(esim_create(rate), esim_destroy);
 	ERR_FAIL_COND_MSG(!sim, "Ngen: can't start");
 	sound_into(sim.get());
+	nearby.live = ngen::LiveSound(std::clamp(live_sound, 0, 2));
+	esim_set_light(sim.get(), nearby.light()); // Before any engine, so that the right sound is made at once.
 	load_now();
 	Ref<NgenStream> stream;
 	stream.instantiate();
@@ -112,6 +114,7 @@ void NgenEngine::choose_sound(double delta) {
 	nearby.distance = camera ? float(camera->get_global_position().distance_to(get_global_position())) : 1e9f;
 	all_cars.choose(Engine::get_singleton()->get_physics_frames());
 	nearby.fade(float(delta));
+	esim_set_light(sim.get(), nearby.light());
 	esim_set_heard(sim.get(), nearby.live_loudness());
 	if (nearby.plays() != sounding) {
 		sounding = !sounding;

@@ -61,6 +61,9 @@ rm -rf "$work/godot/Ngen-Godot/.godot"
 # What the other cars in the demo sound like from far away.
 for name in dodge_charger_440 mini_cooper_s mazda_rx7_fc porsche_944; do $cli --preset "$name" --sound real --loops "$work/godot/Ngen-Godot/demo/loops/$name" 2>/dev/null; done
 cat LICENSE "$work/godot.txt" >"$work/godot/Ngen-Godot/addons/ngen/LICENSE.txt"
+# Only the addon, the way that Godot's own Import wants it.
+mkdir -p "$work/addon/addons"
+cp -r "$work/godot/Ngen-Godot/addons/ngen" "$work/addon/addons/"
 
 # Unreal
 mkdir -p "$work/unreal"
@@ -72,6 +75,7 @@ cat LICENSE "$work/core.txt" >"$work/unreal/Ngen/ThirdParty/ngen/LICENSE"
 pack() { rm -f "dist/$2" && (cd "$work/$1" && python3 -m zipfile -c "$OLDPWD/dist/$2" *); }
 pack windows Ngen-Windows.zip
 pack godot Ngen-Godot.zip
+pack addon Ngen-Godot-Addon.zip
 pack unreal Ngen-Unreal.zip
 tar -C "$work/linux" -czf dist/Ngen-Linux.tar.gz Ngen
 for name in $($cli --list | awk '{print $1}'); do $cli --preset "$name" --sound real --loops "$work/loops/Ngen-Loops/$name" 2>/dev/null; done
