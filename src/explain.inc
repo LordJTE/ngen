@@ -26,7 +26,7 @@
 // On the dyno
 { "peak_power", "Most power", "The most work each second at full gas, and the revs where it happens. It decides the top speed, and how fast the car can be if you keep the engine at these revs." },
 { "peak_torque", "Most torque", "The hardest twist at full gas, and the revs where it happens. Here the cylinders fill best. Most torque at low revs makes an easy car, and at high revs one that wants to be driven hard." },
-{ "dyno", "How to read a dyno", "A dyno brakes the engine at full gas and measures its twist at each number of revs. Power is worked out from that. A flat torque line pulls the same everywhere, and a sharp peak only there. In these units the two lines always cross at 7121 rpm, if the engine gets there." },
+{ "dyno", "How to read a dyno", "A dyno brakes the engine at full gas and measures its twist at each number of revs. Power is worked out from that. A flat torque line pulls the same everywhere, and a sharp peak only there. In these units the two lines always cross at 7121 rpm, if the engine gets there. After a change, the dashed lines show the engine as it was before." },
 { "pressure", "Cylinder pressure", "It rises as the piston squeezes the gas, and jumps when it burns. The top should come just after the piston has turned round: earlier fights the piston, and later wastes the push." },
 { "work", "The work loop", "The upper line is the burning gas pushing the piston down, and the lower one is squeezing it. The room between them is the work of one bang. A bigger loop is more torque." },
 { "wave", "The sound itself", "How the air at your ear moves back and forth. Each bump is a bang from the exhaust. When the revs rise they come closer together, and you hear a higher note." },

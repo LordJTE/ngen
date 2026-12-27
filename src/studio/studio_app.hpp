@@ -62,6 +62,7 @@ private:
 	void drive(double seconds);
 	void tune();
 	void read_dyno();
+	void forget_dyno() { settled = before = {}; } // So that the next change has nothing to be compared with.
 	void look_like_the_page();
 	void set_panels(float light);
 	void theme_dots(float right, float top);
@@ -118,7 +119,8 @@ private:
 	std::string trouble;
 	struct Curve {
 		std::vector<float> rpm, nm, hp;
-	} measured, original;
+	} measured, settled, before; // As it is now, as the dyno last finished it, and that from before the last change.
+	bool measuring = false;
 
 	int sound = ESIM_SOUND_REALISTIC;
 	int place = 0;

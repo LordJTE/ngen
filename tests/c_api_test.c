@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "ngen/engine_sim.h"
 
@@ -40,9 +41,11 @@ static void extras(esim_handle_t *sim) {
     esim_controls_t c;
     esim_telemetry_t before, after;
     esim_engine_info_t info;
-    float rpm[64], nm[64], loud, most = 0;
+    float rpm[64], nm[64], loud, other, most = 0;
     uint32_t i, points, length;
     int all = 1;
+    char *number;
+    time_t start;
     for (i = 0; i < esim_preset_count(); i++)
         all = all && strlen(esim_preset_name(i)) && strlen(esim_preset_title(i)) && esim_load_preset(sim, esim_preset_name(i));
     check(all && i == 19 && !esim_preset_name(i) && !esim_preset_title(i), "all listed engines load");
@@ -79,6 +82,19 @@ static void extras(esim_handle_t *sim) {
     esim_get_telemetry(sim, &after);
     check(after.rpm > 1500 && fabsf(after.rpm - before.rpm) < 1 && fabsf(after.coolant_c - before.coolant_c) < 1, "it goes on as it was");
     check(!esim_tune_json(sim, "{") && drive(sim, &c, 0.5f) > 0.01f, "wrong parts change nothing");
+    check(!esim_dyno_busy(sim), "the dyno knows these parts already");
+    number = strstr(json, "\"compression\":");
+    number = number ? strpbrk(number, "0123456789") : NULL;
+    check(number && *number == '8', "it has a compression of 8");
+    if (number)
+        *number = '9';
+    check(esim_tune_json(sim, json) && esim_dyno_busy(sim), "with more compression it has to measure again");
+    for (start = time(NULL); esim_dyno_busy(sim) && time(NULL) - start < 60;)
+        points = esim_get_dyno(sim, rpm, nm, 64);
+    points = esim_get_dyno(sim, rpm, nm, 64);
+    for (i = 0, other = 0; i < points; i++)
+        other = nm[i] > other ? nm[i] : other;
+    check(!esim_dyno_busy(sim) && other > most * 0.8f && other < most * 1.2f && fabsf(other - most) > 0.1f, "and then it has a curve of its own");
     c.gear = 2;
     drive(sim, &c, 0.5f);
     check(esim_get_gear(sim) == 2, "it says its gear");
