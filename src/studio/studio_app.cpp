@@ -118,6 +118,7 @@ bool StudioApp::start(bool silent, std::string &why) {
 	choose(name);
 	if (kept.size() == values.size() && kept != values) {
 		values = kept;
+		forget_dyno();
 		tune();
 	}
 	return play(silent);
@@ -221,6 +222,7 @@ void StudioApp::put_back() {
 		return;
 	// Boost and compression, the first two, are in its plan.
 	std::copy(kept.begin() + 2, kept.end(), values.begin() + 2);
+	forget_dyno();
 	tune();
 }
 
@@ -242,8 +244,11 @@ void StudioApp::take(const EngineSpec &spec, bool keep_going) {
 	trouble.clear();
 	view.build(built);
 	view.turn = view.best_turn(), view.tilt = 0.42, view.zoom_in = 1;
+	// Another car isn't a change of this one.
+	if (!keep_going)
+		forget_dyno();
+	before = settled;
 	read_dyno();
-	original = measured;
 }
 
 void StudioApp::set_part(size_t which, double value) {
@@ -270,10 +275,13 @@ void StudioApp::tune() {
 	trouble = knock_share(wanted, wanted.redline_rpm * 0.5, wanted.turbo.boost_bar) < 0.995 ? "It knocks: less compression or boost gives more torque." : "";
 	esim_get_engine_info(sim, &info);
 	view.build(wanted);
+	before = settled;
 	since_dyno = 0;
+	read_dyno();
 }
 
 void StudioApp::read_dyno() {
+	measuring = esim_dyno_busy(sim); // Asked first, or it could finish in between.
 	float rpm[128], nm[128];
 	const uint32_t count = esim_get_dyno(sim, rpm, nm, 128);
 	measured.rpm.assign(rpm, rpm + count);
@@ -281,6 +289,8 @@ void StudioApp::read_dyno() {
 	measured.hp.clear();
 	for (uint32_t i = 0; i < count; i++)
 		measured.hp.push_back(nm[i] * rpm[i] * PI / 30 / 745.7f);
+	if (!measuring)
+		settled = measured;
 }
 
 void StudioApp::event(const SDL_Event &event) {
@@ -956,6 +966,7 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 	if (ImGui::BeginTabBar("which")) {
 		if (tab("Dyno", 0)) {
 			auto best = [](const std::vector<float> &of) { return of.empty() ? size_t(0) : size_t(std::max_element(of.begin(), of.end()) - of.begin()); };
+			const bool changed = !before.rpm.empty() && before.nm != measured.nm;
 			if (!measured.rpm.empty()) {
 				const size_t nm = best(measured.nm), hp = best(measured.hp);
 				ImGui::PushFont(big);
@@ -970,17 +981,19 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 				ImGui::SameLine();
 				ImGui::TextDisabled("at %.0f rpm  (?)", measured.rpm[nm]);
 				explain("peak_torque");
-				caption("Full gas at each number of revs", "dyno");
+				caption(measuring ? "Measuring the new engine..." : changed ? "Dashed is before the last change" : "Full gas at each number of revs", "dyno");
 			}
 			if (!measured.rpm.empty() && ImPlot::BeginPlot("##dyno", { -1, -1 }, still)) {
-				double top = 0;
-				for (const Curve *c : { &measured, &original })
+				double top = 0, last = measured.rpm.back();
+				if (changed)
+					last = std::max(last, double(before.rpm.back()));
+				for (const Curve *c : { &measured, &before })
 					for (size_t i = 0; i < c->nm.size(); i++)
 						top = std::max({ top, double(c->nm[i]), double(c->hp[i]) });
 				ImPlot::SetupAxes("rpm", nullptr);
-				ImPlot::SetupAxesLimits(0, measured.rpm.back() * 1.03, 0, top * 1.12, ImPlotCond_Always);
+				ImPlot::SetupAxesLimits(0, last * 1.03, 0, top * 1.12, ImPlotCond_Always);
 				ImPlot::SetupLegend(ImPlotLocation_NorthWest);
-				auto line = [&](const char *title, const Curve &c, const std::vector<float> &what, ImU32 colour, float weight) {
+				auto line = [&](const char *title, const Curve &c, const std::vector<float> &what, ImU32 colour, float weight, bool dashed = false) {
 					ImPlot::SetNextLineStyle(mix(colour), weight);
 					// Bent through the points, so that it shows no corners that the engine doesn't have.
 					constexpr size_t BITS = 8;
@@ -992,11 +1005,32 @@ void StudioApp::plots(ImVec2 at, ImVec2 size) {
 						}
 					if (!c.rpm.empty())
 						x.push_back(c.rpm.back()), y.push_back(what.back());
-					ImPlot::PlotLine(title, x.data(), y.data(), int(x.size()));
+					if (!dashed) {
+						ImPlot::PlotLine(title, x.data(), y.data(), int(x.size()));
+						return;
+					}
+					// ImPlot draws no dashes, so they are cut here, all as long on the screen.
+					constexpr float DASH = 7, ROOM = 5;
+					std::vector<double> ex, ey;
+					float gone = 0;
+					for (size_t i = 0; i + 1 < x.size(); i++) {
+						const ImVec2 a = ImPlot::PlotToPixels(x[i], y[i]), b = ImPlot::PlotToPixels(x[i + 1], y[i + 1]);
+						const float far = std::hypot(b.x - a.x, b.y - a.y);
+						for (float at = 0; at < far;) {
+							const float in = std::fmod(gone + at, DASH + ROOM);
+							const float next = std::min(far, at + std::max(0.01f, (in < DASH ? DASH : DASH + ROOM) - in));
+							if (in < DASH)
+								for (const float end : { at / far, next / far })
+									ex.push_back(x[i] + (x[i + 1] - x[i]) * end), ey.push_back(y[i] + (y[i + 1] - y[i]) * end);
+							at = next;
+						}
+						gone += far;
+					}
+					ImPlot::PlotLine(title, ex.data(), ey.data(), int(ex.size()), ImPlotLineFlags_Segments);
 				};
-				if (measured.nm != original.nm) {
-					line("##was nm", original, original.nm, thin(theme->accent, 80), 1.8f);
-					line("##was hp", original, original.hp, thin(theme->ink, 70), 1.8f);
+				if (changed) {
+					line("##was nm", before, before.nm, thin(theme->accent, 170), 2, true);
+					line("##was hp", before, before.hp, thin(theme->ink, 150), 2, true);
 				}
 				line("Torque, Nm", measured, measured.nm, theme->accent, 3);
 				line("Power, hp", measured, measured.hp, theme->ink, 3);

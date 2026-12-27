@@ -194,6 +194,9 @@ NGEN_API void esim_render_audio_stereo(esim_handle_t* ctx, float* left_out, floa
 NGEN_API int esim_get_engine_info(esim_handle_t* ctx, esim_engine_info_t* out_info);
 /* Torque at full gas, held at each speed. Returns how many points there are, at most max_points. */
 NGEN_API uint32_t esim_get_dyno(esim_handle_t* ctx, float* out_rpm, float* out_nm, uint32_t max_points);
+/* 1 while the dyno still measures the last engine that was loaded or tuned. Until then esim_get_dyno() goes by the
+   one before, or by an estimate. */
+NGEN_API int esim_dyno_busy(esim_handle_t* ctx);
 /* -1 reverse, 0 neutral. What an automatic has picked, too. */
 NGEN_API int32_t esim_get_gear(esim_handle_t* ctx);
 
