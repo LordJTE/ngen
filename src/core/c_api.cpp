@@ -143,12 +143,15 @@ struct esim_handle {
 	std::mutex curve_door;
 	ngen::CfdCurve curve;
 	bool has_curve = false;
+	bool sweeping = false; // Behind the same door.
 
 	void stop_sweep() {
 		cancel = true;
 		if (sweeper.joinable())
 			sweeper.join();
 		cancel = false;
+		std::lock_guard<std::mutex> inside(curve_door);
+		sweeping = false;
 	}
 
 	// A fresh live engine for the audio thread, which picks it up at its next block.
@@ -230,14 +233,19 @@ struct esim_handle {
 			train.engine.set_curve(std::move(known));
 			return true;
 		}
+		{
+			std::lock_guard<std::mutex> inside(curve_door);
+			sweeping = true;
+		}
 		// Until this is done it drives with the preset's curve.
 		sweeper = std::thread([this, tested = spec] {
 			ngen::SweepOptions options;
 			options.cancel = &cancel;
 			ngen::CfdCurve found = ngen::run_cfd_sweep(tested, options);
+			std::lock_guard<std::mutex> inside(curve_door);
+			sweeping = false;
 			if (cancel || !found.ok())
 				return;
-			std::lock_guard<std::mutex> inside(curve_door);
 			curve = std::move(found);
 			has_curve = true;
 		});
@@ -533,6 +541,14 @@ uint32_t esim_get_dyno(esim_handle_t *ctx, float *out_rpm, float *out_nm, uint32
 		return true;
 	});
 	return count;
+}
+
+int esim_dyno_busy(esim_handle_t *ctx) {
+	if (!ctx)
+		return 0;
+	std::lock_guard<std::mutex> inside(ctx->curve_door);
+	// One that is done but not taken yet doesn't show in esim_get_dyno() either.
+	return ctx->sweeping || ctx->has_curve;
 }
 
 int32_t esim_get_gear(esim_handle_t *ctx) {
