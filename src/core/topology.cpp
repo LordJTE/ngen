@@ -658,7 +658,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlockSpec, fires, gaps, strength
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ValveSpec, intake_opens, intake_closes, exhaust_opens, exhaust_closes, intake_cm2, exhaust_cm2)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IntakeSpec, kind, throttle_cm2, closed_cm2_per_litre, runner_m, runner_cm2, plenum_litres, box_litres, mouth_m, mouth_cm2, gain)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TurboSpec, boost_bar, from_rpm, full_rpm, kind, shafts, size, vent)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, pops, top, trim, real_top)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VoiceSpec, rough, rough_off, missed_off, hiss_valves, hiss_tail, metal, walls, valve_noise, rattle, rasp, bite, rush, pops, top, trim, real_top)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DynoSpec, flow, heat, overlap, intake_later, octane, boost_full_rpm, choke_mach)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DriveSpec, idle_rpm, max_rpm, peak_torque_nm, engine_braking_nm, valve_flow, cam_peak_rpm, cam_overlap, inertia, stall_rpm, converter_stall_rpm, boost_full_rpm, boost_share, shaft_inertia, shaft_rpm, taper, turbo_chatters, antilag, hard_limiter, lies_along, pop_chance, cooling, clutch_nm, ratios, reverse_ratio, wheel_radius_m, shift_up_rpm, shift_down_rpm, shift_time_s, calm_up_rpm, calm_down_rpm, kick_down_rpm, straight_gears)
 

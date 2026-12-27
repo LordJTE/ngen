@@ -603,9 +603,10 @@ EngineSpec mini() {
 // doesn't exist, but its gas behaves like any other: it works its pistons less hard than the turbo engines of Formula 1 did
 // in 1986, and they move a seventh faster than those of 2006.
 EngineSpec reprieve() {
-	Builder b("aris_reprieve", "4.0 V8 to 14000 with two turbos: one side is louder than the other, so it growls through its scream");
-	// A flat crank: the sides take turns, and each of them bangs as evenly as a four.
-	b.block(0.100, 0.0635, 9.5, { 0, 1, 4, 5, 6, 7, 2, 3 });
+	Builder b("aris_reprieve", "4.0 V8 to 14000 with two turbos: uneven bangs on each side, so it growls through its scream");
+	// The crank of an American V8: each side bangs unevenly, which burbles at idle and growls above it. A flat one was too
+	// smooth beside the sounds that this car had in the game before.
+	b.block(0.100, 0.0635, 9.5, { 0, 1, 3, 2, 5, 4, 6, 7 });
 	b.e.block.vee = 90;
 	b.e.block.rod_ratio = 1.9;
 	b.e.block.strength = { 1.04, 0.95, 1.05, 0.96, 1.02, 0.93, 1.05, 0.98 };
@@ -614,7 +615,9 @@ EngineSpec reprieve() {
 	b.revs(1900, 14000);
 	b.e.valves = { 326, 610, 110, 396, 15.5, 12.5 };
 	// It never misses a bang, because each of those crackles at idle.
-	b.e.voice.rough = 0.05, b.e.voice.rough_off = 0.06, b.e.voice.missed_off = 0, b.e.voice.rattle = 0.4, b.e.voice.rasp = 0.1;
+	b.e.voice.rough = 0.05, b.e.voice.rough_off = 0.06, b.e.voice.missed_off = 0, b.e.voice.rattle = 1, b.e.voice.rasp = 0.1;
+	// Rough and bright from its bangs and its parts, and not from hiss.
+	b.e.voice.bite = 2.5, b.e.voice.rush = 0.4, b.e.voice.valve_noise = 0.12;
 	b.turbo_intake(0.9);
 	b.e.intake.throttle_cm2 = 90, b.e.intake.runner_m = 0.16, b.e.intake.runner_cm2 = 20;
 	for (int bank = 0; bank < 2; bank++) {
@@ -626,10 +629,9 @@ EngineSpec reprieve() {
 		b.gap("manifold" + side, "down" + side, 36.0);
 	}
 	// So wide that the gas hardly hisses in it. In a short silencer the sharp edge of each bang comes straight out, and
-	// then it crackles at idle. One stands nearer than the other: each side bangs
-	// half as often as both together, so that is what makes it growl.
+	// then it crackles at idle. One stands nearer than the other, or their uneven bangs would add up to an even eight.
 	for (int bank = 0; bank < 2; bank++)
-		b.tail(bank ? "down_right" : "down_left", 300.0, 0.55 + 0.04 * bank, 0.70, 0.35, 8).gain = bank ? 0.2 : 1;
+		b.tail(bank ? "down_right" : "down_left", 300.0, 0.55 + 0.04 * bank, 0.70, 0.35, 8).gain = bank ? 0.35 : 1;
 	// A light flywheel would jump between the cuts of the limiter, and too little water makes it knock and miss.
 	b.drive(1900, 9000, 60, 0.38, 850, 4600, 0.55, 3.0);
 	b.shaft(5500, 0.3, 3.0e-4, 150000, 0, false, true);
@@ -639,7 +641,7 @@ EngineSpec reprieve() {
 	b.car(2300, { 16.0, 11.6, 8.6, 6.5, 5.0, 3.8, 2.9 }, 14000, 13500, 9800);
 	b.e.drive.shift_time_s = 0.05;
 	b.real(3.6, 1.26, 0.6, -25, 0.5, 5500); // 3500 hp at 13500. Set by hand
-	return b.done(8.39833, 1.18, 0.55, 14.71);
+	return b.done(7.07791, 0.992, 0.55, 19.2);
 }
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {

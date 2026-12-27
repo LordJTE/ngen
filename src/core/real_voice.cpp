@@ -128,6 +128,8 @@ bool RealVoice::load(const EngineSpec &spec, float new_rate) {
 	const float parts = std::sqrt(float(spec.voice.rattle));
 	metal = float(spec.voice.metal) * parts;
 	valve_noise = float(spec.voice.valve_noise) * parts;
+	bite = float(std::clamp(spec.voice.bite, 0.0, 4.0));
+	rushing = float(std::clamp(spec.voice.rush, 0.0, 2.0));
 	exhaust_line.assign(size_t(rate * 0.004f) + 8, 0);
 	intake_line = exhaust_line;
 	ground_line.assign(size_t(rate * 0.012f) + 8, 0);
@@ -317,15 +319,19 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	const float ear = 1 / (0.16f * rate);
 	const float wave = std::clamp(now.exhaust / std::sqrt(exhaust_power.of(now.exhaust, ear) + 1e-9f), -3.0f, 3.0f);
 	// The loud half of a wave runs ahead of the quiet half.
-	const float ahead = mix.steep * (0.03e-3f + 0.05e-3f * now.gas) * rate;
+	const float biting = bite * std::min(3 * share, 1.0f);
+	const float ahead = mix.steep * (0.03e-3f + 0.05e-3f * now.gas + 0.06e-3f * (0.6f + 0.4f * now.gas) * biting) * rate;
 	const float early = loud_wave.pass(wave, part_of(3000, rate)) * ahead;
 	const float shaken = mix.shake * wobble * (0.05e-3f + 0.04e-3f * share) * rate;
-	const float base = 0.0006f * rate;
+	const float base = (0.0006f + 0.00018f * bite) * rate; // Long enough for the loudest wave.
 	float pulses = read(exhaust_line, line_at, base - early + shaken) * (1 + mix.shake * 0.10f * wobble);
 	// A silencer is a maze of holes and wool. Low notes go through as one, and high ones by many ways.
 	const float smear = mix.scatter * (0.25f + 0.75f * boxed);
+	// The many ways weaken some notes, and falling revs sweep through those with a woosh. An engine with bite only
+	// needs them near idle, where one hears each bang.
+	const float whole = 1 - std::min(bite, 1.0f) * std::clamp((share - 0.05f) / 0.15f, 0.0f, 1.0f);
 	const float deep = pulse_low.pass(pulses, part_of(170, rate));
-	pulses = deep + turned(pulses - deep, silencer.pass(pulses - deep), smear);
+	pulses = deep + turned(pulses - deep, silencer.pass(pulses - deep), smear * whole);
 	const float breath = read(intake_line, line_at, base + 1.3f * mix.shake * shake_in.pass(wobble, quick) * 0.03e-3f * rate);
 	line_at = (line_at + 1) % exhaust_line.size();
 
@@ -340,12 +346,12 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	// A turbo chops up the bangs, but as much gas still has to come out. So more of what is heard is an even rush.
 	const float chopped = turbo ? std::min(2 * driven_mean.now, 1.0f) : 0;
 	swell += 0.35f * chopped * (lasting - swell);
-	const float rushes = hissing * mix.torn * (1 + 0.6f * chopped);
+	const float rushes = hissing * rushing * mix.torn * (1 + 0.6f * chopped);
 	const float white = noise();
 	const float over = white - rush_low.pass(white, part_of(260, rate));
 	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
 	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
-	const float rush_loud = 2.6f * mix.torn * (1 + 0.6f * chopped) * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell);
+	const float rush_loud = 2.6f * rushing * mix.torn * (1 + 0.6f * chopped) * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell);
 	const float torn = 2.6f * rushes * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
 	// It is a whole cloud behind the pipe, so each ear hears other parts of it.
 	float torn_side = 0;
