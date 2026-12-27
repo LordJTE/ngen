@@ -1,0 +1,3 @@
+# Generated and huge: no contents in git diff, git show or git grep.
+ngen.html -diff linguist-generated
+src/core/recordings.cpp -diff linguist-generated

@@ -1,0 +1,3 @@
+# Searches with ripgrep, such as Claude's, skip these generated files. Git doesn't read this file.
+ngen.html
+src/core/recordings.cpp
