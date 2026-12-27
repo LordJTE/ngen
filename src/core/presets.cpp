@@ -625,10 +625,11 @@ EngineSpec reprieve() {
 			b.primary(bank + 2 * c, 0.36 + 0.015 * c, 15.5, "manifold" + side);
 		b.gap("manifold" + side, "down" + side, 36.0);
 	}
-	// So wide that the gas hardly hisses in it, and hardly a silencer. One stands nearer than the other: each side bangs
+	// So wide that the gas hardly hisses in it. In a short silencer the sharp edge of each bang comes straight out, and
+	// then it crackles at idle. One stands nearer than the other: each side bangs
 	// half as often as both together, so that is what makes it growl.
 	for (int bank = 0; bank < 2; bank++)
-		b.tail(bank ? "down_right" : "down_left", 300.0, 0.55 + 0.04 * bank, 0.20, 0.35, 8).gain = bank ? 0.25 : 1;
+		b.tail(bank ? "down_right" : "down_left", 300.0, 0.55 + 0.04 * bank, 0.70, 0.35, 8).gain = bank ? 0.2 : 1;
 	// A light flywheel would jump between the cuts of the limiter, and too little water makes it knock and miss.
 	b.drive(1900, 9000, 60, 0.38, 850, 4600, 0.55, 3.0);
 	b.shaft(5500, 0.3, 3.0e-4, 150000, 0, false, true);
@@ -638,7 +639,7 @@ EngineSpec reprieve() {
 	b.car(2300, { 16.0, 11.6, 8.6, 6.5, 5.0, 3.8, 2.9 }, 14000, 13500, 9800);
 	b.e.drive.shift_time_s = 0.05;
 	b.real(3.6, 1.26, 0.6, -25, 0.5, 5500); // 3500 hp at 13500. Set by hand
-	return b.done(6.0112, 0.932, 0.55, 12.18);
+	return b.done(8.39833, 1.18, 0.55, 14.71);
 }
 
 const std::vector<std::pair<std::string, std::function<EngineSpec()>>> &all() {
