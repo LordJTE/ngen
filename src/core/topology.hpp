@@ -106,6 +106,9 @@ struct VoiceSpec {
 	double metal = 0.30, walls = 0.22, valve_noise = 0.07;
 	double rattle = 1.0;         // How much this block rattles.
 	double rasp = 0.25;
+	// Only in the realistic voices. Bite is how much further than usual loud waves pile up into a front at speed, which
+	// is rough and bright without any hiss. Rush is how loud the hiss behind the pipe is.
+	double bite = 0, rush = 1;
 	double pops = 0;             // How often it bangs in the exhaust off the gas.
 	// Evens out the loudness. A top of 0 still has to be worked out, see calibrate().
 	double top = 0, trim = 1;

@@ -85,6 +85,7 @@ private:
 		float pass(float in);
 	};
 
+	float bite = 0, rushing = 1; // See VoiceSpec.
 	float boxed = 0; // 0 is an open pipe, and 1 a car with a good silencer.
 	Scatter silencer, bay;
 	Low pulse_low, metal_low, swell_slow, swell_slower;
