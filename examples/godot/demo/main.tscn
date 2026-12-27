@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://demo/main.gd" id="1"]
-[ext_resource type="PackedScene" path="res://demo/car.tscn" id="2"]
-[ext_resource type="Script" path="res://demo/gauge.gd" id="3"]
+[ext_resource type="PackedScene" path="res://addons/ngen/car/car.tscn" id="2"]
+[ext_resource type="Script" path="res://addons/ngen/ngen_gauge.gd" id="3"]
 [ext_resource type="Script" path="res://demo/traffic.gd" id="4"]
+[ext_resource type="Script" path="res://addons/ngen/ngen_camera.gd" id="5"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -14,14 +15,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
 [node name="Traffic" type="Node3D" parent="."]
 script = ExtResource("4")
 
-[node name="Camera" type="Camera3D" parent="."]
+[node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("car")]
 physics_interpolation_mode = 2
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 2.4, -7)
 fov = 65.0
+script = ExtResource("5")
+car = NodePath("../Car")
 
 [node name="Screen" type="CanvasLayer" parent="."]
 
-[node name="Gauge" type="Control" parent="Screen"]
+[node name="Gauge" type="Control" parent="Screen" node_paths=PackedStringArray("engine")]
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
@@ -32,6 +35,7 @@ offset_top = -290.0
 offset_right = -30.0
 offset_bottom = -30.0
 script = ExtResource("3")
+engine = NodePath("../../Car/NgenEngine")
 
 [node name="Engines" type="OptionButton" parent="Screen"]
 offset_left = 24.0
@@ -79,4 +83,4 @@ offset_top = -84.0
 offset_right = 760.0
 offset_bottom = -24.0
 text = "Arrows or WASD drive, Space handbrake, E and Q gears, F automatic, C camera, R put back
-I ignition, hold T for the starter. A gamepad works too."
+I ignition. A gamepad works too."

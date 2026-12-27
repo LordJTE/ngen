@@ -149,6 +149,10 @@ NGEN_API void esim_destroy(esim_handle_t* ctx);
 
 NGEN_API int esim_load_preset(esim_handle_t* ctx, const char* preset_name);
 NGEN_API int esim_load_json(esim_handle_t* ctx, const char* json_utf8);
+/* An engine of one's own from a few choices, such as {"shape":"v90","cylinders":8,"bore_mm":101}. What you leave out
+   gets its usual value, and what can't be is put right. Takes a second or two, because its loudness has to be worked
+   out. Keep what esim_get_json() then gives, and esim_load_json() has the same engine at once. */
+NGEN_API int esim_load_plan(esim_handle_t* ctx, const char* plan_json_utf8);
 NGEN_API int esim_load_recipe(esim_handle_t* ctx, const char* recipe_utf8);
 /* Other parts in the engine that runs now. It keeps its revs, heat and gear. */
 NGEN_API int esim_tune_json(esim_handle_t* ctx, const char* json_utf8);

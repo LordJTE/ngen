@@ -1,14 +1,25 @@
+class_name NgenGauge
 extends Control
-## The rev counter, drawn by hand.
+## A rev counter with the gear, the speed and the boost. Put it on the screen and pick an Engine: it finds out the rest.
 
-var engine: NgenEngine
+## The NgenEngine that it shows.
+@export var engine: NgenEngine
 var most := 8000.0
 var redline := 7000.0
 var boosted := false
 var needle := 0.0
+var wait := 0.0
 
 
 func _process(delta: float) -> void:
+	wait -= delta
+	if engine and wait <= 0.0: # Another engine may have come in.
+		wait = 0.5
+		var info := engine.get_info()
+		if info:
+			redline = info.redline_rpm
+			boosted = info.max_boost_bar > 0
+			most = ceilf(redline * 1.12 / 1000.0) * 1000.0
 	if engine:
 		needle = lerpf(needle, engine.rpm, 1.0 - exp(-delta * 25.0))
 	queue_redraw()
@@ -22,7 +33,7 @@ func _draw() -> void:
 	if not engine:
 		return
 	var middle := size / 2
-	var r := size.x / 2
+	var r := minf(size.x, size.y) / 2
 	var font := get_theme_default_font()
 	draw_circle(middle, r, Color(0.04, 0.045, 0.055, 0.82), true, -1.0, true)
 	draw_arc(middle, r - 9, angle(redline), angle(most), 40, Color(0.9, 0.12, 0.1), 9, true)
@@ -40,7 +51,7 @@ func _draw() -> void:
 	if boosted:
 		text(font, middle - Vector2(0, r * 0.36), "%.1f bar" % engine.boost, 17, Color(0.55, 0.8, 1))
 	if engine.stalled:
-		text(font, middle - Vector2(0, r * 0.18), "hold T to start", 17, Color(1, 0.7, 0.2))
+		text(font, middle - Vector2(0, r * 0.18), "gas starts it" if engine.player_drives else "stalled", 17, Color(1, 0.7, 0.2))
 
 
 func text(font: Font, at: Vector2, what: String, big: int, colour: Color) -> void:

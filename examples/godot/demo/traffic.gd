@@ -29,8 +29,7 @@ func _ready() -> void:
 
 
 func add_car(i: int) -> void:
-	var car: VehicleBody3D = load("res://demo/car.tscn").instantiate()
-	car.set_script(null) # Nobody steers it, it follows the road.
+	var car: VehicleBody3D = load("res://addons/ngen/car/car.tscn").instantiate()
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	car.freeze = true
 	var body: MeshInstance3D = car.get_node("Body")
@@ -41,7 +40,7 @@ func add_car(i: int) -> void:
 	engine.preset = PRESETS[i]
 	engine.live_sound = 1 # Near the player.
 	engine.live_distance = 45.0
-	engine.drives_vehicle = false
+	engine.drives_vehicle = false # Nobody steers it, it follows the road.
 	engine.gear = 1
 	var folder := "res://demo/loops/" + PRESETS[i]
 	if DirAccess.dir_exists_absolute(folder):

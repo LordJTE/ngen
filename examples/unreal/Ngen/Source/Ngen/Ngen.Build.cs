@@ -7,7 +7,7 @@ public class Ngen : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "AudioMixer" });
-		PrivateDependencyModuleNames.Add("Projects");
+		PrivateDependencyModuleNames.AddRange(new[] { "Projects", "ChaosVehicles" });
 
 		// pack.sh puts these here. The library is loaded while the game runs, so there is nothing to link.
 		string Folder = Path.Combine(PluginDirectory, "ThirdParty", "ngen");

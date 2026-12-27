@@ -1,7 +1,7 @@
 # Ngen in Unreal Engine 5
 
-One component for a car, which makes the engine's sound and says what torque reaches the wheels, and a light one for
-the sound of cars further away.
+One component for a car, which makes the engine's sound and turns the wheels, and a light one for the sound of cars further
+away. All of it is set up in the Details panel, without code or Blueprint nodes.
 
 **Not tried in Unreal itself yet.** It is tested against stand-ins for Unreal's classes. If it doesn't compile in
 your version, the error message is very welcome.
@@ -13,12 +13,23 @@ your version, the error message is very welcome.
 2. Open the project, and say yes when it asks to build the plugin.
 3. Open the car's Blueprint, **Add** an **Ngen Engine** component, and pick an engine under **Preset**.
 
-Press Play, and it idles. The speed of the car it reads by itself.
+Press Play. If the car has Chaos' **Wheeled Vehicle Movement Component**, as those of the Vehicle template have, that is all: the engine takes
+the pedals from there, switches off the one that Chaos has, and turns the wheels with **Affected By Engine**.
 
-## Drive with it
+## Change everything in the Details
 
-Turn off Chaos' own engine: on the **Vehicle Movement Component**, untick **Mechanical Sim Enabled**. Then on every
-**Event Tick** of the car, in Blueprint:
+Rest the mouse on any setting to read what it does.
+
+- **Engine Source** is one of the built in engines, one of your own, or one from Ngen Studio.
+  - **My own**: open **My Engine**, choose the shape, cylinders, turbo, pipes and so on, and press **Build My Engine**.
+  - **From Ngen Studio**: press *Copy as engine file* in Studio's *Parts* tab, and paste it into **Engine Text**.
+- **Turbo Sound**, **Tyre Sound**, **Place** and the others are how it sounds.
+- **Drives Vehicle** off leaves the pedals and the wheels to you.
+
+## Drive with it yourself
+
+For another kind of car, or your own way of driving, untick **Drives Vehicle**. With Chaos, also untick **Mechanical Sim Enabled** on the
+**Vehicle Movement Component**. Then on every **Event Tick** of the car, in Blueprint:
 
 - set **Throttle** of the Ngen component to the gas pedal, 0 to 1, and **Gear** to 1, or to -1 for reverse,
 - call **Set Drive Torque** of the movement component for each driven wheel, with **Wheel Torque Nm** divided by
@@ -44,7 +55,7 @@ The live sound is nearly all that a car costs, so a world full of cars can't hav
 | Near The Player | While the player is within **Live Distance**, 40 metres at first, and it is one of the nearest |
 | Never | Only the player's car should be live |
 
-At most 6 cars are live at once, the player's own among them. **Set Most Live** changes that. Together they take about
+At most 6 cars are live at once, the player's own among them. **Most Live Cars** on the player's car changes that. Together they take about
 as much work as 3 with the full sound: only Always has that, and the ones near the player get a lighter one, which loses
 little more than the very highest notes. When the player gets into another car, set its **Live Sound** to Always, and that
 of the last one to Near The Player.

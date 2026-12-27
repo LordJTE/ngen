@@ -2,40 +2,8 @@ extends Node3D
 ## A place to drive in: an evening on an airfield, with cones and ramps. All of it is made here, so
 ## the demo needs no other files.
 
-const KEYS := {
-	gas = [KEY_UP, KEY_W], brake = [KEY_DOWN, KEY_S], left = [KEY_LEFT, KEY_A], right = [KEY_RIGHT, KEY_D],
-	handbrake = [KEY_SPACE], gear_up = [KEY_E], gear_down = [KEY_Q], automatic = [KEY_F], starter = [KEY_T],
-	ignition = [KEY_I], reset = [KEY_R], camera = [KEY_C],
-}
-const BUTTONS := {
-	handbrake = JOY_BUTTON_A, gear_up = JOY_BUTTON_RIGHT_SHOULDER, gear_down = JOY_BUTTON_LEFT_SHOULDER,
-	automatic = JOY_BUTTON_Y, starter = JOY_BUTTON_X, reset = JOY_BUTTON_BACK, camera = JOY_BUTTON_B,
-}
-const AXES := { gas = [JOY_AXIS_TRIGGER_RIGHT, 1.0], brake = [JOY_AXIS_TRIGGER_LEFT, 1.0], left = [JOY_AXIS_LEFT_X, -1.0], right = [JOY_AXIS_LEFT_X, 1.0] }
-
 @onready var car: VehicleBody3D = $Car
 @onready var engine: NgenEngine = $Car/NgenEngine
-@onready var camera: Camera3D = $Camera
-var inside := false
-var heading := Vector3.BACK
-
-
-func _init() -> void:
-	for action: String in KEYS:
-		InputMap.add_action(action, 0.1)
-		for key: Key in KEYS[action]:
-			var event := InputEventKey.new()
-			event.physical_keycode = key
-			InputMap.action_add_event(action, event)
-		if action in BUTTONS:
-			var event := InputEventJoypadButton.new()
-			event.button_index = BUTTONS[action]
-			InputMap.action_add_event(action, event)
-		if action in AXES:
-			var event := InputEventJoypadMotion.new()
-			event.axis = AXES[action][0]
-			event.axis_value = AXES[action][1]
-			InputMap.action_add_event(action, event)
 
 
 func _ready() -> void:
@@ -67,33 +35,25 @@ func use(preset: String) -> void:
 	var info := engine.get_info()
 	# The body stays the size of a car, so the truck's engine has to do with 3 tonnes.
 	car.mass = clampf(info.car_mass_kg, 650.0, 3000.0)
-	car.hand_gear = 1
-	$Screen/Gauge.engine = engine
-	$Screen/Gauge.redline = info.redline_rpm
-	$Screen/Gauge.boosted = info.max_boost_bar > 0
-	$Screen/Gauge.most = ceilf(info.redline_rpm * 1.12 / 1000.0) * 1000.0
 	$Screen/Info.text = "%.1f litres, %d cylinders\n%d hp at %d rpm, %d Nm at %d rpm" % [info.litres, info.cylinders, info.max_power_hp, info.max_power_rpm, info.max_torque_nm, info.max_torque_rpm]
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	var others: PackedStringArray = $Traffic.live()
 	$Screen/Traffic.text = "Other cars that play live: %s" % (", ".join(others) if others else "none near you")
-	if Input.is_action_just_pressed("camera"):
-		inside = not inside
-		engine.in_cabin = 1.0 if inside else 0.0
-	var at := car.get_global_transform_interpolated()
-	if inside:
-		camera.global_transform = Transform3D(at.basis * Basis(Vector3.UP, PI), at * Vector3(0, 1.12, 0.62))
+
+
+## The node drives, brakes, steers and shifts by itself, see Player Drives in the inspector. These two are extras.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
 		return
-	# Looks where the car goes, so that a slide shows.
-	var way := at.basis.z
-	var moving := car.linear_velocity * Vector3(1, 0, 1)
-	if engine.speed > 4.0:
-		way = way.lerp(moving.normalized(), 0.45)
-	heading = heading.slerp((way * Vector3(1, 0, 1)).normalized(), 1.0 - exp(-delta * 5.0)).normalized()
-	camera.global_position = at.origin - heading * 6.2 + Vector3.UP * 2.3
-	camera.look_at(at.origin + Vector3.UP * 0.95)
-	camera.fov = lerpf(camera.fov, 62.0 + clampf(engine.speed * 0.3, 0.0, 22.0), 1.0 - exp(-delta * 4.0))
+	if event.physical_keycode == KEY_I:
+		engine.ignition = not engine.ignition
+	elif event.physical_keycode == KEY_R:
+		car.global_transform = Transform3D(Basis(Vector3.UP, car.global_rotation.y), car.global_position + Vector3.UP)
+		car.linear_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.ZERO
+		car.reset_physics_interpolation()
 
 
 func make_sky() -> void:

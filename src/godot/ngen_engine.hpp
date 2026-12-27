@@ -1,5 +1,6 @@
 // A car engine as one node for Godot 4. It is an AudioStreamPlayer3D that makes its own sound, and when
-// it sits in a VehicleBody3D it drives that too. Everything goes through include/ngen/engine_sim.h.
+// it sits in a VehicleBody3D it drives that too. Everything goes through include/ngen/engine_sim.h. It can be set up
+// without any script: all of it is in the inspector, and ngen_editor.* lets one listen to it there.
 #pragma once
 #include <memory>
 
@@ -7,13 +8,18 @@
 #include <godot_cpp/classes/audio_stream_playback_resampled.hpp>
 #include <godot_cpp/classes/audio_frame.hpp>
 #include <godot_cpp/classes/audio_stream_player3d.hpp>
+#include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/classes/vehicle_body3d.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 
 #include "ngen/engine_sim.h"
 #include "ngen/nearby.hpp"
+#include "ngen_plan.hpp"
 
 namespace godot {
+
+// The project setting for how many cars may play live at once.
+inline constexpr const char *NGEN_MOST_LIVE = "audio/ngen/most_live_cars";
 
 // The node, its stream and what plays on the audio thread all hold it, so it goes away with the last one.
 using NgenSim = std::shared_ptr<esim_handle>;
@@ -62,6 +68,8 @@ public:
 	void _exit_tree() override;
 	void _physics_process(double delta) override;
 
+	PackedStringArray _get_configuration_warnings() const override;
+
 	static Dictionary get_presets();
 	bool load_json(const String &json);
 	bool tune_json(const String &json);
@@ -73,8 +81,22 @@ public:
 	static void set_most_live(int cars);
 	static int get_most_live();
 
+	enum Source { PRESET, OWN, FILE };
+	void set_engine_source(int which);
+	int get_engine_source() const { return engine_source; }
 	void set_preset(const String &name);
 	String get_preset() const { return preset; }
+	void set_own_engine(const Ref<NgenPlan> &plan);
+	Ref<NgenPlan> get_own_engine() const { return own_engine; }
+	void set_engine_file(const Ref<JSON> &file);
+	Ref<JSON> get_engine_file() const { return engine_file; }
+	// The engine and sounds that are picked here, for the node itself and for listening in the editor.
+	bool load_into(esim_handle *to) const;
+	void sound_into(esim_handle *to) const;
+	void set_drives_vehicle(bool on);
+	bool get_drives_vehicle() const { return drives_vehicle; }
+	void set_player_drives(bool on);
+	bool get_player_drives() const { return player_drives; }
 	void set_sound(int which);
 	int get_sound() const { return sound; }
 	void set_turbo_sound(double loudness);
@@ -96,7 +118,18 @@ public:
 	TYPE NAME = VALUE; \
 	void set_##NAME(TYPE v) { NAME = v; } \
 	TYPE get_##NAME() const { return NAME; }
-	NGEN_WISH(bool, drives_vehicle, true)
+	NGEN_WISH(double, steering_angle, 32)
+	NGEN_WISH(double, brake_strength, 1)
+	NGEN_WISH(double, handbrake_slide, 0.55)
+	NGEN_WISH(NodePath, exhaust_flame, NodePath())
+	NGEN_WISH(StringName, gas_action, StringName())
+	NGEN_WISH(StringName, brake_action, StringName())
+	NGEN_WISH(StringName, left_action, StringName())
+	NGEN_WISH(StringName, right_action, StringName())
+	NGEN_WISH(StringName, handbrake_action, StringName())
+	NGEN_WISH(StringName, gear_up_action, StringName())
+	NGEN_WISH(StringName, gear_down_action, StringName())
+	NGEN_WISH(StringName, automatic_action, StringName())
 	NGEN_WISH(double, throttle, 0)
 	NGEN_WISH(double, brake, 0)
 	NGEN_WISH(double, clutch, 0)
@@ -128,9 +161,22 @@ public:
 
 protected:
 	static void _bind_methods();
+	void _validate_property(PropertyInfo &property) const;
 
 private:
+	bool load_now();
+	void player(VehicleBody3D *car, double delta);
+	bool tapped(int which, bool down);
 	void drive(VehicleBody3D *car);
+	bool drives_vehicle = true, player_drives = false;
+	// What the player's keys need from one step to the next.
+	bool forwards = true;
+	int hand_gear = 1;
+	uint32_t held = 0;
+	double grip_lost = 1; // What the handbrake multiplied the grip of the back wheels with.
+	int engine_source = PRESET;
+	Ref<NgenPlan> own_engine;
+	Ref<JSON> engine_file;
 	void choose_sound(double delta);
 	ngen::NearbyCar nearby;
 	bool sounding = false; // Whether it plays at all, live.
