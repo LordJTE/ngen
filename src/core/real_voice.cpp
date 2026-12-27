@@ -351,8 +351,8 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	const float over = white - rush_low.pass(white, part_of(260, rate));
 	const float tone = 1000 + 8 * std::min(now.speed, 250.0f);
 	const float rush = 1.5f * rush_dark.pass(rush_high.pass(over, part_of(tone, rate)), part_of(2.5f * tone, rate));
-	const float rush_loud = 2.6f * rushing * mix.torn * (1 + 0.6f * chopped) * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell);
-	const float torn = 2.6f * rushes * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
+	float rush_loud = 2.6f * rushing * mix.torn * (1 + 0.6f * chopped) * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell);
+	float torn = 2.6f * rushes * loud * (0.10f + 0.9f * std::min(mean / 120, 1.0f)) * (0.15f + 0.85f * swell * swell) * rush;
 	// It is a whole cloud behind the pipe, so each ear hears other parts of it.
 	float torn_side = 0;
 	if (right) {
@@ -377,7 +377,19 @@ float RealVoice::sample(const live::Controls &asked, float *right) {
 	const float rubbing = belt_dark.pass(belt_dull.pass(brush - belt_low.pass(brush, part_of(600, rate)), part_of(900, rate)), part_of(1700, rate));
 	const float uneven = std::clamp(1 + 0.25f * std::sqrt(rate / 9) * belt_slow.pass(noise(), part_of(9, rate)), 0.4f, 1.6f);
 	const float running = mix.whirr * 0.21f * top * std::sqrt(rate / 48000) * uneven * std::min(quickly, 0.75f + 0.25f * quickly) * rubbing;
-	const float parts = knocks + taps + running + starter(now);
+
+	// --- The noise stays behind the engine. Its loudness once came from recordings of real cars, and those have wind and
+	// the hiss of a microphone in them. Without a limit it covers the high notes of an engine that has few of its own.
+	// It also swells with every bang, because noise that never moves sounds like a bad recording.
+	const float own_high = own_highs.pass(pulses + breath + mix.metal * (knocks + taps), part_of(2500, rate));
+	const float noise_high = noise_highs.pass(torn + mix.metal * running, part_of(2500, rate));
+	const float clear = std::sqrt(own_high_power.of(own_high, part_of(14, rate)));
+	const float covers = std::sqrt(noise_high_power.of(noise_high, ear));
+	const float most = (0.35f + 1.2f * now.gas) * clear;
+	const float held = held_soft.pass(most / (most + covers + 1e-12f), part_of(200, rate));
+	torn *= held, torn_side *= held, rush_loud *= held;
+
+	const float parts = knocks + taps + held * running + starter(now);
 	const float body = metal_low.pass(parts, part_of(300, rate));
 	const float clatter = body + turned(parts - body, bay.pass(parts - body), 0.85f * mix.scatter);
 
