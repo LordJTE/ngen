@@ -1,2 +1,2 @@
-{ "enabled_classes": ["OS", "AudioFrame", "Camera3D", "Engine", "Viewport", "AudioServer", "AudioStream", "AudioStreamPlaybackResampled", "AudioStreamPlayer", "AudioStreamPlayer3D", "VehicleBody3D", "VehicleWheel3D", "Input", "InputMap", "JSON", "Resource",
+{ "enabled_classes": ["OS", "AudioFrame", "Camera3D", "Engine", "Viewport", "AudioServer", "AudioStream", "AudioStreamPlaybackResampled", "AudioStreamPlayer", "AudioStreamPlayer3D", "VehicleBody3D", "VehicleWheel3D", "Input", "InputMap", "ProjectSettings", "JSON", "Resource",
 	"EditorPlugin", "EditorInspectorPlugin", "EditorProperty", "EditorUndoRedoManager", "OptionButton", "Button", "Label", "HSlider", "HBoxContainer", "VBoxContainer", "Font", "TextServer", "UndoRedo"] }

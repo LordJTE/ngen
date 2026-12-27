@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_map.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/vehicle_wheel3d.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -93,6 +94,12 @@ void NgenEngine::_ready() {
 void NgenEngine::_enter_tree() {
 	if (in_editor())
 		return;
+	// From the project's settings, until a script says something else.
+	static const bool first = [] {
+		all_cars.most = std::max(int(ProjectSettings::get_singleton()->get_setting(NGEN_MOST_LIVE, all_cars.most)), 0);
+		return true;
+	}();
+	(void)first;
 	nearby.live = ngen::LiveSound(std::clamp(live_sound, 0, 2));
 	all_cars.add(&nearby);
 	if (sim && sounding)

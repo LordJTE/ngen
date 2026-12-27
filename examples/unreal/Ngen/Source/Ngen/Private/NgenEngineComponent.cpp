@@ -118,6 +118,8 @@ void UNgenEngineComponent::BeginPlay()
 	Handle = Library->Create(float(Rate));
 	if (!Handle)
 		return;
+	if (LiveSound == ENgenLiveSound::Always)
+		SetMostLive(MostLiveCars);
 	Nearby = new ngen::NearbyCar;
 	Nearby->live = ngen::LiveSound(LiveSound);
 	Worlds.FindOrAdd(GetWorld()).add(Nearby);

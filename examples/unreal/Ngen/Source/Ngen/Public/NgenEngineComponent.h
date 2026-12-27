@@ -257,6 +257,9 @@ public:
 	/** How near the player has to be, in Unreal's own units. 4000 are 40 metres. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Many cars", meta = (ClampMin = 0, Units = "cm"))
 	float LiveDistance = 4000;
+	/** How many cars may be live at once, this one among them. The nearest ones win. Counts for the whole world, so it is only on the player's car. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ngen|Many cars", meta = (ClampMin = 1, EditCondition = "LiveSound == ENgenLiveSound::Always", EditConditionHides))
+	int32 MostLiveCars = 6;
 	/** How many cars may be live at once, the player's own among them. Usually 6. The nearest ones win. */
 	UFUNCTION(BlueprintCallable, Category = "Ngen|Many cars")
 	static void SetMostLive(int32 Cars);

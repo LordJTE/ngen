@@ -27,7 +27,8 @@ Everything else is under [Releases](../../releases/latest). Nothing has to be in
 | **Linux** | `Ngen-Linux.tar.gz` | Unpack it and start `ngen_studio` (needs SDL 2, which most systems have) |
 | **Other cars in a game** | `Ngen-Loops.zip` | [Sounds that repeat](#use-it-in-a-game), for cars that are not simulated |
 | **Phone, or any browser** | `Ngen-Phone.html` | Open the file in the browser. It works without internet |
-| **Godot 4.8** | `Ngen-Godot.zip` | Open the demo and press F5, or [add the node to your car](examples/godot) |
+| **Godot 4.8** | `Ngen-Godot-Addon.zip` | [Import it in Godot](examples/godot), and drag a car into your game. No script needed |
+| **Godot 4.8, to try** | `Ngen-Godot.zip` | The demo: open it and press F5 |
 | **Unreal Engine 5** | `Ngen-Unreal.zip` | [Put the plugin in your project](examples/unreal). Still has to be tried in Unreal itself |
 
 ![Ngen Studio](docs/studio.png)
@@ -64,7 +65,7 @@ esim_render_audio(engine, samples, count);
 ```
 
 [`examples/minimal_c_host.c`](examples/minimal_c_host.c) is a whole program that does this. For
-[Godot](examples/godot) and [Unreal](examples/unreal) it is one node or component, and no code for the sound.
+[Godot](examples/godot) and [Unreal](examples/unreal) it is one node or component, all set up in the editor without code.
 
 ![The demo in Godot](docs/godot.jpg)
 

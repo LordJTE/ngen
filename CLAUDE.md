@@ -41,6 +41,8 @@
 
 - `src/web/engine3d.js` and `src/studio/engine_view.cpp` show the same engine, so change them together. Their crank is slower than the real one, so each bang on the screen takes over how the last real one of that cylinder went (`bang` in `live::Cylinder`, only for looking at). Misfires, the limiter and fuel cuts then show by themselves.
 
+- The Godot node and the Unreal component have to be usable without any code (Jax, 2026-12-27), so a new choice goes into the inspector and the Details too. In Godot, `src/godot/words.inc` explains each setting, and `ngen_editor.*` has the panel that listens. `NgenPlan` and Unreal's `FNgenPlan` show the choices of `EnginePlan`, so change them together with Studio and the web page. A built engine is kept in the scene, because working out its loudness takes a second or two.
+
 - `src/explain.inc` holds the words that explain each number, slider and choice, for people who learn from them. Studio (`explain()`) and the web page (`data-tip`, `src/web/explain.js`) both read them from there, so a new number or slider gets a line there. Torque and power below zero show as 0, and the explanation says what they really are.
 
 - `src/themes.inc` holds the colours to pick from, for Studio (`theme->`) and the web page (`var(--...)` and `theme.`) alike. Dark is the default, and the red one stays as a choice (Jax, 2026-12-25). Never write a colour of the window anywhere else, and look at a new screen in Dark, Sand and Red. The *Panels* slider takes the panels from dark to light: `with_panels()` in `src/studio/themes.cpp` and `src/web/index.html` has the same sums, and keeps the text readable all along. The colours of the engine itself don't follow the theme.

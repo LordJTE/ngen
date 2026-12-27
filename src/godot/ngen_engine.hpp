@@ -18,6 +18,9 @@
 
 namespace godot {
 
+// The project setting for how many cars may play live at once.
+inline constexpr const char *NGEN_MOST_LIVE = "audio/ngen/most_live_cars";
+
 // The node, its stream and what plays on the audio thread all hold it, so it goes away with the last one.
 using NgenSim = std::shared_ptr<esim_handle>;
 

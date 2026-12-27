@@ -19,6 +19,7 @@
 #include <godot_cpp/classes/h_slider.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/option_button.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -379,6 +380,18 @@ class NgenEditor : public EditorPlugin {
 
 public:
 	void _enter_tree() override {
+		ProjectSettings *settings = ProjectSettings::get_singleton();
+		const int usual = NgenEngine::get_most_live();
+		if (!settings->has_setting(NGEN_MOST_LIVE))
+			settings->set_setting(NGEN_MOST_LIVE, usual);
+		settings->set_initial_value(NGEN_MOST_LIVE, usual);
+		settings->set_as_basic(NGEN_MOST_LIVE, true);
+		Dictionary about;
+		about["name"] = NGEN_MOST_LIVE;
+		about["type"] = Variant::INT;
+		about["hint"] = PROPERTY_HINT_RANGE;
+		about["hint_string"] = "1,16,1,or_greater";
+		settings->add_property_info(about);
 		inspector.instantiate();
 		inspector->history = get_undo_redo();
 		add_inspector_plugin(inspector);
