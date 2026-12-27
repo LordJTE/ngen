@@ -556,6 +556,16 @@ int main(void) {
     check(esim_load_preset(sim, "bread_bull") && drive(sim, &c, 0.5f) > 0, "swap the engine while it plays");
     esim_get_telemetry(sim, &t);
     check(t.cylinder_count == 10 && !t.broken, "the new one has 10 cylinders");
+    check(!esim_load_plan(sim, "{\"shape\":") && !esim_load_plan(sim, "[]"), "a broken plan is refused");
+    check(esim_load_plan(sim, "{\"cylinders\":3,\"bore_mm\":80,\"stroke_mm\":80}"), "an engine of one's own from a few choices");
+    check(drive(sim, &c, 0.5f) > 0, "it sounds");
+    esim_get_telemetry(sim, &t);
+    check(t.cylinder_count == 3 && !t.broken, "it has the 3 cylinders");
+    {
+        static char kept[20000];
+        const uint32_t length = esim_get_json(sim, kept, sizeof kept);
+        check(length > 0 && length < sizeof kept && strstr(kept, "\"real_top\": 0.0") == NULL && esim_load_json(sim, kept), "its JSON has all that was worked out");
+    }
     extras(sim);
     esim_destroy(sim);
     esim_destroy(NULL);

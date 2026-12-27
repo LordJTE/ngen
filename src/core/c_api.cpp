@@ -17,8 +17,10 @@
 #include "car_sound.hpp"
 #include "cfd_dyno.hpp"
 #include "drivetrain.hpp"
+#include "engine_plan.hpp"
 #include "live_core.h"
 #include "parallel.hpp"
+#include "real_voice.hpp"
 #include "sound_feed.hpp"
 #include "topology.hpp"
 #include "turbo_sound.hpp"
@@ -418,6 +420,18 @@ int esim_load_json(esim_handle_t *ctx, const char *json_utf8) {
 		ngen::EngineSpec spec;
 		std::string why;
 		return ngen::from_json(json_utf8, spec, why) && ctx->use(std::move(spec));
+	});
+}
+
+int esim_load_plan(esim_handle_t *ctx, const char *plan_json_utf8) {
+	return ctx && plan_json_utf8 && safely([&] {
+		ngen::EnginePlan plan;
+		std::string why;
+		if (!ngen::from_json(plan_json_utf8, plan, why))
+			return false;
+		ngen::EngineSpec spec = ngen::build(plan);
+		// Both, so that its JSON is complete whichever sound it has now.
+		return ngen::validate(spec, why) && ngen::calibrate(spec) && ngen::calibrate_real(spec) && ctx->use(std::move(spec));
 	});
 }
 

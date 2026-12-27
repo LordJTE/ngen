@@ -7,5 +7,6 @@
 	"Category": "Vehicles",
 	"CanContainContent": false,
 	"SupportedTargetPlatforms": [ "Win64", "Linux" ],
+	"Plugins": [ { "Name": "ChaosVehiclesPlugin", "Enabled": true } ],
 	"Modules": [ { "Name": "Ngen", "Type": "Runtime", "LoadingPhase": "Default", "PlatformAllowList": [ "Win64", "Linux" ] } ]
 }

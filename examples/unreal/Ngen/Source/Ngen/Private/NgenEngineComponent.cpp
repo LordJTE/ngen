@@ -1,5 +1,7 @@
 #include "NgenEngineComponent.h"
 
+#include "ChaosVehicleWheel.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
@@ -34,6 +36,8 @@ namespace
 		decltype(&esim_destroy) Destroy = nullptr;
 		decltype(&esim_load_preset) LoadPreset = nullptr;
 		decltype(&esim_load_json) LoadJson = nullptr;
+		decltype(&esim_load_plan) LoadPlan = nullptr;
+		decltype(&esim_get_json) GetJson = nullptr;
 		decltype(&esim_set_controls) SetControls = nullptr;
 		decltype(&esim_step_physics) StepPhysics = nullptr;
 		decltype(&esim_render_audio) RenderAudio = nullptr;
@@ -71,7 +75,7 @@ namespace
 #endif
 			Module = FPlatformProcess::GetDllHandle(*FPaths::Combine(Plugin->GetBaseDir(), File));
 			return Module && Find(Create, TEXT("esim_create")) && Find(Destroy, TEXT("esim_destroy")) && Find(LoadPreset, TEXT("esim_load_preset"))
-				&& Find(LoadJson, TEXT("esim_load_json")) && Find(SetControls, TEXT("esim_set_controls")) && Find(StepPhysics, TEXT("esim_step_physics"))
+				&& Find(LoadJson, TEXT("esim_load_json")) && Find(LoadPlan, TEXT("esim_load_plan")) && Find(GetJson, TEXT("esim_get_json")) && Find(SetControls, TEXT("esim_set_controls")) && Find(StepPhysics, TEXT("esim_step_physics"))
 				&& Find(RenderAudio, TEXT("esim_render_audio")) && Find(GetTelemetry, TEXT("esim_get_telemetry"))
 				&& Find(GetGear, TEXT("esim_get_gear")) && Find(SetSound, TEXT("esim_set_sound")) && Find(SetRecordings, TEXT("esim_set_recordings"))
 				&& Find(SetTurboSound, TEXT("esim_set_turbo_sound")) && Find(SetTyreSound, TEXT("esim_set_tyre_sound"))
@@ -126,7 +130,97 @@ void UNgenEngineComponent::BeginPlay()
 	Library->SetTyreSound(Handle, TyreSound);
 	Library->SetGearSound(Handle, GearSound);
 	Library->SetWindSound(Handle, WindSound);
-	LoadPreset(Preset);
+	LoadPicked();
+	AActor* Car = GetOwner();
+	Vehicle = bDrivesVehicle && Car ? Car->FindComponentByClass<UChaosWheeledVehicleMovementComponent>() : nullptr;
+	if (Vehicle.IsValid())
+		Vehicle->EnableMechanicalSim(false); // Its own engine and gearbox. This one is in their place.
+}
+
+bool UNgenEngineComponent::LoadPicked()
+{
+	if (EngineSource == ENgenEngineSource::Preset)
+		return LoadPreset(Preset);
+	bool bFine = false;
+	if (EngineSource == ENgenEngineSource::Text)
+		bFine = LoadJson(EngineText);
+	else if (const FString Plan = MyEngine.ToJson(); !Built.IsEmpty() && BuiltFrom == Plan)
+		bFine = LoadJson(Built);
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Ngen: this engine isn't built, so it takes a moment now. Press Build My Engine in the Details."));
+		bFine = Loaded(Ngen()->LoadPlan(Handle, TCHAR_TO_UTF8(*Plan)) != 0);
+	}
+	if (!bFine)
+		UE_LOG(LogTemp, Error, TEXT("Ngen: can't load the engine that is picked"));
+	return bFine;
+}
+
+// Also in the editor, where there is no Handle.
+void UNgenEngineComponent::BuildMyEngine()
+{
+	const FNgenLibrary* Library = Ngen();
+	esim_handle* Bench = Library ? Library->Create(float(Rate)) : nullptr;
+	if (!Bench)
+		return;
+	const FString Plan = MyEngine.ToJson();
+	Modify();
+	Built.Reset();
+	BuiltFrom.Reset();
+	if (Library->LoadPlan(Bench, TCHAR_TO_UTF8(*Plan)))
+	{
+		TArray<ANSICHAR> Json;
+		Json.SetNumZeroed(int32(Library->GetJson(Bench, nullptr, 0)) + 1);
+		Library->GetJson(Bench, Json.GetData(), uint32(Json.Num()));
+		Built = UTF8_TO_TCHAR(Json.GetData());
+		BuiltFrom = Plan;
+		EngineSource = ENgenEngineSource::Own;
+	}
+	else
+		UE_LOG(LogTemp, Error, TEXT("Ngen: these parts don't make an engine"));
+	Library->Destroy(Bench);
+}
+
+FString FNgenPlan::ToJson() const
+{
+	static const TCHAR* const Shapes[] = { TEXT("inline"), TEXT("v45"), TEXT("v60"), TEXT("v72"), TEXT("v90"), TEXT("vr"), TEXT("w"), TEXT("flat"), TEXT("radial"), TEXT("rotary") };
+	static const TCHAR* const PortNames[] = { TEXT("side"), TEXT("bridge"), TEXT("peripheral") };
+	static const TCHAR* const Feeds[] = { TEXT("airbox"), TEXT("trumpets"), TEXT("turbo"), TEXT("roots"), TEXT("screw"), TEXT("centrifugal") };
+	static const TCHAR* const Turbos[] = { TEXT("fits"), TEXT("small"), TEXT("big"), TEXT("twin"), TEXT("twin_scroll") };
+	static const TCHAR* const Valves[] = { TEXT("open"), TEXT("recirculating"), TEXT("none") };
+	auto Word = [](bool bOn) { return bOn ? TEXT("true") : TEXT("false"); };
+	FString Json = FString::Printf(TEXT("{\"shape\":\"%s\",\"cylinders\":%d,\"rotors\":%d,\"ports\":\"%s\",\"fuel\":\"%s\",\"strokes\":%d,\"cross_plane\":%s"),
+		Shapes[int32(Shape)], Cylinders, Rotors, PortNames[int32(Ports)], Fuel == ENgenFuel::Diesel ? TEXT("diesel") : TEXT("petrol"), bTwoStroke ? 2 : 4, Word(bCrossPlane));
+	Json += FString::Printf(TEXT(",\"breathing\":\"%s\",\"turbo\":\"%s\",\"valve\":\"%s\",\"boost_bar\":%f,\"chambers\":%s,\"two_exhausts\":%s"),
+		Feeds[int32(Breathing)], Turbos[int32(Turbo)], Valves[int32(BlowOffValve)], BoostBar, Word(bExpansionChambers), Word(bTwoExhausts));
+	Json += FString::Printf(TEXT(",\"bore_mm\":%f,\"stroke_mm\":%f,\"rotor_width_mm\":%f,\"redline_rpm\":%f,\"compression\":%f,\"intake_cm\":%f"),
+		BoreMm, StrokeMm, RotorWidthMm, RedlineRpm, Compression, IntakePipesCm);
+	Json += FString::Printf(TEXT(",\"tuned\":%f,\"header_cm\":%f,\"header_width\":%f,\"uneven\":%f,\"tail_m\":%f,\"tail_width\":%f}"),
+		ChambersMadeFor, HeadersCm, HeaderWidth, UnevenHeaders, ExhaustM, ExhaustWidth);
+	return Json;
+}
+
+// What the player or the AI already gives to the car. Chaos picks forwards or reverse itself, from the same pedals.
+void UNgenEngineComponent::TakePedals()
+{
+	const float Gas = FMath::Abs(Vehicle->GetThrottleInput()), Brake = FMath::Abs(Vehicle->GetBrakeInput());
+	const bool bBackwards = Vehicle->GetTargetGear() < 0;
+	Throttle = bBackwards ? FMath::Max(Gas, Brake) : Gas;
+	bHandbrake = Vehicle->GetHandbrakeInput();
+	if (bAutomatic)
+		Gear = bBackwards ? -1 : 1;
+	bStarter = bStalled && Throttle > 0.1f; // The gas starts it again.
+}
+
+// Each driven wheel gets its share. Those are the ones with Affected By Engine in their own Blueprint.
+void UNgenEngineComponent::TurnWheels()
+{
+	int32 Driven = 0;
+	for (const UChaosVehicleWheel* Wheel : Vehicle->Wheels)
+		Driven += Wheel && Wheel->bAffectedByEngine;
+	for (int32 i = 0; i < Vehicle->Wheels.Num(); i++)
+		if (const UChaosVehicleWheel* Wheel = Vehicle->Wheels[i]; Wheel && Wheel->bAffectedByEngine)
+			Vehicle->SetDriveTorque(WheelTorqueNm / Driven, i);
 }
 
 void UNgenEngineComponent::EndPlay(const EEndPlayReason::Type Reason)
@@ -257,6 +351,8 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	Ngen()->SetGearSound(Handle, GearSound);
 	Ngen()->SetWindSound(Handle, WindSound);
 	Ngen()->SetTyreSlip(Handle, TyreSlip);
+	if (Vehicle.IsValid())
+		TakePedals();
 	const AActor* Car = GetOwner();
 	if (bSpeedFromOwner && Car)
 		ForwardSpeedCmPerS = float(FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()));
@@ -285,6 +381,8 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	CoolantC = Now.coolant_c;
 	bStalled = Now.stalled != 0;
 	ExhaustFlash = Now.pop_flash;
+	if (Vehicle.IsValid())
+		TurnWheels();
 	ChooseSound(DeltaTime);
 }
 
