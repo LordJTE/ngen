@@ -4,6 +4,8 @@
 **Targets:** Linux (`x86_64`) and Windows (`x86_64` cross-compiled from Linux via `x86_64-w64-mingw32-g++-posix`)
 **Origin:** Extracted and expanded from Gunkride (`native/live_engine/*`, `tools/engine_sounds/*`, `scripts/car/*`).
 
+**Never open, print or search these, they are huge and generated:** `ngen.html` (made by `build_web.sh` from `src/web/`) and `src/core/recordings.cpp` (made by `tools/make_recordings.py`). `git grep` skips over their contents.
+
 ---
 
 ## Core Architecture Rules (Read Before Editing)
@@ -77,45 +79,6 @@
   1. **CFD-Calibrated Mode (Default):** Whenever engine geometry/cams/pipes change, run a fast background `live::Engine` WOT + closed-throttle RPM sweep (`cfd_dyno`) to extract real 1D CFD indicated torque, pumping/engine-braking torque, and volumetric efficiency curve. The 120 Hz flywheel/turbo/clutch/gearbox uses that real curve.
   2. **Gunkride Preset Mode:** Uses `EngineBreathing` + `EnginePresets` math 1:1 for exact parity with Gunkride.
 - Never block the 48 kHz audio thread on `cfd_dyno` sweeps or `Engine::load()`. Swap reloaded `live::Engine` instances safely via double-buffering / mutex outside the real-time mix callback.
-
----
-
-## Phased Implementation Plan
-
-### Phase 1 — Build System & `ngen_core` + `ngen_cli`
-1. Wire up `CMakeLists.txt` + `CMakePresets.json` (`linux-release`, `windows-release`) and verify `./build.sh` builds both Linux and Windows `.exe`/`.dll`.
-2. Add read-only `TelemetrySnapshot` extraction to `live_core.h/.cpp` (zero changes to `sample()`).
-3. Implement `topology.hpp/.cpp`:
-   - `EngineSpec` struct + JSON serialization (`nlohmann/json`)
-   - Recipe generator matching `reference/recipes.py` (including `top` and `trim` loudness calibration in C++)
-   - All **14 Gunkride presets** (`lunchia_dealta`, `bolbo_204`, `missin_primavera`, `missin_floral`, `sobaru_wrz`, `mishibishi_dancer`, `lunchia_stratoast`, `celery_gt_two`, `mister_two`, `porkchop_494`, `bread_bull`, `sheep_woolly`, `gunk`, `boss`).
-4. Implement `drivetrain.hpp/.cpp` (120 Hz engine/turbo/intercooler/clutch/gearbox + `DynoBench` inertia & constant-RPM modes).
-5. Implement `c_api.cpp` (`include/ngen/engine_sim.h`) and `src/cli/main.cpp` (`ngen_cli` dyno CSV + WAV export test).
-
-### Phase 2 — `ngen_studio` Audio + Interactive Dyno
-1. Set up `SDL2 + OpenGL3 + Dear ImGui + ImPlot + miniaudio`.
-2. Implement low-latency `AudioWorker` (FTZ/DAZ `_mm_setcsr` + 32-sample control interpolation like `reference/ahead.cpp`).
-3. Build interactive Driving & Dyno Deck:
-   - Preset selector (all 14 engines + blank template)
-   - Throttle / Brake / Clutch / Shifter (Manual & Auto), Ignition/Starter cranking, Antilag, Cold/Warm/Hot, Damage/Misfire, In-Cabin (`seat`) toggle
-   - Live gauges (RPM, Boost bar, AFR, Manifold kPa, Coolant/Oil/Exhaust C, Effort/CPU load)
-   - Live Torque (Nm) & Power (HP) dyno plots + Audio Waveform / FFT.
-
-### Phase 3 — Visual Engine Builder, 2D Cutaway & Live CFD Pipe Waves
-1. **Modular Part-Slot Editor (Side Panel):**
-   - Block/Crank, Head/Valvetrain, Intake, Exhaust & Silencers, Turbo, ECU & Drivetrain, with educational tooltips explaining airflow, powerband, and sound effects.
-2. **Animated 2D Cutaway + Pipe Schematic (Center Viewport via `ImDrawList`):**
-   - Real-time pistons, crank pins, conrods, cam lobes/valve lifts, combustion flashes, and exhaust flame pops synced to crank angle.
-   - Live pipe cells colored by pressure (`p`) and flow velocity (`u`) from `TelemetrySnapshot`.
-   - Live P-V Diagram and `0–720°` Cylinder Pressure trace in ImPlot.
-3. **Background `cfd_dyno` Sweep:** Auto-runs on edit, plots new Torque/HP against ghost curve of previous edit.
-
-### Phase 4 — Game Engine Integrations & Exporters
-1. Exporters inside `ngen_studio` & `ngen_cli`:
-   - `.json` (`EngineSpec` + measured VE/torque table + drivetrain)
-   - Seamless RPM-stepped `.wav` loops (on-gas / off-gas)
-   - Back to Gunkride (`engines.py` class snippet, calibrated `recipe` string for `.tres`, fitted `EnginePresets` dictionary).
-2. Verify `examples/minimal_c_host.c` compiles and links against `libngen_core.so` / `ngen_core.dll` cleanly.
 
 ---
 
