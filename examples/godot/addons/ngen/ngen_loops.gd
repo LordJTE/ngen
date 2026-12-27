@@ -2,6 +2,9 @@ class_name NgenLoops
 extends Node3D
 ## The sound of a car that is not simulated: loops that `ngen_cli --loops` made, bent to the revs. Costs next to
 ## nothing, so it is for all the cars around the player's.
+##
+## As a child of an NgenEngine it follows that one by itself: it takes its revs and gas, and is heard only while
+## the engine is too far away to play live. Then it also takes the volume, distances and bus from there.
 
 ## Has files such as on_3000.wav and off_3000.wav in it.
 @export_dir var folder := "":
@@ -18,6 +21,13 @@ extends Node3D
 var _on: Array[AudioStreamPlayer3D] = []
 var _off: Array[AudioStreamPlayer3D] = []
 var _gas := 0.0
+var _engine: AudioStreamPlayer3D # An NgenEngine to follow, or null.
+var _share := 1.0
+
+
+func _enter_tree() -> void:
+	_engine = get_parent() as AudioStreamPlayer3D if get_parent().is_class("NgenEngine") else null
+	_share = 1.0
 
 
 func _ready() -> void:
@@ -25,9 +35,26 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _engine:
+		_follow()
 	_gas = lerpf(_gas, throttle, 1.0 - exp(-delta * 14.0))
-	_mix(_on, sin(_gas * PI / 2))
-	_mix(_off, cos(_gas * PI / 2))
+	_mix(_on, sin(_gas * PI / 2) * _share)
+	_mix(_off, cos(_gas * PI / 2) * _share)
+
+
+func _follow() -> void:
+	rpm = _engine.rpm
+	throttle = _engine.throttle
+	volume_db = _engine.volume_db
+	# Together they are always as loud.
+	_share = sqrt(maxf(1.0 - _engine.live_loudness ** 2, 0.0))
+	if _engine.max_distance > 0.0 and _engine.player_distance > _engine.max_distance:
+		_share = 0.0
+	for player in _on + _off:
+		player.unit_size = _engine.unit_size
+		player.max_distance = _engine.max_distance
+		player.attenuation_model = _engine.attenuation_model
+		player.bus = _engine.bus
 
 
 func _load() -> void:

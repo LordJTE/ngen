@@ -2,6 +2,7 @@
 
 #include "Components/AudioComponent.h"
 #include "GameFramework/Actor.h"
+#include "NgenEngineComponent.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
 
@@ -29,6 +30,12 @@ void UNgenLoopsComponent::SetLoops(const TArray<USoundWave*>& NewLoops)
 		Loops.Add(Loop);
 	if (HasBegunPlay())
 		MakePlayers();
+}
+
+// The one that it is attached to, or none.
+const UNgenEngineComponent* UNgenLoopsComponent::Engine() const
+{
+	return Cast<UNgenEngineComponent>(GetAttachParent());
 }
 
 void UNgenLoopsComponent::RemovePlayers()
@@ -73,6 +80,12 @@ void UNgenLoopsComponent::MakePlayers()
 			Player->bAutoActivate = false;
 			Player->bAutoDestroy = false;
 			Player->AttenuationSettings = Attenuation;
+			if (const UNgenEngineComponent* Live = Engine(); Live && !Attenuation)
+			{
+				Player->AttenuationSettings = Live->AttenuationSettings;
+				Player->bOverrideAttenuation = Live->bOverrideAttenuation;
+				Player->AttenuationOverrides = Live->AttenuationOverrides;
+			}
 			Player->SetupAttachment(this);
 			Player->SetSound(Found.Sound);
 			Player->RegisterComponent();
@@ -89,9 +102,16 @@ void UNgenLoopsComponent::MakePlayers()
 void UNgenLoopsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	float Share = 1;
+	if (const UNgenEngineComponent* Live = Engine())
+	{
+		Rpm = Live->Rpm;
+		Throttle = Live->Throttle;
+		Share = Live->GetLoopsLoudness();
+	}
 	Gas = FMath::Lerp(Gas, FMath::Clamp(Throttle, 0.0f, 1.0f), 1 - FMath::Exp(-DeltaTime * 14));
-	Mix(0, WithGas, FMath::Sin(Gas * HALF_PI));
-	Mix(WithGas, Players.Num(), FMath::Cos(Gas * HALF_PI));
+	Mix(0, WithGas, FMath::Sin(Gas * HALF_PI) * Share);
+	Mix(WithGas, Players.Num(), FMath::Cos(Gas * HALF_PI) * Share);
 }
 
 // The two loops around these revs share the sound. The others rest, also a second one for the same revs.

@@ -7,6 +7,7 @@
 #include "NgenEngineComponent.generated.h"
 
 struct esim_handle;
+namespace ngen { struct NearbyCar; }
 
 UENUM(BlueprintType)
 enum class ENgenSound : uint8
@@ -22,6 +23,17 @@ enum class ENgenPlace : uint8
 	Street,
 	ParkingGarage,
 	Tunnel
+};
+
+UENUM(BlueprintType)
+enum class ENgenLiveSound : uint8
+{
+	/** For the car that the player drives. */
+	Always,
+	/** While it is within Live Distance, and one of the nearest cars. */
+	NearThePlayer,
+	/** It drives, but only its Ngen Loops are heard. */
+	Never
 };
 
 /**
@@ -63,6 +75,22 @@ public:
 	/** How loud the wind around the car is. Usually off. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen", meta = (ClampMin = 0, ClampMax = 1))
 	float WindSound = 0;
+
+	// --- For a world with many cars. The live sound is nearly all that a car costs
+	/** When it makes its live sound. Attach an Ngen Loops component to this one, and that is heard the rest of the time. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Many cars")
+	ENgenLiveSound LiveSound = ENgenLiveSound::Always;
+	/** How near the player has to be, in Unreal's own units. 4000 are 40 metres. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Many cars", meta = (ClampMin = 0, Units = "cm"))
+	float LiveDistance = 4000;
+	/** How many cars may be live at once, the player's own among them. Usually 3. The nearest ones win. */
+	UFUNCTION(BlueprintCallable, Category = "Ngen|Many cars")
+	static void SetMostLive(int32 Cars);
+	/** How much of the live sound is heard now, 0 to 1. */
+	UFUNCTION(BlueprintPure, Category = "Ngen|Many cars")
+	float GetLiveLoudness() const;
+	/** The rest of it, for the loops. */
+	float GetLoopsLoudness() const;
 
 	// --- What the driver does
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ngen|Input", meta = (ClampMin = 0, ClampMax = 1))
@@ -141,7 +169,10 @@ protected:
 
 private:
 	bool Loaded(bool bFine);
-	bool bHasStarted = false;
+	void ChooseSound(float DeltaTime);
+	bool bHasEngine = false;
+	bool bSounding = false;
+	ngen::NearbyCar* Nearby = nullptr;
 	// Held while a block is rendered, so that the engine can't be taken away under the audio thread.
 	FCriticalSection Door;
 	esim_handle* Handle = nullptr;

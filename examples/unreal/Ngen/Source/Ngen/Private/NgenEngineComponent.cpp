@@ -1,6 +1,8 @@
 #include "NgenEngineComponent.h"
 
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
@@ -11,12 +13,17 @@
 #pragma push_macro("NGEN_API")
 #undef NGEN_API
 #include "ngen/engine_sim.h"
+#include "ngen/nearby.hpp"
 #undef NGEN_API
 #pragma pop_macro("NGEN_API")
 
 namespace
 {
 	constexpr int32 Rate = 48000;
+
+	// All cars of each world, because the editor can play in several at once. Only the game's thread comes here.
+	TMap<const UWorld*, ngen::NearbyCars> Worlds;
+	int32 MostLive = 3;
 
 	// Ngen's functions, found by name in the library. The Windows one comes from another compiler than
 	// Unreal's, which only matters when linking.
@@ -41,6 +48,7 @@ namespace
 		decltype(&esim_set_wind_sound) SetWindSound = nullptr;
 		decltype(&esim_set_tyre_slip) SetTyreSlip = nullptr;
 		decltype(&esim_set_place) SetPlace = nullptr;
+		decltype(&esim_set_heard) SetHeard = nullptr;
 		decltype(&esim_preset_count) PresetCount = nullptr;
 		decltype(&esim_preset_name) PresetName = nullptr;
 
@@ -70,6 +78,7 @@ namespace
 				&& Find(SetScreamer, TEXT("esim_set_screamer")) && Find(SetGearSound, TEXT("esim_set_gear_sound"))
 				&& Find(SetWindSound, TEXT("esim_set_wind_sound"))
 				&& Find(SetTyreSlip, TEXT("esim_set_tyre_slip")) && Find(SetPlace, TEXT("esim_set_place"))
+				&& Find(SetHeard, TEXT("esim_set_heard"))
 				&& Find(PresetCount, TEXT("esim_preset_count")) && Find(PresetName, TEXT("esim_preset_name"));
 		}
 	};
@@ -104,6 +113,9 @@ void UNgenEngineComponent::BeginPlay()
 	Handle = Library->Create(float(Rate));
 	if (!Handle)
 		return;
+	Nearby = new ngen::NearbyCar;
+	Nearby->live = ngen::LiveSound(LiveSound);
+	Worlds.FindOrAdd(GetWorld()).add(Nearby);
 	PlayingSound = EngineSound;
 	PlayingPlace = Place;
 	Library->SetPlace(Handle, esim_place_t(PlayingPlace));
@@ -120,7 +132,18 @@ void UNgenEngineComponent::BeginPlay()
 void UNgenEngineComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Stop();
-	bHasStarted = false;
+	bHasEngine = bSounding = false;
+	if (Nearby)
+	{
+		if (ngen::NearbyCars* Cars = Worlds.Find(GetWorld()))
+		{
+			Cars->remove(Nearby);
+			if (Cars->empty())
+				Worlds.Remove(GetWorld());
+		}
+		delete Nearby;
+		Nearby = nullptr;
+	}
 	esim_handle* Old = nullptr;
 	{
 		FScopeLock Inside(&Door);
@@ -143,12 +166,59 @@ bool UNgenEngineComponent::LoadPreset(const FString& Name)
 // Starts the sound with the first engine that loads, also when that isn't the one of BeginPlay().
 bool UNgenEngineComponent::Loaded(bool bFine)
 {
-	if (bFine && !bHasStarted)
+	if (bFine && !bHasEngine)
 	{
-		bHasStarted = true;
-		Start();
+		bHasEngine = true;
+		ChooseSound(0);
 	}
 	return bFine;
+}
+
+// Near the player it plays live. Further away it only drives, and leaves the sound to its loops.
+void UNgenEngineComponent::ChooseSound(float DeltaTime)
+{
+	const UWorld* World = GetWorld();
+	if (!Handle || !Nearby || !World)
+		return;
+	Nearby->live = ngen::LiveSound(LiveSound);
+	Nearby->range = LiveDistance;
+	// From whoever is nearest, when several play on one screen.
+	Nearby->distance = 1e9f;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		if (const APlayerController* Player = It->Get(); Player && Player->IsLocalController())
+		{
+			FVector Ear, Front, Right;
+			Player->GetAudioListenerPosition(Ear, Front, Right);
+			Nearby->distance = FMath::Min(Nearby->distance, float(FVector::Dist(Ear, GetComponentLocation())));
+		}
+	ngen::NearbyCars& Cars = Worlds.FindOrAdd(World);
+	Cars.most = MostLive;
+	Cars.choose(GFrameCounter);
+	Nearby->fade(DeltaTime);
+	Ngen()->SetHeard(Handle, Nearby->live_loudness());
+	const bool bWanted = bHasEngine && Nearby->plays();
+	if (bWanted == bSounding)
+		return;
+	bSounding = bWanted;
+	if (bWanted)
+		Start();
+	else
+		Stop();
+}
+
+void UNgenEngineComponent::SetMostLive(int32 Cars)
+{
+	MostLive = FMath::Max(Cars, 0);
+}
+
+float UNgenEngineComponent::GetLiveLoudness() const
+{
+	return Nearby ? Nearby->live_loudness() : 0;
+}
+
+float UNgenEngineComponent::GetLoopsLoudness() const
+{
+	return Nearby ? Nearby->loops_loudness() : 1;
 }
 
 TArray<FString> UNgenEngineComponent::GetPresetNames()
@@ -215,6 +285,7 @@ void UNgenEngineComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	CoolantC = Now.coolant_c;
 	bStalled = Now.stalled != 0;
 	ExhaustFlash = Now.pop_flash;
+	ChooseSound(DeltaTime);
 }
 
 bool UNgenEngineComponent::Init(int32& SampleRate)

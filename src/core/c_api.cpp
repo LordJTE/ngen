@@ -39,6 +39,7 @@ struct Wishes {
 
 	std::atomic<float> tyres_loud{ 0 }, gears_loud{ 0 }, wind_loud{ 0 }, speed{ 0 }, wheel_turns{ 0 }, ratio{ 0 }, pull{ 0 }, slip{ 0 };
 	std::atomic<int> place{ 0 };
+	std::atomic<float> heard{ 1 };
 	std::atomic<bool> racing{ false };
 
 	void set(const ngen::Powertrain &train, const esim_controls_t &controls) {
@@ -127,6 +128,8 @@ struct esim_handle {
 	live::TelemetrySnapshot heard;
 	ngen::TurboSound turbo;
 	ngen::CarSound car;
+	float heard_now = -1; // How loud all of it is. Below 0 before the first sound.
+	bool asleep = false;
 
 	// --- What changes hands
 	Wishes wishes;
@@ -321,6 +324,25 @@ struct esim_handle {
 				std::fill(right, right + frames, 0.0f);
 			return;
 		}
+		const float wanted = wishes.heard;
+		if (heard_now < 0)
+			heard_now = wanted;
+		if (wanted <= 0 && heard_now <= 1e-4f) {
+			heard_now = 0, leaving_part = 0;
+			asleep = true;
+			std::fill(out, out + frames, 0.0f);
+			if (right)
+				std::fill(right, right + frames, 0.0f);
+			return;
+		}
+		if (asleep) {
+			// The revs and gears of back then would be heard sliding to those of now.
+			asleep = false;
+			now = wishes.get();
+			loud = ngen::loudness_for(now);
+			turbo.wake(wishes.vents);
+			car = ngen::CarSound();
+		}
 		playing->set_recordings(wishes.recordings);
 		playing->towards(now, wishes.get(), out, frames, loud, right);
 		for (int done = 0; done < frames && leaving && leaving_part > 0;) {
@@ -338,6 +360,17 @@ struct esim_handle {
 		turbo.add(wishes.turbo(), wishes.turbo_loud, rate, out, frames, right, playing->beats());
 		car.tyres = wishes.tyres_loud, car.gears = wishes.gears_loud, car.wind = wishes.wind_loud;
 		car.add(wishes.car(), rate, out, frames, right);
+		if (wanted != 1 || heard_now != 1) {
+			const float quick = 1 - std::exp(-60 / rate); // It follows in about 20 ms.
+			for (int i = 0; i < frames; i++) {
+				heard_now += (wanted - heard_now) * quick;
+				out[i] *= heard_now;
+				if (right)
+					right[i] *= heard_now;
+			}
+			if (std::fabs(wanted - heard_now) < 1e-4f)
+				heard_now = wanted;
+		}
 		if (playing->broken())
 			broken = true;
 		playing->gas().snapshot(heard);
@@ -475,6 +508,11 @@ void esim_set_gear_sound(esim_handle_t *ctx, float loudness) {
 void esim_set_wind_sound(esim_handle_t *ctx, float loudness) {
 	if (ctx)
 		ctx->wishes.wind_loud = number(loudness, 0, 1);
+}
+
+void esim_set_heard(esim_handle_t *ctx, float loudness) {
+	if (ctx)
+		ctx->wishes.heard = number(loudness, 0, 1);
 }
 
 void esim_set_tyre_slip(esim_handle_t *ctx, float slip) {

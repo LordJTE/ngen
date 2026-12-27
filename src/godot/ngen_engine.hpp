@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 
 #include "ngen/engine_sim.h"
+#include "ngen/nearby.hpp"
 
 namespace godot {
 
@@ -69,6 +70,8 @@ public:
 	PackedVector2Array get_dyno() const;
 	Array get_cylinders() const;
 	void restart(bool cold);
+	static void set_most_live(int cars);
+	static int get_most_live();
 
 	void set_preset(const String &name);
 	String get_preset() const { return preset; }
@@ -107,6 +110,8 @@ public:
 	NGEN_WISH(double, condition, 1)
 	NGEN_WISH(double, speed, 0)
 	NGEN_WISH(double, tyre_slip, 0)
+	NGEN_WISH(int, live_sound, 0)
+	NGEN_WISH(double, live_distance, 40)
 #undef NGEN_WISH
 
 	double get_rpm() const { return now.rpm; }
@@ -118,12 +123,17 @@ public:
 	double get_exhaust_flash() const { return now.pop_flash; }
 	bool is_stalled() const { return now.stalled != 0; }
 	int get_current_gear() const { return in_gear; }
+	double get_live_loudness() const { return nearby.live_loudness(); }
+	double get_player_distance() const { return nearby.distance; }
 
 protected:
 	static void _bind_methods();
 
 private:
 	void drive(VehicleBody3D *car);
+	void choose_sound(double delta);
+	ngen::NearbyCar nearby;
+	bool sounding = false; // Whether it plays at all, live.
 	NgenSim sim;
 	esim_telemetry_t now{};
 	String preset = "subaru_impreza_wrx";

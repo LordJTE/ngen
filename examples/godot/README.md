@@ -29,20 +29,39 @@ too if you want the tyres to squeal: from about 0.9 they start, and above 1 they
 
 | | |
 |---|---|
-| To set | `preset`, `sound` (0 Gunkride, 1 realistic, 2 with real recordings), `recordings` (how much of them, 0 to 1), `place` (where those are heard: 0 a street, 1 a parking garage, 2 a tunnel), `turbo_sound` (how loud it is, 0 to 1), `screamer` (a screamer pipe that roars at full boost, 0 to 1; off at 0, which is the usual), `tyre_sound` and `gear_sound` (the same for those; 0 if your game has its own), `wind_sound` (off at 0, which is the usual), `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition` |
-| To read | `rpm`, `current_gear`, `boost`, `torque`, `wheel_torque`, `coolant`, `afr`, `exhaust_flash`, `stalled` |
-| To call | `NgenEngine.get_presets()`, `get_info()`, `get_dyno()`, `get_cylinders()`, `get_json()`, `tune_json()`, `load_json()`, `restart()` |
+| To set | `preset`, `sound` (0 Gunkride, 1 realistic, 2 with real recordings), `recordings` (how much of them, 0 to 1), `place` (where those are heard: 0 a street, 1 a parking garage, 2 a tunnel), `turbo_sound` (how loud it is, 0 to 1), `screamer` (a screamer pipe that roars at full boost, 0 to 1; off at 0, which is the usual), `tyre_sound` and `gear_sound` (the same for those; 0 if your game has its own), `wind_sound` (off at 0, which is the usual), `throttle`, `clutch`, `gear`, `automatic`, `handbrake`, `ignition`, `starter`, `antilag`, `in_cabin`, `condition`, `live_sound` and `live_distance` ([for many cars](#an-open-world)) |
+| To read | `rpm`, `current_gear`, `boost`, `torque`, `wheel_torque`, `coolant`, `afr`, `exhaust_flash`, `stalled`, `live_loudness` (how much of the live sound is heard), `player_distance` |
+| To call | `NgenEngine.get_presets()`, `get_info()`, `get_dyno()`, `get_cylinders()`, `get_json()`, `tune_json()`, `load_json()`, `restart()`, `NgenEngine.set_most_live()` |
 
-## The other cars
+## An open world
 
-Simulate the player's car, and give the others an **NgenLoops** node. Copy an engine's folder out of `Ngen-Loops.zip`
-into your project, pick it as **Folder**, and set `rpm` and `throttle`. It costs next to nothing.
+The live sound is nearly all that a car costs, so a world full of cars can't have it everywhere. Give every car an
+**NgenEngine**, and choose under **Many cars** when it is heard live:
+
+| **Live Sound** | |
+|---|---|
+| Always | For the car that the player drives. It is what you get if you change nothing |
+| Near the player | While the camera is within **Live Distance**, 40 metres at first, and it is one of the nearest |
+| Never | Only the player's car should be live |
+
+At most 3 cars are live at once, the player's own among them. `NgenEngine.set_most_live(5)` changes that. When the
+player gets into another car, set its `live_sound` to 0, and that of the last one to 1.
+
+**For the sound from further away**, add an **NgenLoops** node as a child of the NgenEngine. Copy the engine's folder out
+of `Ngen-Loops.zip` into your project, and pick it as **Folder**. It follows the engine by itself, and the two fade over
+into each other. Without one, a car is silent when it isn't live. It drives on either way.
+
+Cars that your game moves without a `VehicleBody3D` need **Drives Vehicle** off, `gear = 1`, and `speed` and `throttle`
+on every step. The revs and gears follow from those. The cars beside the airfield in the demo work like this, see
+`demo/traffic.gd`.
+
+An NgenLoops node also works without an engine: then set `rpm` and `throttle` yourself.
 
 ## Good to know
 
 It is made for and tested in Godot 4.8. The addon by itself still loads in 4.3 and later, but the demo doesn't.
 
 It is an `AudioStreamPlayer3D`, so the volume, distance and bus work as always. Windows and Linux with 64 bits are
-in the download. The simulation takes up to a third of a core, for the V10, so use it for the player's car.
+in the download. The simulation takes up to a third of a core, for the V10, so only a few cars should be live at once.
 
 To make the addon yourself, run `./release.sh`.

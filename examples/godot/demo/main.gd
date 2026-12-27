@@ -76,6 +76,8 @@ func use(preset: String) -> void:
 
 
 func _process(delta: float) -> void:
+	var others: PackedStringArray = $Traffic.live()
+	$Screen/Traffic.text = "Other cars that play live: %s" % (", ".join(others) if others else "none near you")
 	if Input.is_action_just_pressed("camera"):
 		inside = not inside
 		engine.in_cabin = 1.0 if inside else 0.0

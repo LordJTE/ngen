@@ -3,4 +3,5 @@ reference/
 dist/
 examples/godot/.godot/
 examples/godot/addons/ngen/bin/
+examples/godot/demo/loops/
 *.import

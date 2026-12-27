@@ -4,7 +4,10 @@
 #include <vector>
 
 #include <godot_cpp/classes/audio_server.hpp>
+#include <godot_cpp/classes/camera3d.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/vehicle_wheel3d.hpp>
+#include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 
@@ -43,10 +46,14 @@ int32_t NgenPlayback::_mix_resampled(AudioFrame *out, int32_t frames) {
 
 // --- The node
 
+// All that are in the game now.
+static ngen::NearbyCars all_cars;
+
 NgenEngine::NgenEngine() {
 	// A loud thing that can be heard far away.
 	set_unit_size(12);
 	set_max_polyphony(1);
+	nearby.distance = 1e9f; // Until it is known.
 }
 
 void NgenEngine::_ready() {
@@ -67,18 +74,46 @@ void NgenEngine::_ready() {
 	stream->sim = sim;
 	stream->rate = rate;
 	set_stream(stream);
-	play();
+	// The others wait for the first step, because a game may add a car first and then put it in its place.
+	if (live_sound == 0)
+		choose_sound(0);
 	set_physics_process(true);
 }
 
 // It may be taken out of the scene and put back.
 void NgenEngine::_enter_tree() {
-	if (sim)
+	nearby.live = ngen::LiveSound(std::clamp(live_sound, 0, 2));
+	all_cars.add(&nearby);
+	if (sim && sounding)
 		play();
 }
 
 void NgenEngine::_exit_tree() {
+	all_cars.remove(&nearby);
 	stop();
+}
+
+// Near the player it plays live. Further away it only drives, and leaves the sound to its loops.
+void NgenEngine::choose_sound(double delta) {
+	nearby.live = ngen::LiveSound(std::clamp(live_sound, 0, 2));
+	nearby.range = float(live_distance);
+	const Camera3D *camera = get_viewport()->get_camera_3d();
+	nearby.distance = camera ? float(camera->get_global_position().distance_to(get_global_position())) : 1e9f;
+	all_cars.choose(Engine::get_singleton()->get_physics_frames());
+	nearby.fade(float(delta));
+	esim_set_heard(sim.get(), nearby.live_loudness());
+	if (nearby.plays() != sounding) {
+		sounding = !sounding;
+		sounding ? play() : stop();
+	}
+}
+
+void NgenEngine::set_most_live(int cars) {
+	all_cars.most = std::max(cars, 0);
+}
+
+int NgenEngine::get_most_live() {
+	return all_cars.most;
 }
 
 void NgenEngine::_physics_process(double delta) {
@@ -106,6 +141,7 @@ void NgenEngine::_physics_process(double delta) {
 	esim_step_physics(sim.get(), float(delta));
 	esim_get_telemetry(sim.get(), &now);
 	in_gear = esim_get_gear(sim.get());
+	choose_sound(delta);
 	if (car)
 		drive(car);
 }
@@ -267,6 +303,8 @@ void NgenEngine::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_dyno"), &NgenEngine::get_dyno);
 	ClassDB::bind_method(D_METHOD("get_cylinders"), &NgenEngine::get_cylinders);
 	ClassDB::bind_method(D_METHOD("restart", "cold"), &NgenEngine::restart, DEFVAL(false));
+	ClassDB::bind_static_method("NgenEngine", D_METHOD("set_most_live", "cars"), &NgenEngine::set_most_live);
+	ClassDB::bind_static_method("NgenEngine", D_METHOD("get_most_live"), &NgenEngine::get_most_live);
 
 	String names;
 	for (uint32_t i = 0; i < esim_preset_count(); i++)
@@ -287,6 +325,9 @@ void NgenEngine::_bind_methods() {
 	NGEN_SHARE(gear_sound)
 	NGEN_SHARE(wind_sound)
 	NGEN_BIND(drives_vehicle, Variant::BOOL, "drives_vehicle")
+	ADD_GROUP("Many cars", "");
+	NGEN_BIND(live_sound, Variant::INT, "live_sound", PROPERTY_HINT_ENUM, "Always,Near the player,Never")
+	NGEN_BIND(live_distance, Variant::FLOAT, "live_distance", PROPERTY_HINT_RANGE, "0,300,1,or_greater,suffix:m")
 	ADD_GROUP("Driver", "");
 	NGEN_SHARE(throttle)
 	NGEN_SHARE(brake)
@@ -315,6 +356,8 @@ void NgenEngine::_bind_methods() {
 	NGEN_READ(exhaust_flash, get_exhaust_flash, FLOAT)
 	NGEN_READ(stalled, is_stalled, BOOL)
 	NGEN_READ(current_gear, get_current_gear, INT)
+	NGEN_READ(live_loudness, get_live_loudness, FLOAT)
+	NGEN_READ(player_distance, get_player_distance, FLOAT)
 #undef NGEN_READ
 }
 

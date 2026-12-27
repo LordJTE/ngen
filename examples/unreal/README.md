@@ -1,7 +1,7 @@
 # Ngen in Unreal Engine 5
 
-One component for the player's car, which makes the engine's sound and says what torque reaches the wheels, and
-a light one for the sound of all the other cars.
+One component for a car, which makes the engine's sound and says what torque reaches the wheels, and a light one for
+the sound of cars further away.
 
 **Not tried in Unreal itself yet.** It is tested against stand-ins for Unreal's classes. If it doesn't compile in
 your version, the error message is very welcome.
@@ -33,16 +33,35 @@ for (int32 Wheel : { 2, 3 })
 	Movement->SetDriveTorque(Engine->WheelTorqueNm / 2, Wheel);
 ```
 
-## The other cars
+## An open world
+
+The live sound is nearly all that a car costs, so a world full of cars can't have it everywhere. Give every car an
+**Ngen Engine**, and choose under **Many cars** when it is heard live:
+
+| **Live Sound** | |
+|---|---|
+| Always | For the car that the player drives. It is what you get if you change nothing |
+| Near The Player | While the player is within **Live Distance**, 40 metres at first, and it is one of the nearest |
+| Never | Only the player's car should be live |
+
+At most 3 cars are live at once, the player's own among them. **Set Most Live** changes that. When the player gets
+into another car, set its **Live Sound** to Always, and that of the last one to Near The Player.
+
+A car that isn't live drives on, and is silent unless it has loops.
+
+## Loops for the cars further away
 
 **Ngen Loops** plays short recordings of an engine, bent to its revs, and costs next to nothing.
 
 1. Unpack `Ngen-Loops.zip` and drag the folder of one engine into the Content Browser. The sounds keep their names,
    such as `on_3000` and `off_3000`.
-2. Add an **Ngen Loops** component to the car, and put all of those sounds in **Loops**: select them in the Content
-   Browser, and use the arrow button or drag them onto the list.
-3. Give it an **Attenuation**, so that it gets quieter further away.
-4. On every tick, set **Rpm** and **Throttle**.
+2. Add an **Ngen Loops** component to the car, drag it onto the **Ngen Engine** so that it is attached to it, and
+   put all of those sounds in **Loops**: select them in the Content Browser, and use the arrow button or drag them
+   onto the list.
+
+That is all: it follows the engine, and the two fade over into each other. It gets quieter further away like the engine
+does, unless you give it an **Attenuation** of its own. It also works without an engine: then set its **Rpm** and
+**Throttle** on every tick.
 
 `ngen_cli --preset porsche_944 --sound real --loops my_folder` makes them for an engine of your own, too: use `--plan`
 or `--json` in place of `--preset`.
@@ -60,7 +79,7 @@ or `--json` in place of `--preset`.
 - **Wind Sound** is the wind around the car, and off until you turn it up.
 - **Place** picks a street, a parking garage or a tunnel for the sound with real recordings.
 - For the sound to come from the car, give the component attenuation settings like any other sound.
-- The simulation takes up to a third of a core, for the V10. Use it for the player's car, and Ngen Loops for
-  the others.
+- The simulation takes up to a third of a core, for the V10. Only a few cars should be live at
+  once, and Ngen Loops is for the others.
 
 To make the plugin yourself, run `./build.sh` and then `examples/unreal/pack.sh`.
