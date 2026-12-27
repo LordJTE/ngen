@@ -50,10 +50,10 @@ float CarSound::road(Ear &ear, float rate, float squeal_hz) {
 
 	// --- The tread on the stones. Outside it is a hiss around 900 Hz. In the car most of that stays out, and
 	// what comes through the wheels is the drumming below 200 Hz.
-	const float tone = 700 + 500 * std::min(fast, 1.5f);
+	const float tone = 500 + 350 * std::min(fast, 1.5f);
 	const float hiss = ear.road_high.pass(white - ear.road_low.pass(white, part_of(450, rate)), part_of(tone, rate));
 	const float drum = ear.deep_high.pass(other - ear.deep_low.pass(other, part_of(45, rate)), part_of(150, rate));
-	float sound = tyres_now * rolls * ((0.25f - 0.16f * seat) * hiss + (0.13f + 0.55f * seat) * drum);
+	float sound = tyres_now * rolls * ((0.12f - 0.07f * seat) * hiss + (0.13f + 0.55f * seat) * drum);
 
 	// --- The wind. Its noise grows with a high power of the speed, and it never blows evenly.
 	if (wind_now > 0) {

@@ -451,6 +451,23 @@ void Engine::listen(const Controls &asked, Sources &to) {
 	}
 }
 
+// Measured with all built in engines standing still: it grows with the opening that it comes out of and with the
+// rate, and hardly with anything else. A running engine has up to twice as much of it as one that stands still, and
+// that is what this gives.
+void Engine::rounding(float &exhaust, float &intake) const {
+	float power[2] = { 0, 0 };
+	for (size_t i = 0; i < mouths.size(); i++) {
+		bool in = false;
+		for (const Pipe &q : pipes)
+			for (int side = 0; side < 2; side++)
+				in = in || (q.kind[side] == 'o' && size_t(q.to[side]) == i && q.wall < 400);
+		power[in] += mouths[i].gain * mouths[i].gain * powf(mouths[i].area * (1 / 27e-4f), 1.5f);
+	}
+	const float usual = 0.0008f * powf(rate / 48000, 0.83f);
+	exhaust = usual * sqrtf(power[0]);
+	intake = usual * sqrtf(power[1]);
+}
+
 // --- Telemetry ---------------------------------------------------------------------------------
 
 void TelemetrySnapshot::reserve() {

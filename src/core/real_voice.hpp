@@ -10,6 +10,7 @@
 
 #include "convolver.hpp"
 #include "live_core.h"
+#include "quiet.hpp"
 #include "recordings.hpp"
 #include "topology.hpp"
 
@@ -63,6 +64,14 @@ private:
 		float now = 0;
 		float pass(float in, float part) { return now += part * (in - now); }
 	};
+	struct High { // What is above a pitch.
+		Low once, twice;
+		float pass(float in, float part) {
+			in -= once.pass(in, part);
+			return in - twice.pass(in, part);
+		}
+	};
+	High edges;
 	Low driven_mean, beat_soft; // Of a turbo.
 	bool turbo = false;
 	// How strong something has been lately.
@@ -126,6 +135,8 @@ private:
 		}
 	};
 	Still still_exhaust, still_intake;
+	Quiet quiet_exhaust, quiet_intake;
+	Low tick_soft, swells_slow, swells_slower;
 	Wait front_wait, dry_wait, side_wait;
 	size_t extra_late = 0;
 	float hissing = 1; // Noise that holds fewer high notes has more of the others.
@@ -138,13 +149,6 @@ private:
 	float ear_last = 0, ear_high = 0, last_in = 0, last_mid = 0, dc1 = 0, dc2 = 0, fade = 0;
 
 	Low belt_low, belt_dull, belt_dark, belt_slow;
-	struct High { // What is above a pitch.
-		Low once, twice;
-		float pass(float in, float part) {
-			in -= once.pass(in, part);
-			return in - twice.pass(in, part);
-		}
-	};
 	// How loud the high notes of the engine itself are, and those of all its noise.
 	High own_highs, noise_highs;
 	Power own_high_power, noise_high_power;

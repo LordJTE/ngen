@@ -153,6 +153,8 @@ public:
 
 	// Moves the gas on like play(), but gives the sources instead of a sound. Use one or the other.
 	void listen(const Controls &wanted, Sources &to);
+	// Pascal of the noise that the rounding of all these sums leaves above a few hundred hertz, see quiet.hpp.
+	void rounding(float &exhaust, float &intake) const;
 	int cylinder_count() const { return int(cylinders.size()); }
 	float knock_of(int cylinder) const { return cylinders[size_t(cylinder)].knock; }
 	float idle_rpm() const { return idle / turns; }
