@@ -23,7 +23,7 @@ namespace
 
 	// All cars of each world, because the editor can play in several at once. Only the game's thread comes here.
 	TMap<const UWorld*, ngen::NearbyCars> Worlds;
-	int32 MostLive = 3;
+	int32 MostLive = 6;
 
 	// Ngen's functions, found by name in the library. The Windows one comes from another compiler than
 	// Unreal's, which only matters when linking.
@@ -49,6 +49,7 @@ namespace
 		decltype(&esim_set_tyre_slip) SetTyreSlip = nullptr;
 		decltype(&esim_set_place) SetPlace = nullptr;
 		decltype(&esim_set_heard) SetHeard = nullptr;
+		decltype(&esim_set_light) SetLight = nullptr;
 		decltype(&esim_preset_count) PresetCount = nullptr;
 		decltype(&esim_preset_name) PresetName = nullptr;
 
@@ -78,7 +79,7 @@ namespace
 				&& Find(SetScreamer, TEXT("esim_set_screamer")) && Find(SetGearSound, TEXT("esim_set_gear_sound"))
 				&& Find(SetWindSound, TEXT("esim_set_wind_sound"))
 				&& Find(SetTyreSlip, TEXT("esim_set_tyre_slip")) && Find(SetPlace, TEXT("esim_set_place"))
-				&& Find(SetHeard, TEXT("esim_set_heard"))
+				&& Find(SetHeard, TEXT("esim_set_heard")) && Find(SetLight, TEXT("esim_set_light"))
 				&& Find(PresetCount, TEXT("esim_preset_count")) && Find(PresetName, TEXT("esim_preset_name"));
 		}
 	};
@@ -118,6 +119,7 @@ void UNgenEngineComponent::BeginPlay()
 	Worlds.FindOrAdd(GetWorld()).add(Nearby);
 	PlayingSound = EngineSound;
 	PlayingPlace = Place;
+	Library->SetLight(Handle, Nearby->light());
 	Library->SetPlace(Handle, esim_place_t(PlayingPlace));
 	Library->SetSound(Handle, esim_sound_t(PlayingSound));
 	Library->SetRecordings(Handle, Recordings);
@@ -195,6 +197,7 @@ void UNgenEngineComponent::ChooseSound(float DeltaTime)
 	Cars.most = MostLive;
 	Cars.choose(GFrameCounter);
 	Nearby->fade(DeltaTime);
+	Ngen()->SetLight(Handle, Nearby->light());
 	Ngen()->SetHeard(Handle, Nearby->live_loudness());
 	const bool bWanted = bHasEngine && Nearby->plays();
 	if (bWanted == bSounding)

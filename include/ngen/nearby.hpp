@@ -1,6 +1,7 @@
 /* Which cars of a big world get their live sound. The sound is nearly all the work of a car: 20 of them would
    need several processor cores, while everything else about them needs next to nothing. So only those near the
-   player are live, and the others play loops or nothing. Only C++ from the standard library, so that a plugin can
+   player are live, and the others play loops or nothing. All but the player's own have the light sound, which takes
+   less than half the work. Only C++ from the standard library, so that a plugin can
    take this file along. The Godot node and the Unreal component both use it, always from the game's own thread. */
 #ifndef NGEN_NEARBY_HPP
 #define NGEN_NEARBY_HPP
@@ -27,6 +28,7 @@ struct NearbyCar {
 
 	/* --- What comes out. The two loudnesses, 0 to 1, fade over into each other without a dip. */
 	float live_loudness() const { return std::sin(part * 1.5707963f); }   /* For esim_set_heard(). */
+	bool light() const { return live != LiveSound::Always; } /* For esim_set_light(). */
 	float loops_loudness() const { return std::cos(part * 1.5707963f); }
 	/* Whether anybody has to call esim_render_audio(). A bit longer than it is heard, so that the engine
 	   has noticed that it is silent before that ends. */
@@ -48,7 +50,7 @@ private:
 /* All the cars of one world. */
 class NearbyCars {
 public:
-	int most = 3; /* So many live ones at once, the player's own among them. That one is live even at 0. */
+	int most = 6; /* So many live ones at once, the player's own among them. That one is live even at 0. */
 
 	void add(NearbyCar *car) {
 		if (std::find(cars.begin(), cars.end(), car) != cars.end())

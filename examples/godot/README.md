@@ -44,8 +44,10 @@ The live sound is nearly all that a car costs, so a world full of cars can't hav
 | Near the player | While the camera is within **Live Distance**, 40 metres at first, and it is one of the nearest |
 | Never | Only the player's car should be live |
 
-At most 3 cars are live at once, the player's own among them. `NgenEngine.set_most_live(5)` changes that. When the
-player gets into another car, set its `live_sound` to 0, and that of the last one to 1.
+At most 6 cars are live at once, the player's own among them. `NgenEngine.set_most_live(3)` changes that. Together they
+take about as much work as 3 with the full sound: only **Always** has that, and the ones near the player get a lighter
+one, which loses little more than the very highest notes. When the player gets into another car, set its `live_sound`
+to 0, and that of the last one to 1.
 
 **For the sound from further away**, add an **NgenLoops** node as a child of the NgenEngine. Copy the engine's folder out
 of `Ngen-Loops.zip` into your project, and pick it as **Folder**. It follows the engine by itself, and the two fade over
@@ -62,6 +64,7 @@ An NgenLoops node also works without an engine: then set `rpm` and `throttle` yo
 It is made for and tested in Godot 4.8. The addon by itself still loads in 4.3 and later, but the demo doesn't.
 
 It is an `AudioStreamPlayer3D`, so the volume, distance and bus work as always. Windows and Linux with 64 bits are
-in the download. The simulation takes up to a third of a core, for the V10, so only a few cars should be live at once.
+in the download. The simulation takes up to a third of a core, for the V10, and less than half of
+that for a car near the player, so only a few cars should be live at once.
 
 To make the addon yourself, run `./release.sh`.
