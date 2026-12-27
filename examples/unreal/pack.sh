@@ -7,7 +7,7 @@ mkdir -p "$out/ThirdParty/ngen/include/ngen"
 cp -r examples/unreal/Ngen/. "$out/"
 cp examples/unreal/README.md "$out/"
 cp LICENSE "$out/ThirdParty/ngen/"
-cp include/ngen/engine_sim.h "$out/ThirdParty/ngen/include/ngen/"
+cp include/ngen/engine_sim.h include/ngen/nearby.hpp "$out/ThirdParty/ngen/include/ngen/"
 if [ -n "${NGEN_LIBRARIES:-}" ]; then
 	cp "$NGEN_LIBRARIES/ngen_core.dll" "$NGEN_LIBRARIES/libngen_core.so" "$out/ThirdParty/ngen/"
 else

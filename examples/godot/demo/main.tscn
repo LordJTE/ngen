@@ -1,14 +1,18 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://demo/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://demo/car.tscn" id="2"]
 [ext_resource type="Script" path="res://demo/gauge.gd" id="3"]
+[ext_resource type="Script" path="res://demo/traffic.gd" id="4"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
 
 [node name="Car" parent="." instance=ExtResource("2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+
+[node name="Traffic" type="Node3D" parent="."]
+script = ExtResource("4")
 
 [node name="Camera" type="Camera3D" parent="."]
 physics_interpolation_mode = 2
@@ -59,6 +63,12 @@ offset_left = 28.0
 offset_top = 118.0
 offset_right = 520.0
 offset_bottom = 170.0
+
+[node name="Traffic" type="Label" parent="Screen"]
+offset_left = 28.0
+offset_top = 178.0
+offset_right = 520.0
+offset_bottom = 230.0
 
 [node name="Help" type="Label" parent="Screen"]
 anchors_preset = 2

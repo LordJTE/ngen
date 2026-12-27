@@ -48,6 +48,8 @@ notices "$json" "$recordings" "godot-cpp:$D/godot_cpp-src/LICENSE.md" >"$work/go
 notices "$json" "$recordings" >"$work/core.txt"
 for system in windows linux; do cat LICENSE "$work/desktop.txt" >"$work/$system/Ngen/LICENSE.txt"; done
 
+build/release-linux/ngen_cli --list >/dev/null 2>&1 && cli=build/release-linux/ngen_cli || cli=build/linux-release/ngen_cli
+
 # Godot
 bin=examples/godot/addons/ngen/bin
 mkdir -p $bin
@@ -56,6 +58,8 @@ x86_64-w64-mingw32-strip -o $bin/ngen_godot.dll $W/ngen_godot.dll
 mkdir -p "$work/godot"
 cp -r examples/godot "$work/godot/Ngen-Godot"
 rm -rf "$work/godot/Ngen-Godot/.godot"
+# What the other cars in the demo sound like from far away.
+for name in dodge_charger_440 mini_cooper_s mazda_rx7_fc porsche_944; do $cli --preset "$name" --sound real --loops "$work/godot/Ngen-Godot/demo/loops/$name" 2>/dev/null; done
 cat LICENSE "$work/godot.txt" >"$work/godot/Ngen-Godot/addons/ngen/LICENSE.txt"
 
 # Unreal
@@ -70,7 +74,6 @@ pack windows Ngen-Windows.zip
 pack godot Ngen-Godot.zip
 pack unreal Ngen-Unreal.zip
 tar -C "$work/linux" -czf dist/Ngen-Linux.tar.gz Ngen
-build/release-linux/ngen_cli --list >/dev/null 2>&1 && cli=build/release-linux/ngen_cli || cli=build/linux-release/ngen_cli
 for name in $($cli --list | awk '{print $1}'); do $cli --preset "$name" --sound real --loops "$work/loops/Ngen-Loops/$name" 2>/dev/null; done
 cp LICENSE "$work/loops/Ngen-Loops/LICENSE.txt"
 cat >"$work/loops/Ngen-Loops/README.txt" <<'TEXT'

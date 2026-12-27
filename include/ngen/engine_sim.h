@@ -175,6 +175,10 @@ NGEN_API void esim_set_gear_sound(esim_handle_t* ctx, float loudness);
 NGEN_API void esim_set_wind_sound(esim_handle_t* ctx, float loudness);
 /* How much of their grip the tyres use, for their squeal. From about 0.9 they start, and above 1 they slide. */
 NGEN_API void esim_set_tyre_slip(esim_handle_t* ctx, float slip);
+/* How loud all of it is, from 0 to 1 (the usual), for the many cars of a big world. At 0 esim_render_audio() gives silence
+   at once and works out nothing, which is nearly all that an engine costs. It still drives as before, and when it
+   is heard again it goes on with the revs that it has then. nearby.hpp beside this file picks the nearest cars. */
+NGEN_API void esim_set_heard(esim_handle_t* ctx, float loudness);
 NGEN_API void esim_set_torque_mode(esim_handle_t* ctx, esim_torque_mode_t mode);
 NGEN_API void esim_reset_state(esim_handle_t* ctx, int cold_start);
 

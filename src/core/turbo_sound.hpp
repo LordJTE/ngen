@@ -36,6 +36,8 @@ public:
 	static constexpr float USUAL = 0.6f;
 	// Adds it to what the engine plays. Loud goes from 0 to 1. With right, out is the left ear.
 	void add(const TurboState &wanted, float loud, float rate, float *out, int count, float *right = nullptr, const TurboBeats &beats = {});
+	// After a while in which nobody heard it. What it let out meanwhile is long gone.
+	void wake(uint32_t its_vents) { *this = TurboSound(), vents = its_vents; }
 
 private:
 	// Lets through what is around one pitch.

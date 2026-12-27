@@ -45,6 +45,8 @@
 
 - `src/themes.inc` holds the colours to pick from, for Studio (`theme->`) and the web page (`var(--...)` and `theme.`) alike. Dark is the default, and the red one stays as a choice (Jax, 2026-12-25). Never write a colour of the window anywhere else, and look at a new screen in Dark, Sand and Red. The *Panels* slider takes the panels from dark to light: `with_panels()` in `src/studio/themes.cpp` and `src/web/index.html` has the same sums, and keeps the text readable all along. The colours of the engine itself don't follow the theme.
 
+- In a world with many cars only the sound costs anything, so `esim_set_heard(0)` skips it and the drivetrain goes on. `include/ngen/nearby.hpp` picks which cars are live (Always, Nearby, Never) for both the Godot node and the Unreal component. It may use nothing but the standard library, because the Unreal plugin takes it along.
+
 - `loops.*` and `sound_pack.*` make the zip of *Download sounds* (Studio, the web page and `ngen_cli --zip`). `CREDITS.txt` goes in only when recordings are heard, and has to name every CC BY one that is, so a new recording needs a line there.
 
 - `engine_body.*` builds the outside of every engine as plain triangles, for the web page (`ngen_body`) and Studio alike. Units are bores, X is along the crank, +Z is the intake side. A preset without its own function there gets a plain outside made from its parts. Nothing copied from photos or badges goes in the repository.
